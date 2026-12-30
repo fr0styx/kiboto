@@ -26,6 +26,7 @@ import {
   initSettingsDirtyGuard,
   guardDirtyNavigation,
   markSettingsClean,
+  snapshotPane,
   isSettingsDirty,
   discardSettingsChanges,
 } from './management/dirty-guard.js';
@@ -778,6 +779,7 @@ export function showPanes(card, panes) {
         ? 'flex'
         : 'block'
       : 'none';
+    if (isMatch) snapshotPane(/** @type {HTMLElement} */ (p), { overwrite: false });
   });
 }
 

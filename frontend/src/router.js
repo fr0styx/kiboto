@@ -118,6 +118,7 @@ ROUTES.monitor = (tab = '') => lazy('monitor', tab);
 ROUTES.calendar = (day = '') => lazy('calendar', day);
 // Boxes, or another box's person asking to act here: #/boxes/link.<request> (ADR 0030, multi-3)
 ROUTES.boxes = (arg = '') => lazy('boxes', arg);
+ROUTES['boxes/friends'] = () => lazy('boxes', 'friends');
 
 /** Opens a section of the Settings window by its id. */
 function section(id) {

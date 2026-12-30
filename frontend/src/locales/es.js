@@ -24072,4 +24072,10 @@ export default {
   "vmtree.disk": "Disco",
   "vmtree.current": "Estado actual",
   "vmtree.aria": "Árbol de instantáneas",
+
+  "apcv.vis_advanced_yaml": "Usa sintaxis YAML avanzada — edita esta sección en YAML.",
+  "fscr.led_flow": "Flujo",
+  "fscr.led_chase": "Secuencia",
+  "fscr.led_gradient": "Degradado",
+  "boxv.friends_admin_only": "Solo los administradores pueden administrar Kiboto de amigos.",
 };

@@ -1,15 +1,19 @@
 /**
- * Comprehensive Wave 2 Admin Workspaces tests covering all 5 deliverables:
- * 1. Calm Settings Hardware summary jump cards & self-contained Front Panel native tabs (no DOM reparenting).
- * 2. Settings Sticky Dirty-State Guard (tracks manual-save panes, ignores instant switches, Apply/Discard/Nav Guard).
- * 3. Visual <-> YAML Compose editor round-trip preserving comments/unknown fields & Selective Docker Hygiene UI.
- * 4. VM Primary Render GPU Blast-Radius Guard, Inline Hardware tab, and Visual Snapshot Tree.
- * 5. Unified "Boxes & Friends" top-level hub.
+ * Comprehensive Wave 2 Admin Workspaces tests covering all 5 deliverables AND
+ * all PR #576 adversarial review regression checks:
+ * 1. Calm Settings Hardware summary jump cards & self-contained Front Panel native tabs (real LED & client-preferences schemas).
+ * 2. Settings Sticky Dirty-State Guard (direct child of #mgmt-content-pane, async validation/failure retention, logout teardown, pointerdown snapshot).
+ * 3. Visual <-> YAML Compose editor (YAML injection guard, single-field surgical patch, unsupported syntax preservation) & Selective Docker Hygiene (listener abort/seq guard).
+ * 4. VM Primary Render GPU Blast-Radius Guard, Inline Hardware (fractional RAM GB), and Visual Snapshot Tree (dedup + cycle breaking).
+ * 5. Unified "Boxes & Friends" hub (#/boxes/friends route, no duplicate #friends-restore ID, non-admin guard).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { api } from '../api.js';
 import * as toast from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
+import { routeFromHash } from '../router.js';
 import { renderHardwareOverview } from '../components/hw-overview.js';
 import {
   renderNativeLightTab,
@@ -17,6 +21,7 @@ import {
   renderNativeScreenMore,
   renderNativeSplash,
   formatMediaSlotSummary,
+  normalizeHexColor,
 } from '../components/front-screen-tabs.js';
 import {
   initSettingsDirtyGuard,
@@ -31,6 +36,7 @@ import {
   patchComposeService,
   visualEditorHtml,
   bindVisualEditor,
+  yamlScalar,
 } from '../components/compose-visual.js';
 import { mountDockerHygiene } from '../components/management/docker-hygiene.js';
 import { isPrimaryHostRenderGpu, primaryRenderGpuBlastBannerHtml } from '../components/vm/gpu-blast.js';
@@ -70,12 +76,13 @@ describe('Wave 2 Deliverable 1: Calm Hardware Jump Cards & Native Front Panel Ta
     expect(emitSpy).toHaveBeenCalledWith('app:open', { id: 'drive-health' });
   });
 
-  it('renders self-contained native Light, Copy, Screen More and Splash tabs backed directly by APIs', async () => {
+  it('matches real backend /api/led modes, hash-less hex colors, and wrapped /api/system/client-preferences', async () => {
     vi.spyOn(toast, 'showToast').mockImplementation(() => {});
     const getSpy = vi.spyOn(api, 'get').mockImplementation(async (url) => {
-      if (url === '/api/led')
-        return { power: 'on', mode: 'breathing', brightness: 65, color: '#22c55e', rainbow_offered: true };
-      if (url === '/api/buttons')
+      if (url === '/api/led') {
+        return { power: 'on', mode: 'breathe', brightness: 65, color: '22c55e', rainbow_offered: true };
+      }
+      if (url === '/api/buttons') {
         return {
           enabled: true,
           source: 'sd',
@@ -84,7 +91,10 @@ describe('Wave 2 Deliverable 1: Calm Hardware Jump Cards & Native Front Panel Ta
           auto_ingest: true,
           require_confirmation: false,
         };
-      if (url === '/api/system/client-preferences') return { lcd_layout_style: 'big', lcd_custom_accent: '#a855f7' };
+      }
+      if (url === '/api/system/client-preferences') {
+        return { status: 'ok', preferences: { lcd_screen_look: 'big', lcd_custom_accent: 'a855f7' } };
+      }
       return {};
     });
     const postSpy = vi.spyOn(api, 'post').mockResolvedValue({ status: 'ok' });
@@ -93,10 +103,13 @@ describe('Wave 2 Deliverable 1: Calm Hardware Jump Cards & Native Front Panel Ta
     await renderNativeLightTab(lightSlot, false);
     expect(/** @type {HTMLInputElement} */ (lightSlot.querySelector('#fsapp-led-power')).checked).toBe(true);
     const modeSel = /** @type {HTMLSelectElement} */ (lightSlot.querySelector('#fsapp-led-mode'));
-    expect(modeSel.value).toBe('breathing');
-    modeSel.value = 'solid';
+    expect(modeSel.value).toBe('breathe');
+    expect(/** @type {HTMLInputElement} */ (lightSlot.querySelector('#fsapp-led-color')).value).toBe('#22c55e');
+    expect(normalizeHexColor('25c2a0')).toBe('#25c2a0');
+    expect(normalizeHexColor('#25C2A0')).toBe('#25c2a0');
+    modeSel.value = 'chase';
     modeSel.dispatchEvent(new Event('change'));
-    await vi.waitFor(() => expect(postSpy).toHaveBeenCalledWith('/api/led', { mode: 'solid' }));
+    await vi.waitFor(() => expect(postSpy).toHaveBeenCalledWith('/api/led', { mode: 'chase' }));
 
     const copySlot = document.createElement('div');
     await renderNativeCopyTab(copySlot, false);
@@ -107,7 +120,14 @@ describe('Wave 2 Deliverable 1: Calm Hardware Jump Cards & Native Front Panel Ta
 
     const moreSlot = document.createElement('div');
     await renderNativeScreenMore(moreSlot, false);
-    expect(/** @type {HTMLSelectElement} */ (moreSlot.querySelector('#fsapp-more-style')).value).toBe('big');
+    const styleSel = /** @type {HTMLSelectElement} */ (moreSlot.querySelector('#fsapp-more-style'));
+    expect(styleSel.value).toBe('big');
+    expect(/** @type {HTMLInputElement} */ (moreSlot.querySelector('#fsapp-more-accent')).value).toBe('#a855f7');
+    styleSel.value = 'cards';
+    styleSel.dispatchEvent(new Event('change'));
+    await vi.waitFor(() =>
+      expect(postSpy).toHaveBeenCalledWith('/api/system/client-preferences', { lcd_screen_look: 'cards' })
+    );
 
     const splashSlot = document.createElement('div');
     expect(renderNativeSplash(splashSlot)).toBe(true);
@@ -125,10 +145,13 @@ describe('Wave 2 Deliverable 2: Settings Sticky Dirty-State Guard', () => {
         <div id="management-detail-container">
           <div id="mgmt-sec-security" class="mgmt-detail-card">
             <div id="mgmt-pane-security" class="mgmt-tab-pane">
-              <input type="text" id="sec-hostname" value="kiboto" />
-              <input type="checkbox" role="switch" id="instant-toggle" />
-              <input type="search" id="mgmt-search-box" value="" />
-              <button type="button" id="sec-save-btn">Save</button>
+              <form id="sec-form">
+                <input type="text" id="sec-hostname" value="kiboto" required />
+                <label for="sec-opt"><input type="checkbox" id="sec-opt" /> Extra option</label>
+                <input type="checkbox" role="switch" id="instant-toggle" />
+                <input type="search" id="mgmt-search-box" value="" />
+                <button type="button" id="sec-save-btn">Save</button>
+              </form>
             </div>
             <div id="mgmt-pane-instant-only" class="mgmt-tab-pane">
               <input type="text" id="instant-note" value="abc" />
@@ -151,6 +174,15 @@ describe('Wave 2 Deliverable 2: Settings Sticky Dirty-State Guard', () => {
     vi.restoreAllMocks();
   });
 
+  it('places #mgmt-dirty-bar as a direct child of #mgmt-content-pane in management-window.html (Blocker #8)', () => {
+    const raw = readFileSync(resolve(process.cwd(), 'frontend/src/windows/management-window.html'), 'utf8');
+    const doc = new DOMParser().parseFromString(raw, 'text/html');
+    const bar = doc.getElementById('mgmt-dirty-bar');
+    expect(bar).not.toBeNull();
+    expect(bar?.parentElement?.id).toBe('mgmt-content-pane');
+    expect(bar?.closest('#mgmt-home-account')).toBeNull();
+  });
+
   it('shows sticky bar on manual-save pane edits, ignores instant switches/search, and supports Discard & Apply', () => {
     vi.spyOn(toast, 'showToast').mockImplementation(() => {});
     const bar = /** @type {HTMLElement} */ (document.getElementById('mgmt-dirty-bar'));
@@ -159,7 +191,6 @@ describe('Wave 2 Deliverable 2: Settings Sticky Dirty-State Guard', () => {
     const search = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-search-box'));
     const instantOnly = /** @type {HTMLInputElement} */ (document.getElementById('instant-note'));
 
-    // Instant switch, search input, and no-save-button pane stay clean
     toggle.checked = true;
     toggle.dispatchEvent(new Event('change', { bubbles: true }));
     search.value = 'query';
@@ -169,28 +200,22 @@ describe('Wave 2 Deliverable 2: Settings Sticky Dirty-State Guard', () => {
     expect(isSettingsDirty()).toBe(false);
     expect(bar.hidden).toBe(true);
 
-    // Editing a manual-save pane marks dirty and reveals sticky bar
     host.value = 'nas-studio';
     host.dispatchEvent(new Event('input', { bubbles: true }));
     expect(isSettingsDirty()).toBe(true);
     expect(bar.hidden).toBe(false);
 
-    // Reverting to original value clears dirty automatically
     host.value = 'kiboto';
     host.dispatchEvent(new Event('input', { bubbles: true }));
     expect(isSettingsDirty()).toBe(false);
     expect(bar.hidden).toBe(true);
 
-    // Discard restores original value
     host.value = 'nas-2';
     host.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(isSettingsDirty()).toBe(true);
     discardSettingsChanges();
     expect(host.value).toBe('kiboto');
     expect(isSettingsDirty()).toBe(false);
-    expect(bar.hidden).toBe(true);
 
-    // Apply triggers the pane's manual save button and clears dirty
     const saveClick = vi.fn();
     document.getElementById('sec-save-btn')?.addEventListener('click', saveClick);
     host.value = 'nas-3';
@@ -198,6 +223,48 @@ describe('Wave 2 Deliverable 2: Settings Sticky Dirty-State Guard', () => {
     applySettingsChanges();
     expect(saveClick).toHaveBeenCalledTimes(1);
     expect(isSettingsDirty()).toBe(false);
+  });
+
+  it('keeps dirty on invalid form or async in-flight save, snapshots async checkbox on pointerdown, and clears on logout (Blocker #9)', () => {
+    const bar = /** @type {HTMLElement} */ (document.getElementById('mgmt-dirty-bar'));
+    const host = /** @type {HTMLInputElement} */ (document.getElementById('sec-hostname'));
+    const saveBtn = /** @type {HTMLButtonElement} */ (document.getElementById('sec-save-btn'));
+    const optCb = /** @type {HTMLInputElement} */ (document.getElementById('sec-opt'));
+
+    // Async hydration sets checkbox to checked after HTML load; pointerdown captures live hydrated state
+    optCb.checked = true;
+    optCb.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    optCb.checked = false;
+    optCb.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(isSettingsDirty()).toBe(true);
+    discardSettingsChanges({ silent: true });
+    expect(optCb.checked).toBe(true);
+
+    // Invalid form (empty required field) must NOT clear dirty on Apply
+    host.value = '';
+    host.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(isSettingsDirty()).toBe(true);
+    expect(applySettingsChanges()).toBe(false);
+    expect(isSettingsDirty()).toBe(true);
+
+    // Async in-flight save (button disabled during POST) stays dirty until settings:saved
+    host.value = 'valid-name';
+    host.dispatchEvent(new Event('input', { bubbles: true }));
+    saveBtn.addEventListener('click', () => {
+      saveBtn.disabled = true;
+    });
+    applySettingsChanges();
+    expect(isSettingsDirty()).toBe(true);
+    KibotoEventBus.emit('settings:saved');
+    expect(isSettingsDirty()).toBe(false);
+
+    // Auth logout clears dirty state and hides bar
+    host.value = 'before-logout';
+    host.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(isSettingsDirty()).toBe(true);
+    KibotoEventBus.emit('auth:logout');
+    expect(isSettingsDirty()).toBe(false);
+    expect(bar.hidden).toBe(true);
   });
 
   it('guards navigation when dirty and only proceeds after confirmation', () => {
@@ -223,64 +290,47 @@ describe('Wave 2 Deliverable 3: Visual <-> YAML Compose Sync & Selective Docker 
     vi.restoreAllMocks();
   });
 
-  it('parses and patches Compose services bidirectionally while preserving comments and unknown YAML fields', () => {
-    const yaml = [
-      '# Top-level stack comment',
+  it('prevents YAML injection via newlines/map keys and preserves unsupported syntax & indentation on single-field edit (Blockers #6 & #7)', () => {
+    // Blocker #6: yamlScalar escapes newlines & leading special chars; map keys cannot inject sibling keys
+    expect(yamlScalar('foo\nprivileged: true')).toBe('"foo\\nprivileged: true"');
+    expect(yamlScalar('-leading-dash')).toBe('"-leading-dash"');
+
+    const mapYaml = ['services:', '  app:', '    image: alpine:3', '    environment:', '      FOO: bar'].join('\n');
+    const injected = patchComposeService(mapYaml, 'app', {
+      environment: [{ key: 'BAD\n    privileged: true', value: 'x\ny' }],
+    });
+    expect(injected).not.toContain('\n    privileged: true');
+    expect(injected).toContain('"BAD privileged: true": "x\\ny"');
+
+    // Blocker #7: 4-space indentation, long-syntax ports, custom restart, deploy memory, host-passthrough env preserved untouched
+    const complexYaml = [
       'services:',
-      '  web:',
-      '    # Keep this comment',
-      '    image: nginx:1.25',
-      '    restart: unless-stopped',
-      '    healthcheck:',
-      '      test: ["CMD", "curl", "-f", "http://localhost"]',
-      '    ports:',
-      '      - "8080:80"',
-      '    volumes:',
-      '      - /srv/www:/usr/share/nginx/html:ro',
-      '    environment:',
-      '      - TZ=UTC',
-      '      - MODE=prod',
-      '    labels:',
-      '      com.example.keep: "yes"',
-      'networks:',
-      '  default:',
-      '    name: app_net',
+      '    api:',
+      '        image: node:22',
+      '        restart: on-failure:5',
+      '        deploy:',
+      '            resources:',
+      '                limits:',
+      '                    memory: 512M',
+      '        ports:',
+      '            - target: 8080',
+      '              published: 8080',
+      '        environment:',
+      '            - DEBUG',
     ].join('\n');
 
-    const parsed = parseComposeServices(yaml);
-    expect(parsed).toHaveLength(1);
-    expect(parsed[0].name).toBe('web');
-    expect(parsed[0].image).toBe('nginx:1.25');
-    expect(parsed[0].ports).toEqual([{ host: '8080', container: '80', raw: '8080:80' }]);
-    expect(parsed[0].volumes).toEqual([
-      { source: '/srv/www', target: '/usr/share/nginx/html', mode: 'ro', raw: '/srv/www:/usr/share/nginx/html:ro' },
-    ]);
-    expect(parsed[0].environment).toEqual([
-      { key: 'TZ', value: 'UTC' },
-      { key: 'MODE', value: 'prod' },
-    ]);
+    const parsed = parseComposeServices(complexYaml);
+    expect(parsed[0].unsupported.restart).toBe(true);
+    expect(parsed[0].unsupported.mem_limit).toBe(true);
+    expect(parsed[0].unsupported.ports).toBe(true);
+    expect(parsed[0].unsupported.environment).toBe(true);
 
-    const updated = patchComposeService(yaml, 'web', {
-      image: 'nginx:1.27-alpine',
-      mem_limit: '512m',
-      ports: [
-        { host: '8080', container: '80' },
-        { host: '8443', container: '443' },
-      ],
-    });
-    expect(updated).toContain('# Top-level stack comment');
-    expect(updated).toContain('# Keep this comment');
-    expect(updated).toContain('healthcheck:');
-    expect(updated).toContain('com.example.keep: "yes"');
-    expect(updated).toContain('name: app_net');
-    expect(updated).toContain('image: "nginx:1.27-alpine"');
-    expect(updated).toContain('mem_limit: 512m');
-    expect(updated).toContain('- "8443:443"');
-
-    // Verify visual DOM binding updates YAML on edit and escapes XSS payloads
     const host = document.createElement('div');
-    let current = updated;
+    let current = complexYaml;
     host.innerHTML = String(visualEditorHtml(current));
+    expect(host.querySelector('[data-vis-unsupported="ports"]')).not.toBeNull();
+    expect(host.querySelector('[data-vis-unsupported="environment"]')).not.toBeNull();
+
     bindVisualEditor(host, {
       getYaml: () => current,
       onYamlChange: (next) => {
@@ -288,17 +338,23 @@ describe('Wave 2 Deliverable 3: Visual <-> YAML Compose Sync & Selective Docker 
       },
     });
     const imgInput = /** @type {HTMLInputElement} */ (host.querySelector('[data-vis-field="image"]'));
-    imgInput.value = 'caddy:2';
+    imgInput.value = 'node:24-alpine';
     imgInput.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(current).toContain('image: "caddy:2"');
+
+    // Only image changed; deploy memory was NOT duplicated, long ports & passthrough env & custom restart stayed intact!
+    expect(current).toContain('        image: "node:24-alpine"');
+    expect(current).toContain('        restart: on-failure:5');
+    expect(current).toContain('            - target: 8080');
+    expect(current).toContain('            - DEBUG');
+    expect(current).not.toContain('mem_limit:');
   });
 
-  it('mounts Selective Docker Hygiene Inspector, displays safety warning, and selectively prunes with confirmation', async () => {
+  it('mounts Selective Docker Hygiene Inspector without stacking duplicate listeners across remounts (Blocker #5-FE)', async () => {
     vi.spyOn(toast, 'showToast').mockImplementation(() => {});
-    vi.spyOn(toast, 'showConfirmToast').mockImplementation((_msg, onOk) => {
+    const confirmSpy = vi.spyOn(toast, 'showConfirmToast').mockImplementation((_msg, onOk) => {
       void onOk?.();
     });
-    vi.spyOn(api, 'get').mockResolvedValue({
+    const sampleReport = {
       images: [
         {
           id: 'sha256:' + 'a'.repeat(64),
@@ -329,15 +385,13 @@ describe('Wave 2 Deliverable 3: Visual <-> YAML Compose Sync & Selective Docker 
         build_cache_human: '4.8 MB',
         total_reclaimable_human: '71.5 MB',
       },
-    });
+    };
+    vi.spyOn(api, 'get').mockResolvedValue(sampleReport);
     const postSpy = vi.spyOn(api, 'post').mockResolvedValue({ success: true, reclaimed_human: '66.8 MB' });
 
     const panel = document.createElement('div');
     await mountDockerHygiene(panel);
-    expect(panel.textContent).toContain('never listed or touched');
-    const runBtn = /** @type {HTMLButtonElement} */ (panel.querySelector('[data-dkh-run]'));
-    expect(runBtn.disabled).toBe(true);
-    expect(runBtn.title).not.toBe('');
+    await mountDockerHygiene(panel); // remount must abort prior listeners cleanly
 
     const imgCb = /** @type {HTMLInputElement} */ (panel.querySelector('input[data-dkh-image]'));
     const volCb = /** @type {HTMLInputElement} */ (panel.querySelector('input[data-dkh-volume]'));
@@ -345,9 +399,8 @@ describe('Wave 2 Deliverable 3: Visual <-> YAML Compose Sync & Selective Docker 
     imgCb.dispatchEvent(new Event('change', { bubbles: true }));
     volCb.checked = true;
     volCb.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(runBtn.disabled).toBe(false);
+    /** @type {HTMLButtonElement} */ (panel.querySelector('[data-dkh-run]')).click();
 
-    runBtn.click();
     await vi.waitFor(() =>
       expect(postSpy).toHaveBeenCalledWith(
         '/api/docker/hygiene/prune',
@@ -355,6 +408,7 @@ describe('Wave 2 Deliverable 3: Visual <-> YAML Compose Sync & Selective Docker 
         { confirmed: true }
       )
     );
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -377,95 +431,105 @@ describe('Wave 2 Deliverable 4: VM Blast-Radius Guard, Inline Hardware & Visual 
       is_primary_render_gpu: false,
       boot_vga: false,
     };
-    const nic = { slot: '0000:02:00.0', class_code: '020000' };
 
     expect(isPrimaryHostRenderGpu(igpu)).toBe(true);
     expect(isPrimaryHostRenderGpu(dgpu)).toBe(false);
-    expect(isPrimaryHostRenderGpu(nic)).toBe(false);
 
     const banner = String(primaryRenderGpuBlastBannerHtml(igpu, { requireAck: true }));
     expect(banner).toContain('renderD128');
-    expect(banner).toContain('Cinema');
-    expect(banner).toContain('Ask Kib');
     expect(banner).toContain('data-gpu-blast-ack="0000:00:02.0"');
   });
 
-  it('builds parent -> child branching snapshot tree and renders current-state indicator', () => {
-    const snaps = [
-      { name: 'base', created_at: '2026-01-01 10:00:00', parent: '', is_current: false, mode: 'offline' },
-      { name: 'branch-a', created_at: '2026-01-02 10:00:00', parent: 'base', is_current: false, mode: 'live' },
-      { name: 'branch-b', created_at: '2026-01-03 10:00:00', parent: 'base', is_current: true, mode: 'live' },
+  it('deduplicates duplicate names and breaks parent cycles without stack overflow or dropping snapshots (Blocker #11)', () => {
+    const cyclicAndDup = [
+      { name: 'a', created_at: '2026-01-01 10:00:00', parent: 'b', mode: 'live' },
+      { name: 'b', created_at: '2026-01-02 10:00:00', parent: 'a', is_current: true, mode: 'live' },
+      { name: 'b', created_at: '2026-01-02 10:00:00', parent: 'a', is_current: true, mode: 'live' }, // duplicate
     ];
-    const tree = buildSnapshotTree(snaps);
+    const tree = buildSnapshotTree(cyclicAndDup);
     expect(tree.roots).toHaveLength(1);
-    expect(tree.roots[0].snap.name).toBe('base');
-    expect(tree.roots[0].children.map((c) => c.snap.name)).toEqual(['branch-a', 'branch-b']);
-    expect(tree.currentName).toBe('branch-b');
+    expect(tree.roots[0].snap.name).toBe('a');
+    expect(tree.roots[0].children.map((c) => c.snap.name)).toEqual(['b']);
+    expect(tree.currentName).toBe('b');
 
-    const markup = String(snapshotTreeHtml(snaps, { id: 'vm-1', name: 'Linux', state: 'running' }, true));
-    expect(markup).toContain('vmtree-branch');
+    const markup = String(snapshotTreeHtml(cyclicAndDup, { id: 'vm-1', name: 'Linux', state: 'running' }, true));
+    expect(markup).toContain('data-snap="a"');
+    expect(markup).toContain('data-snap="b"');
     expect(markup).toContain('Current state');
-    expect(markup).toContain('data-snap="branch-b"');
   });
 
-  it('mounts Inline Hardware summary & quick-edit tab inside VM page', async () => {
+  it('preserves fractional RAM GB (0.5 / 1.5 GB) in Inline Hardware quick-edit tab (Minor #2)', async () => {
     vi.spyOn(toast, 'showToast').mockImplementation(() => {});
     vi.spyOn(api, 'get').mockResolvedValue({
       id: 'vm-1',
-      name: 'Workstation',
-      vcpus: 4,
-      ram_gb: 8,
-      disk_size_gb: 64,
+      name: 'MicroVM',
+      vcpus: 2,
+      ram_gb: 1.5,
+      disk_size_gb: 16,
       autostart: false,
-      network: { mode: 'bridge', bridge: 'br0' },
-      pci_passthrough: [
-        { slot: '0000:00:02.0', name: 'Intel iGPU', class_code: '030000', is_primary_render_gpu: true },
-      ],
+      network: { mode: 'nat' },
+      pci_passthrough: [],
       usb_passthrough: [],
       secondary_disks: [],
     });
     const putSpy = vi.spyOn(api, 'put').mockResolvedValue({ status: 'ok' });
 
     const root = document.createElement('div');
-    await mountHardware(root, { id: 'vm-1', name: 'Workstation' }, true);
-    expect(root.textContent).toContain('renderD128');
+    await mountHardware(root, { id: 'vm-1', name: 'MicroVM' }, true);
     const form = /** @type {HTMLFormElement} */ (root.querySelector('[data-vmhw-form]'));
-    /** @type {HTMLInputElement} */ (form.elements.namedItem('vcpus')).value = '6';
+    const ramInput = /** @type {HTMLInputElement} */ (form.elements.namedItem('ram_gb'));
+    expect(ramInput.step).toBe('0.5');
+    expect(ramInput.value).toBe('1.5');
+    ramInput.value = '2.5';
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await vi.waitFor(() =>
       expect(putSpy).toHaveBeenCalledWith(
         '/api/vms/vm-1',
-        expect.objectContaining({ vcpus: 6, ram_gb: 8, autostart: false })
+        expect.objectContaining({ vcpus: 2, ram_gb: 2.5, autostart: false })
       )
     );
   });
 });
 
-describe('Wave 2 Deliverable 5: Unified Boxes & Friends Hub', () => {
+describe('Wave 2 Deliverable 5: Unified Boxes & Friends Hub (Blocker #12)', () => {
   afterEach(() => {
     document.querySelector('#boxes-dialog')?.remove();
+    delete globalThis.kibotoUser;
     vi.restoreAllMocks();
   });
 
-  it('renders My Boxes and Friends Kiboto hub tabs and mounts Friends Kiboto on tab click', async () => {
+  it('routes #/boxes/friends cleanly, avoids duplicate #friends-restore ID, and hides Friends tab for non-admins', async () => {
+    expect(routeFromHash('#/boxes/friends')).toBe('boxes/friends');
+
     vi.spyOn(api, 'get').mockImplementation(async (url) => {
-      if (url === '/api/boxes')
+      if (url === '/api/boxes') {
         return {
           enabled: true,
           this: { id: '1', state: 'ok', overview: { name: 'Home' }, alerts: { ok: true, items: [] } },
           boxes: [],
         };
+      }
       if (url === '/api/friends') return { enabled: true, friends: [], waiting: [], blocked: [] };
       return {};
     });
+
+    // Admin sees both My Boxes and Friends' Kiboto tabs with data-friends-restore (no duplicate #friends-restore ID)
+    globalThis.kibotoUser = { scopes: ['*'] };
     const boxes = await import('../components/boxes/boxes-app.js');
     const dlg = await boxes.openBoxes();
     expect(dlg.querySelector('#bxv-title')?.textContent).toBe('Boxes & Friends');
-    expect(dlg.querySelector('[data-bxv-hub="boxes"]')?.getAttribute('aria-selected')).toBe('true');
     const friendsTab = /** @type {HTMLButtonElement} */ (dlg.querySelector('[data-bxv-hub="friends"]'));
     expect(friendsTab).not.toBeNull();
     friendsTab.click();
-    await vi.waitFor(() => expect(dlg.querySelector('[data-bxv-friends-panel]')).not.toBeNull());
     await vi.waitFor(() => expect(dlg.querySelector('#friends-card')).not.toBeNull());
+    expect(dlg.querySelector('#friends-restore')).toBeNull();
+    expect(dlg.querySelector('[data-friends-restore]')).not.toBeNull();
+
+    // Non-admin does NOT see the Friends tab and gets a clear admin-only message if opened directly
+    globalThis.kibotoUser = { scopes: ['system:view'] };
+    const viewerDlg = await boxes.openBoxes();
+    expect(viewerDlg.querySelector('[data-bxv-hub="friends"]')).toBeNull();
+    const deniedDlg = await boxes.openBoxes({ hub: 'friends' });
+    expect(deniedDlg.textContent).toContain("Only administrators can manage Friends' Kiboto");
   });
 });

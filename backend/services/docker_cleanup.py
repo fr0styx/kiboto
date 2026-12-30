@@ -958,15 +958,26 @@ def prune_docker_hygiene(
         raise RuntimeError(f"Failed to list Docker containers (HTTP {st_c})")
     in_use_images, in_use_volumes = _container_in_use_sets(containers)
 
-    image_index: dict[str, dict[str, Any]] = {}
+    all_images: list[dict[str, Any]] = []
     if req_images:
-        st_i, all_images = _docker_request("GET", "/images/json", timeout=timeout)
-        if st_i == 200 and isinstance(all_images, list):
-            for img in all_images:
-                iid = str(img.get("Id") or "")
-                if iid:
-                    image_index[iid] = img
-                    image_index[iid.removeprefix("sha256:")[:12]] = img
+        st_i, raw_images = _docker_request("GET", "/images/json", timeout=timeout)
+        if st_i != 200 or not isinstance(raw_images, list):
+            raise RuntimeError(f"Failed to list Docker images (HTTP {st_i})")
+        all_images = [img for img in raw_images if isinstance(img, dict) and img.get("Id")]
+
+    def _resolve_image(requested: str) -> tuple[dict[str, Any] | None, str]:
+        needle = requested.removeprefix("sha256:").lower()
+        exact = [img for img in all_images if str(img.get("Id") or "").removeprefix("sha256:").lower() == needle]
+        if len(exact) == 1:
+            return exact[0], ""
+        matches = [
+            img for img in all_images if str(img.get("Id") or "").removeprefix("sha256:").lower().startswith(needle)
+        ]
+        if not matches:
+            return None, "Image not found."
+        if len(matches) > 1:
+            return None, "Ambiguous image ID prefix."
+        return matches[0], ""
 
     removed_images: list[str] = []
     skipped_images: list[dict[str, str]] = []
@@ -976,21 +987,23 @@ def prune_docker_hygiene(
     build_cache_reclaimed_bytes = 0
 
     for img_id in req_images:
-        meta = image_index.get(img_id)
-        full_id = str(meta.get("Id") or img_id) if meta else img_id
-        tags = set((meta or {}).get("RepoTags") or [])
+        meta, resolve_err = _resolve_image(img_id)
+        if meta is None:
+            skipped_images.append({"id": img_id, "reason": resolve_err})
+            continue
+        full_id = str(meta.get("Id") or "")
+        tags = set(meta.get("RepoTags") or [])
         if full_id in in_use_images or img_id in in_use_images or (tags & in_use_images):
             skipped_images.append({"id": img_id, "reason": "Image is in use by a container."})
             continue
-        if meta and _rollback_image(meta):
+        if _rollback_image(meta):
             skipped_images.append({"id": img_id, "reason": "Rollback image is protected."})
             continue
         quoted = urllib.parse.quote(full_id, safe="")
         st_del, resp = _docker_request("DELETE", f"/images/{quoted}?force=false", timeout=timeout)
         if st_del == 200:
             removed_images.append(img_id)
-            if meta:
-                reclaimed_bytes += max(0, int(meta.get("Size") or 0))
+            reclaimed_bytes += max(0, int(meta.get("Size") or 0))
         else:
             msg = resp.get("message") if isinstance(resp, dict) else f"HTTP {st_del}"
             skipped_images.append({"id": img_id, "reason": str(msg or f"HTTP {st_del}")})
@@ -1008,7 +1021,7 @@ def prune_docker_hygiene(
             skipped_volumes.append({"name": vol_name, "reason": str(msg or f"HTTP {st_del}")})
 
     if prune_build_cache:
-        st_bc, res_bc = _docker_request("POST", "/build/prune", timeout=timeout)
+        st_bc, res_bc = _docker_request("POST", "/build/prune?all=true", timeout=timeout)
         if st_bc == 200 and isinstance(res_bc, dict):
             build_cache_reclaimed_bytes = max(0, int(res_bc.get("SpaceReclaimed") or 0))
             reclaimed_bytes += build_cache_reclaimed_bytes

@@ -24,6 +24,14 @@ const LED_SWATCHES = [
 ];
 const DEFAULT_RGB = LED_SWATCHES[0];
 
+/** Normalizes a 6-char hex color string with or without a leading '#' into '#rrggbb', or '' if invalid. */
+export function normalizeHexColor(raw) {
+  const clean = String(raw || '')
+    .trim()
+    .replace(/^#/, '');
+  return /^[0-9a-f]{6}$/i.test(clean) ? `#${clean.toLowerCase()}` : '';
+}
+
 /** Formats a media slot badge string matching dashboard.js. */
 export function formatMediaSlotSummary(slots) {
   const s = slots || {};
@@ -59,6 +67,7 @@ export function renderNativeSplash(slot) {
 
 /**
  * Mounts self-contained extra screen controls under "More" in the Screen tab.
+ * Uses real backend keys from /api/system/client-preferences (`lcd_screen_look`, `lcd_custom_accent`).
  * @param {HTMLElement} slot
  * @param {boolean} readOnly
  */
@@ -98,18 +107,19 @@ export async function renderNativeScreenMore(slot, readOnly) {
   const accentInp = /** @type {HTMLInputElement | null} */ (slot.querySelector('#fsapp-more-accent'));
 
   try {
-    const prefs = await api.get('/api/system/client-preferences');
-    if (styleSel && prefs?.lcd_layout_style) styleSel.value = String(prefs.lcd_layout_style);
-    if (accentInp && typeof prefs?.lcd_custom_accent === 'string' && /^#[0-9a-f]{6}$/i.test(prefs.lcd_custom_accent)) {
-      accentInp.value = prefs.lcd_custom_accent;
-    }
+    const res = await api.get('/api/system/client-preferences');
+    const prefs = res && typeof res.preferences === 'object' ? res.preferences : res || {};
+    const look = String(prefs.lcd_screen_look || '');
+    if (styleSel && (look === 'cards' || look === 'big')) styleSel.value = look;
+    const accent = normalizeHexColor(prefs.lcd_custom_accent);
+    if (accentInp && accent) accentInp.value = accent;
   } catch {
     // defaults remain shown
   }
 
   styleSel?.addEventListener('change', async () => {
     try {
-      await api.post('/api/system/client-preferences', { lcd_layout_style: styleSel.value });
+      await api.post('/api/system/client-preferences', { lcd_screen_look: styleSel.value });
       KibotoEventBus.emit('screen:layout_style_changed', styleSel.value);
       showToast(t('fscr.saved', 'Front screen updated.'), 'success');
     } catch (err) {
@@ -142,6 +152,8 @@ export async function renderNativeScreenMore(slot, readOnly) {
 
 /**
  * Mounts self-contained Front Light controls inside #fsapp-pane-light.
+ * Matches backend/hardware/led.py modes (`solid`, `breathe`, `flow`, `chase`, `gradient`, `flashing`, `rainbow`)
+ * and normalizes 6-char hex color values with or without '#'.
  * @param {HTMLElement} slot
  * @param {boolean} readOnly
  */
@@ -169,8 +181,11 @@ export async function renderNativeLightTab(slot, readOnly) {
           <label class="fsapp-label" for="fsapp-led-mode">${t('fscr.led_mode', 'Effect')}</label>
           <select id="fsapp-led-mode" class="tz-select-input fsapp-select" ${dis}>
             <option value="solid">${t('fscr.led_solid', 'Solid colour')}</option>
-            <option value="breathing">${t('fscr.led_breathing', 'Gentle breathing')}</option>
-            <option value="pulse">${t('fscr.led_pulse', 'Pulse')}</option>
+            <option value="breathe">${t('fscr.led_breathing', 'Gentle breathing')}</option>
+            <option value="flow">${t('fscr.led_flow', 'Flow')}</option>
+            <option value="chase">${t('fscr.led_chase', 'Chase')}</option>
+            <option value="gradient">${t('fscr.led_gradient', 'Gradient')}</option>
+            <option value="flashing">${t('fscr.led_pulse', 'Pulse')}</option>
             <option value="rainbow" data-led-rainbow>${t('fscr.led_rainbow', 'Rainbow')}</option>
           </select>
         </div>
@@ -204,15 +219,19 @@ export async function renderNativeLightTab(slot, readOnly) {
   const syncLed = (data) => {
     if (!data || typeof data !== 'object') return;
     if (powerEl) powerEl.checked = data.power !== 'off';
-    if (modeEl && data.mode) modeEl.value = String(data.mode);
     const rainbowOpt = slot.querySelector('[data-led-rainbow]');
     if (rainbowOpt && data.rainbow_offered === false) rainbowOpt.remove();
+    if (modeEl && data.mode) {
+      const m = String(data.mode);
+      if ([...modeEl.options].some((o) => o.value === m)) modeEl.value = m;
+    }
     if (briEl && typeof data.brightness === 'number') {
       briEl.value = String(data.brightness);
       if (briVal) briVal.textContent = `${data.brightness} %`;
     }
-    if (colorEl && typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color)) {
-      colorEl.value = data.color;
+    const hex = normalizeHexColor(data.color);
+    if (colorEl && hex) {
+      colorEl.value = hex;
     }
   };
 
@@ -234,13 +253,13 @@ export async function renderNativeLightTab(slot, readOnly) {
     if (briVal) briVal.textContent = `${briEl.value} %`;
   });
   briEl?.addEventListener('change', () => saveLed({ brightness: Number(briEl.value) }));
-  colorEl?.addEventListener('change', () => saveLed({ color: colorEl.value }));
+  colorEl?.addEventListener('change', () => saveLed({ color: colorEl.value.replace(/^#/, '') }));
   slot.querySelectorAll('[data-led-swatch]').forEach((btn) => {
     const hex = /** @type {HTMLElement} */ (btn).dataset.ledSwatch || '';
     if (hex) /** @type {HTMLElement} */ (btn).style.setProperty('--swatch-bg', hex);
     btn.addEventListener('click', () => {
       if (colorEl && hex) colorEl.value = hex;
-      if (hex) saveLed({ color: hex });
+      if (hex) saveLed({ color: hex.replace(/^#/, '') });
     });
   });
 

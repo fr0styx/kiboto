@@ -133,18 +133,29 @@ export function renderHygieneHtml(report) {
  * @param {HTMLElement} container
  * @param {{ onPruned?: (result: any) => void }} [opts]
  */
+/** @type {WeakMap<HTMLElement, { ac: AbortController, seq: number }>} */
+const _hygieneState = new WeakMap();
+
 export async function mountDockerHygiene(container, opts = {}) {
   if (!container) return;
+  const prev = _hygieneState.get(container);
+  prev?.ac.abort();
+  const ac = new AbortController();
+  const seq = (prev?.seq || 0) + 1;
+  _hygieneState.set(container, { ac, seq });
+
   container.innerHTML = String(html`<p class="dkh-empty" role="status">${t('common.loading', 'Loading…')}</p>`);
   let report;
   try {
     report = await api.get('/api/docker/hygiene');
   } catch (err) {
+    if (_hygieneState.get(container)?.seq !== seq) return;
     container.innerHTML = String(
       html`<p class="dkh-warn-note" role="alert">${t('dkh.load_failed', 'Could not inspect Docker storage: {error}', { error: /** @type {any} */ (err)?.message || '' })}</p>`
     );
     return;
   }
+  if (_hygieneState.get(container)?.seq !== seq) return;
 
   container.innerHTML = String(renderHygieneHtml(report));
 
@@ -185,52 +196,56 @@ export async function mountDockerHygiene(container, opts = {}) {
     }
   };
 
-  container.addEventListener('change', syncSummary);
+  container.addEventListener('change', syncSummary, { signal: ac.signal });
 
-  container.querySelector('[data-dkh-run]')?.addEventListener('click', () => {
-    const sel = collect();
-    if (!sel.count) return;
-    const msg = sel.volumeNames.length
-      ? t(
-          'dkh.confirm_with_volumes',
-          'Remove {images} unused images, {volumes} orphaned volumes (data inside those volumes cannot be recovered){bc}?',
-          {
-            images: sel.imageIds.length,
-            volumes: sel.volumeNames.length,
-            bc: sel.pruneBuildCache ? t('dkh.and_bc', ', and build cache') : '',
-          }
-        )
-      : t('dkh.confirm_safe', 'Remove the {count} selected unused Docker items?', { count: sel.count });
+  container.querySelector('[data-dkh-run]')?.addEventListener(
+    'click',
+    () => {
+      const sel = collect();
+      if (!sel.count) return;
+      const msg = sel.volumeNames.length
+        ? t(
+            'dkh.confirm_with_volumes',
+            'Remove {images} unused images, {volumes} orphaned volumes (data inside those volumes cannot be recovered){bc}?',
+            {
+              images: sel.imageIds.length,
+              volumes: sel.volumeNames.length,
+              bc: sel.pruneBuildCache ? t('dkh.and_bc', ', and build cache') : '',
+            }
+          )
+        : t('dkh.confirm_safe', 'Remove the {count} selected unused Docker items?', { count: sel.count });
 
-    showConfirmToast(msg, async () => {
-      const runBtn = /** @type {HTMLButtonElement | null} */ (container.querySelector('[data-dkh-run]'));
-      if (runBtn) {
-        runBtn.disabled = true;
-        runBtn.title = t('dkh.removing', 'Removing selected items…');
-      }
-      try {
-        const res = await api.post(
-          '/api/docker/hygiene/prune',
-          {
-            image_ids: sel.imageIds,
-            volume_names: sel.volumeNames,
-            prune_build_cache: sel.pruneBuildCache,
-          },
-          sel.volumeNames.length ? { confirmed: true } : undefined
-        );
-        showToast(
-          t('dkh.pruned_ok', 'Cleanup finished — freed {size}.', { size: res?.reclaimed_human || '0 B' }),
-          'success'
-        );
-        opts.onPruned?.(res);
-        await mountDockerHygiene(container, opts);
-      } catch (err) {
-        showToast(
-          t('toast.prune_failed', 'Prune failed: {error}', { error: /** @type {any} */ (err)?.message || '' }),
-          'error'
-        );
-        syncSummary();
-      }
-    });
-  });
+      showConfirmToast(msg, async () => {
+        const runBtn = /** @type {HTMLButtonElement | null} */ (container.querySelector('[data-dkh-run]'));
+        if (runBtn) {
+          runBtn.disabled = true;
+          runBtn.title = t('dkh.removing', 'Removing selected items…');
+        }
+        try {
+          const res = await api.post(
+            '/api/docker/hygiene/prune',
+            {
+              image_ids: sel.imageIds,
+              volume_names: sel.volumeNames,
+              prune_build_cache: sel.pruneBuildCache,
+            },
+            sel.volumeNames.length ? { confirmed: true } : undefined
+          );
+          showToast(
+            t('dkh.pruned_ok', 'Cleanup finished — freed {size}.', { size: res?.reclaimed_human || '0 B' }),
+            'success'
+          );
+          opts.onPruned?.(res);
+          await mountDockerHygiene(container, opts);
+        } catch (err) {
+          showToast(
+            t('toast.prune_failed', 'Prune failed: {error}', { error: /** @type {any} */ (err)?.message || '' }),
+            'error'
+          );
+          syncSummary();
+        }
+      });
+    },
+    { signal: ac.signal }
+  );
 }

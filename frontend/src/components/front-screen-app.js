@@ -1094,8 +1094,8 @@ export function openFrontScreenApp(opts = {}) {
     drawSettings(win);
     drawLooks(win);
     drawPages(win);
-    drawNow(win);
   }
+  drawNow(win);
   fitScreen(win);
   load();
   if (state.latestStats) {
@@ -1120,6 +1120,7 @@ export function _resetFrontScreenAppForTesting() {
   _framePage = -1;
   _thumbBump = 0;
   _pics.clear();
+  _simMode = 'live';
 }
 setStateHooks(DOCK_ID, {
   serializeState: () => ({

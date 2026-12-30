@@ -315,7 +315,7 @@ export async function mountHardware(root, vm, manage, opts = {}) {
                   </label>
                   <label class="vmhw-field">
                     <span class="vmhw-label">${t('vmhw.ram_gb', 'Memory (GB)')}</span>
-                    <input type="number" name="ram_gb" class="tz-select-input" min="1" max="${maxRam}" step="1" value="${Number(full.ram_gb) || 4}" />
+                    <input type="number" name="ram_gb" class="tz-select-input" min="0.5" max="${maxRam}" step="0.5" value="${Number(full.ram_gb) || 4}" />
                   </label>
                 </div>
                 <label class="vmx-check">
@@ -365,10 +365,8 @@ export async function mountHardware(root, vm, manage, opts = {}) {
       1,
       parseInt(/** @type {HTMLInputElement} */ (form.elements.namedItem('vcpus')).value, 10) || 2
     );
-    const ram_gb = Math.max(
-      1,
-      parseInt(/** @type {HTMLInputElement} */ (form.elements.namedItem('ram_gb')).value, 10) || 4
-    );
+    const rawRam = parseFloat(/** @type {HTMLInputElement} */ (form.elements.namedItem('ram_gb')).value);
+    const ram_gb = Number.isFinite(rawRam) && rawRam >= 0.5 ? rawRam : 4;
     const autostart = Boolean(/** @type {HTMLInputElement} */ (form.elements.namedItem('autostart')).checked);
     const submitBtn = /** @type {HTMLButtonElement | null} */ (form.querySelector('button[type="submit"]'));
     if (submitBtn) submitBtn.disabled = true;

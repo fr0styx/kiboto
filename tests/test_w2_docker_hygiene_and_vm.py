@@ -183,7 +183,7 @@ def test_docker_hygiene_prune_validation_safety_and_execution(client, admin_head
         if method == "DELETE":
             deleted_calls.append((method, path))
             return 200, {}
-        if method == "POST" and path == "/build/prune":
+        if method == "POST" and path == "/build/prune?all=true":
             deleted_calls.append((method, path))
             return 200, {"SpaceReclaimed": 12_000_000}
         raise AssertionError(f"Unexpected call: {method} {path}")
@@ -220,7 +220,7 @@ def test_docker_hygiene_prune_validation_safety_and_execution(client, admin_head
     assert body["build_cache_reclaimed_bytes"] == 12_000_000
     assert body["reclaimed_bytes"] == 62_000_000
     assert ("DELETE", "/volumes/orphan_data_vol") in deleted_calls
-    assert ("POST", "/build/prune") in deleted_calls
+    assert ("POST", "/build/prune?all=true") in deleted_calls
 
 
 def test_docker_hygiene_prune_blocks_protected_volumes(client, admin_headers):
@@ -311,3 +311,59 @@ def test_vm_snapshot_parent_and_current_tracking(client, tmp_path, admin_headers
         assert by_name["child-a"]["is_current"] is False
         assert by_name["child-b"]["parent"] == "base"
         assert by_name["child-b"]["is_current"] is True
+
+
+def test_docker_hygiene_prune_blocks_unresolved_ambiguous_rollback_and_list_failure(client, admin_headers):
+    images = [
+        {"Id": "sha256:" + "d" * 64, "RepoTags": ["kiboto-rollback:old"], "Size": 80_000_000},
+        {"Id": "sha256:1234567890ab" + "1" * 52, "RepoTags": ["dup-a:1"], "Size": 10_000_000},
+        {"Id": "sha256:1234567890ab" + "2" * 52, "RepoTags": ["dup-b:1"], "Size": 10_000_000},
+    ]
+    deleted: list[str] = []
+
+    def fake_req(method: str, path: str, timeout: float = 60.0):
+        if method == "GET" and path.startswith("/containers/json"):
+            return 200, []
+        if method == "GET" and path == "/images/json":
+            return 200, images
+        if method == "DELETE":
+            deleted.append(path)
+            return 200, {}
+        raise AssertionError(f"Unexpected call: {method} {path}")
+
+    with patch("backend.services.docker_cleanup._docker_request", side_effect=fake_req):
+        resp = client.post(
+            "/api/docker/hygiene/prune",
+            json={
+                "image_ids": [
+                    "d" * 16,  # 16-char prefix of rollback image -> must be resolved and blocked
+                    "e" * 16,  # unknown/unresolved ID -> must be skipped, NEVER forwarded to DELETE
+                    "1234567890ab",  # ambiguous 12-char prefix matching 2 images -> must be skipped
+                ]
+            },
+            headers=admin_headers,
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["removed_images"] == []
+    assert deleted == []
+    reasons = {item["id"]: item["reason"] for item in body["skipped_images"]}
+    assert "Rollback" in reasons["d" * 16]
+    assert "not found" in reasons["e" * 16].lower()
+    assert "ambiguous" in reasons["1234567890ab"].lower()
+
+    # If GET /images/json fails, prune must fail closed (500) rather than deleting blindly
+    def fail_images(method: str, path: str, timeout: float = 60.0):
+        if method == "GET" and path.startswith("/containers/json"):
+            return 200, []
+        if method == "GET" and path == "/images/json":
+            return 503, {"message": "daemon busy"}
+        raise AssertionError(f"Unexpected call: {method} {path}")
+
+    with patch("backend.services.docker_cleanup._docker_request", side_effect=fail_images):
+        r_fail = client.post(
+            "/api/docker/hygiene/prune",
+            json={"image_ids": ["d" * 16]},
+            headers=admin_headers,
+        )
+    assert r_fail.status_code == 500

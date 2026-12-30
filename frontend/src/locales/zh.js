@@ -24072,4 +24072,10 @@ export default {
   "vmtree.disk": "磁盘",
   "vmtree.current": "当前状态",
   "vmtree.aria": "快照树",
+
+  "apcv.vis_advanced_yaml": "使用了高级 YAML 语法 — 请在 YAML 中编辑此部分。",
+  "fscr.led_flow": "流光",
+  "fscr.led_chase": "追逐",
+  "fscr.led_gradient": "渐变",
+  "boxv.friends_admin_only": "仅管理员可以管理好友的 Kiboto。",
 };

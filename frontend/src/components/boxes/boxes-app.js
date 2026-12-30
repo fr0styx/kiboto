@@ -381,11 +381,17 @@ const VIEW_WORDS = {
   updates: () => t('boxv.v_updates', 'All updates'),
 };
 
-const HUB_TABS = ['boxes', 'friends'];
 const HUB_WORDS = {
   boxes: () => t('boxv.hub_boxes', 'My Boxes'),
   friends: () => t('friends.title', "Friends' Kiboto"),
 };
+
+/** Returns true when the signed-in user may manage Friends' Kiboto (admins / system:config). */
+export function canUseFriends(user = /** @type {any} */ (globalThis).kibotoUser) {
+  const scopes = user?.scopes || user?.user?.scopes;
+  if (!Array.isArray(scopes)) return true; // unknown user until hydrated: server still enforces RBAC
+  return scopes.includes('*') || scopes.includes('system:config');
+}
 
 /** The whole window. `ui`: {hub, view, box, tab, error, note, link, pair}. `data.can_pair`: Pair a box is
  * offered (a SuperAdmin signed in as a person, with Manage several boxes on). */
@@ -401,7 +407,7 @@ export function bodyHtml(
   if (!ui.link && hub === 'friends') {
     main = html`<div class="bxv-friends-panel" data-bxv-friends-panel>
       <div class="bxv-friends-mount" data-bxv-friends-mount><p class="kb-sub">${t('boxv.loading', 'Loading…')}</p></div>
-      <div id="friends-restore" data-bxv-friends-restore></div>
+      <div data-friends-restore data-bxv-friends-restore hidden></div>
     </div>`;
   } else if (data && !data.enabled)
     main = html`<p>${t('boxv.off', 'Manage several boxes is off on this box. Turn it on in Settings › Away from home, then, on each other box, let this one see its health.')}</p>
@@ -414,10 +420,12 @@ export function bodyHtml(
         html`<button type="button" role="tab" class="btn-pill-toggle is-ghost" aria-selected="${String(id === ui.view)}" data-bxv-view="${id}">${VIEW_WORDS[id]()}</button>`
     )}</div>
       <div role="tabpanel">${ui.view === 'alerts' ? allAlertsHtml(data) : ui.view === 'updates' ? html`${allUpdatesHtml(data)}${updateAllHtml(data.update_all)}` : listHtml(data)}</div>`;
+  const allowFriends = canUseFriends();
+  const visibleHubTabs = allowFriends ? ['boxes', 'friends'] : ['boxes'];
   const hubTabs =
-    ui.link || card
+    ui.link || card || visibleHubTabs.length < 2
       ? ''
-      : html`<div class="bxv-tabs bxv-hub-tabs" role="tablist" aria-label="${t('boxv.hub_title', 'Boxes & Friends')}">${HUB_TABS.map(
+      : html`<div class="bxv-tabs bxv-hub-tabs" role="tablist" aria-label="${t('boxv.hub_title', 'Boxes & Friends')}">${visibleHubTabs.map(
           (id) =>
             html`<button type="button" role="tab" class="btn-pill-toggle ${id === hub ? 'is-primary' : 'is-ghost'}" aria-selected="${String(id === hub)}" data-bxv-hub="${id}">${HUB_WORDS[id]()}</button>`
         )}</div>`;
@@ -486,7 +494,24 @@ function focusKey() {
 function mountFriendsTab() {
   const mount = /** @type {HTMLElement | null} */ (_dlg?.querySelector('[data-bxv-friends-mount]'));
   if (!mount) return;
-  import('../friends-kiboto.js').then((m) => m.renderFriendsCard(mount)).catch(() => {});
+  const showDenied = () => {
+    mount.hidden = false;
+    mount.innerHTML = String(
+      html`<p class="kb-sub" role="status">${t('boxv.friends_admin_only', "Only administrators can manage Friends' Kiboto.")}</p>`
+    );
+  };
+  if (!canUseFriends()) {
+    showDenied();
+    return;
+  }
+  import('../friends-kiboto.js')
+    .then(async (m) => {
+      const res = await m.renderFriendsCard(mount);
+      if (res === null && mount.isConnected) showDenied();
+    })
+    .catch(() => {
+      if (mount.isConnected) showDenied();
+    });
 }
 
 function draw() {

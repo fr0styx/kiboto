@@ -6,6 +6,7 @@
  */
 import { t } from '../../i18n.js';
 import { showConfirmToast, showToast } from '../../toast.js';
+import { KibotoEventBus } from '../../event-bus.js';
 
 const SAVE_BTN_SELECTOR = [
   '[data-mgmt-save]',
@@ -28,6 +29,8 @@ let _dirtyPane = null;
 let _dirtyCount = 0;
 let _bound = false;
 let _suppress = false;
+/** @type {Array<() => void>} */
+let _unsubs = [];
 
 /** Returns whether an element is visible (not hidden or display:none). */
 function isVisible(el) {
@@ -208,6 +211,14 @@ function renderDirtyBar() {
   if (applyBtn) applyBtn.textContent = t('mgmt.apply_changes', 'Apply');
 }
 
+/** Clears all tracked dirty state and baselines (used on logout/session expiry). */
+export function clearDirtyState() {
+  _baselines = new WeakMap();
+  _dirtyPane = null;
+  _dirtyCount = 0;
+  renderDirtyBar();
+}
+
 /** Returns true if the active Settings pane currently has unsaved manual form changes. */
 export function isSettingsDirty() {
   if (!_dirtyPane || !_dirtyPane.isConnected) return false;
@@ -255,7 +266,11 @@ export function discardSettingsChanges({ silent = false } = {}) {
   return true;
 }
 
-/** Applies the active dirty pane by invoking its manual Save button (or form submit). */
+/**
+ * Applies the active dirty pane by invoking its manual Save button (or form submit).
+ * Validates forms before submitting and never clears dirty if validation fails or an async save
+ * is in flight (disabled button / data-mgmt-async-save="1"), waiting for settings:saved instead.
+ */
 export function applySettingsChanges() {
   const pane = _dirtyPane;
   if (!pane) return false;
@@ -264,12 +279,19 @@ export function applySettingsChanges() {
     markSettingsClean(pane);
     return false;
   }
+  if (saveBtn.form && typeof saveBtn.form.checkValidity === 'function' && !saveBtn.form.checkValidity()) {
+    saveBtn.form.reportValidity?.();
+    return false;
+  }
+  const isAsync = saveBtn.dataset.mgmtAsyncSave === '1';
   if (saveBtn.type === 'submit' && saveBtn.form && typeof saveBtn.form.requestSubmit === 'function') {
     saveBtn.form.requestSubmit(saveBtn);
   } else {
     saveBtn.click();
   }
-  markSettingsClean(pane);
+  if (!isAsync && !saveBtn.disabled && !saveBtn.hasAttribute('aria-busy')) {
+    markSettingsClean(pane);
+  }
   return true;
 }
 
@@ -294,27 +316,41 @@ export function guardDirtyNavigation(proceed) {
   return false;
 }
 
+/** Captures a control's current live value into the pane's baseline before user interaction mutates it. */
+function captureControlBeforeEdit(target) {
+  if (!(target instanceof HTMLElement)) return;
+  const ctrl =
+    target instanceof HTMLLabelElement && target.control instanceof HTMLElement
+      ? target.control
+      : /** @type {HTMLElement | null} */ (target.closest('input, select, textarea') || target);
+  if (!ctrl) return;
+  const pane = findSettingsPane(ctrl);
+  if (!pane || !isTrackableControl(ctrl, pane)) return;
+  let map = _baselines.get(pane);
+  if (!map) {
+    map = new Map();
+    _baselines.set(pane, map);
+  }
+  if (!map.has(ctrl)) map.set(ctrl, readValue(ctrl));
+}
+
 /** Wires delegated listeners on the Settings detail container and sticky bar once. */
 export function initSettingsDirtyGuard() {
   const container = document.getElementById('management-detail-container');
   if (!container || _bound) return;
   _bound = true;
 
-  // Capture per-control baseline right when a user focuses a control (handles async-populated panes!)
   container.addEventListener(
     'focusin',
     (e) => {
-      if (_suppress) return;
-      const target = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
-      if (!target) return;
-      const pane = findSettingsPane(target);
-      if (!pane || !isTrackableControl(target, pane)) return;
-      let map = _baselines.get(pane);
-      if (!map) {
-        map = new Map();
-        _baselines.set(pane, map);
-      }
-      if (!map.has(target)) map.set(target, readValue(target));
+      if (!_suppress) captureControlBeforeEdit(e.target);
+    },
+    true
+  );
+  container.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!_suppress) captureControlBeforeEdit(e.target);
     },
     true
   );
@@ -347,23 +383,16 @@ export function initSettingsDirtyGuard() {
   container.addEventListener('input', onEdit);
   container.addEventListener('change', onEdit);
 
-  // Clicking a manual Save button or submitting a form clears the dirty bar
   container.addEventListener('submit', (e) => {
-    const pane = findSettingsPane(/** @type {Element} */ (e.target));
-    if (pane && pane === _dirtyPane) markSettingsClean(pane);
-  });
-  container.addEventListener('click', (e) => {
-    const el = e.target instanceof Element ? e.target.closest(SAVE_BTN_SELECTOR) : null;
-    if (!el) return;
-    const pane = findSettingsPane(el);
-    if (pane && pane === _dirtyPane && !insideNestedModal(el, pane)) {
-      setTimeout(() => {
-        if (_dirtyPane === pane) markSettingsClean(pane);
-      }, 0);
-    }
+    const form = /** @type {HTMLFormElement | null} */ (e.target instanceof HTMLFormElement ? e.target : null);
+    const pane = form ? findSettingsPane(form) : null;
+    if (!pane || pane !== _dirtyPane) return;
+    if (typeof form.checkValidity === 'function' && !form.checkValidity()) return;
+    const btn = findManualSaveButton(pane);
+    if (btn && (btn.disabled || btn.dataset.mgmtAsyncSave === '1' || btn.hasAttribute('aria-busy'))) return;
+    if (!e.defaultPrevented) markSettingsClean(pane);
   });
 
-  // Wire sticky bar buttons via delegated click on #mgmt-content-pane
   const contentPane = document.getElementById('mgmt-content-pane') || container;
   contentPane.addEventListener('click', (e) => {
     const target = e.target instanceof Element ? e.target : null;
@@ -376,10 +405,21 @@ export function initSettingsDirtyGuard() {
       applySettingsChanges();
     }
   });
+
+  _unsubs.push(
+    KibotoEventBus.on('settings:saved', (payload) => {
+      const targetPane = payload?.pane instanceof HTMLElement ? payload.pane : _dirtyPane;
+      if (targetPane) markSettingsClean(targetPane);
+    }),
+    KibotoEventBus.on('auth:logout', () => clearDirtyState()),
+    KibotoEventBus.on('auth:required', () => clearDirtyState())
+  );
 }
 
 /** Resets internal state between unit tests. */
 export function _resetDirtyGuardForTesting() {
+  for (const off of _unsubs) off?.();
+  _unsubs = [];
   _baselines = new WeakMap();
   _dirtyPane = null;
   _dirtyCount = 0;
