@@ -30,12 +30,15 @@ function row(id, label, help, on, onChange) {
   const word = Object.assign(document.createElement('span'), { className: 'front-panel-state', id: `${id}-state` });
   word.textContent = stateWord(on);
   word.setAttribute('aria-hidden', 'true'); // the switch itself says on or off
-  const sw = Object.assign(document.createElement('label'), { className: 'switch' });
-  const box = Object.assign(document.createElement('input'), { type: 'checkbox', id, checked: on });
+  const box = Object.assign(document.createElement('input'), {
+    type: 'checkbox',
+    id,
+    checked: on,
+    className: 'sth-switch',
+  });
   box.setAttribute('role', 'switch');
   box.setAttribute('aria-labelledby', name.id);
   box.setAttribute('aria-describedby', desc.id);
-  sw.append(box, Object.assign(document.createElement('span'), { className: 'toggle-slider' }));
   const show = () => {
     word.textContent = stateWord(box.checked);
     wrap.classList.toggle('is-off', !box.checked);
@@ -54,7 +57,7 @@ function row(id, label, help, on, onChange) {
     }
   });
   wrap.classList.toggle('is-off', !on);
-  wrap.append(text, word, sw);
+  wrap.append(text, word, box);
   return wrap;
 }
 
@@ -106,7 +109,10 @@ function appLink() {
   const wrap = Object.assign(document.createElement('div'), { className: 'front-panel-row front-panel-app' });
   const text = Object.assign(document.createElement('span'), { className: 'front-panel-desc' });
   text.textContent = t('fscr.moved', 'The screen, the front light and the copy button are set in Front Panel.');
-  const open = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-secondary' });
+  const open = Object.assign(document.createElement('button'), {
+    type: 'button',
+    className: 'btn-pill-toggle front-panel-open',
+  });
   open.textContent = t('dock.open_app', 'Open');
   open.setAttribute('aria-label', `${t('dock.open_app', 'Open')}: ${t('front.title', 'Front Panel')}`);
   open.dataset.openFrontScreen = '';

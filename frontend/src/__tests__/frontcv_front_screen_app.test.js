@@ -317,6 +317,9 @@ describe('Settings › Hardware links to the app, and search still finds what mo
     await renderFrontPanel(mount, STATS());
     const open = /** @type {HTMLElement} */ (mount.querySelector('[data-open-front-screen]'));
     expect(mount.textContent).toContain('The screen, the front light and the copy button are set in Front Panel.');
+    expect(open.classList.contains('btn-pill-toggle')).toBe(true);
+    expect(open.classList.contains('btn-secondary')).toBe(false);
+    expect(mount.querySelector('#front-light-on')?.classList.contains('sth-switch')).toBe(true);
     open.click();
     await vi.waitFor(() => expect(document.getElementById(app.WIN_ID)?.classList.contains('open')).toBe(true));
     await renderFrontPanel(mount, { hardware: { has_mcu: true } });

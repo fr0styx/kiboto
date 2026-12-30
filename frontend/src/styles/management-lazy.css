@@ -665,6 +665,8 @@ body.phone-shell .offsite-usb-row { min-height: 44px; }
 .front-panel-state { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--ok2); min-width: 2.5em; text-align: right; }
 .front-panel-row.is-off .front-panel-state { color: var(--muted); }
 .front-panel-more { align-self: flex-start; }
+.front-panel-app { justify-content: space-between; padding-top: 10px; margin-top: 4px; border-top: 1px solid var(--kb-line-8); }
+.front-panel-open { flex-shrink: 0; }
 /* System › Updates (the SettingsUpdates board): the page head, then one card: the daily check as a row
    with its switch at the end, the channel with Check now at the row's end, how it stands */
 #updates-card { display: flex; flex-direction: column; gap: 16px; max-width: 880px; padding: 0; border: 0; background: none; }
