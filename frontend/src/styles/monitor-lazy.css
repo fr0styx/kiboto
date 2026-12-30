@@ -1888,3 +1888,44 @@ body.theme-oled:not(.theme-light) .monitor-window .mon-narrative {
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+.mon-wake-panel {
+  padding: 0;
+}
+
+.mon-wake-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+  list-style: none;
+  min-height: 44px;
+}
+
+.mon-wake-summary::-webkit-details-marker {
+  display: none;
+}
+
+.mon-wake-summary-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mon-wake-title {
+  margin: 0;
+  font-size: var(--kb-fs-md);
+  font-weight: 600;
+}
+
+.mon-wake-body {
+  padding: 0 16px 16px;
+}
+
+.mon-wake-meta {
+  display: block;
+  font-size: var(--kb-fs-xs);
+  color: var(--text-muted);
+}

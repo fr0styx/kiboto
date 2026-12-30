@@ -72,18 +72,19 @@ export function hourAfter(hhmm) {
 }
 
 /** A new event's form: the day (and time) clicked, My calendar, the person's usual reminder. */
-export function newForm(state, day, time = '') {
+export function newForm(state, day, time = '', endTime = '', prefill = null) {
   const prefs = state.data?.prefs || {};
-  const start = time || '09:00';
+  const start = (prefill && prefill.time) || time || '09:00';
+  const end = (prefill && prefill.end_time) || endTime || hourAfter(start);
   const main = changeable(state)[0];
   return {
-    title: '',
-    date: day,
-    time: start,
-    end_date: day,
-    end_time: hourAfter(start),
-    all_day: false,
-    location: '',
+    title: (prefill && prefill.title) || '',
+    date: (prefill && prefill.date) || day,
+    time: prefill && prefill.all_day ? '' : start,
+    end_date: (prefill && prefill.end_date) || day,
+    end_time: prefill && prefill.all_day ? '' : end,
+    all_day: Boolean(prefill && prefill.all_day),
+    location: (prefill && prefill.location) || '',
     notes: '',
     repeat: { freq: '', every: 1, days: [], until: '', count: 0 },
     ends: 'never',
@@ -661,13 +662,16 @@ export async function loadDraft(state, id, occ) {
   return draft;
 }
 
-export function newDraft(state, day, time = '') {
+export function newDraft(state, day, time = '', endTime = '', prefill = null) {
   draft.ev = null;
   draft.sent = null;
   draft.occ = '';
   draft.scope = 'one';
   draft.atEdit = '';
   draft.unhideOnSave = false;
-  draft.form = newForm(state, day, time);
+  draft.form = newForm(state, day, time, endTime, prefill);
+  if (prefill && prefill.repeat && prefill.repeat.freq) {
+    draft.form.repeat = { ...draft.form.repeat, ...prefill.repeat };
+  }
   return draft;
 }

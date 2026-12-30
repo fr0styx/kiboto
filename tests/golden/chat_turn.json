@@ -235,6 +235,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -406,6 +430,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -598,6 +646,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -759,6 +831,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -914,6 +1010,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -1066,6 +1186,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -1227,6 +1371,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -1388,6 +1556,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -1551,6 +1743,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -1706,6 +1922,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -1872,6 +2112,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -2064,6 +2328,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -2227,6 +2515,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -2388,6 +2700,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -2540,6 +2876,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -2697,6 +3057,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -2858,6 +3242,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -3008,6 +3416,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -3190,6 +3622,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -3351,6 +3807,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -3514,6 +3994,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -3685,6 +4189,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -3877,6 +4405,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -4038,6 +4590,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -4193,6 +4769,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -4345,6 +4945,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -4506,6 +5130,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -4667,6 +5315,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -4830,6 +5502,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -4985,6 +5681,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -5151,6 +5871,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -5343,6 +6087,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -5506,6 +6274,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -5667,6 +6459,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -5819,6 +6635,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -5976,6 +6816,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -6137,6 +7001,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -6287,6 +7175,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -6469,6 +7381,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -6630,6 +7566,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -6793,6 +7753,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -6954,6 +7938,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -7117,6 +8125,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -7278,6 +8310,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -7433,6 +8489,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -7585,6 +8665,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -7746,6 +8850,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -7907,6 +9035,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -8070,6 +9222,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -8225,6 +9401,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -8391,6 +9591,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -8583,6 +9807,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -8746,6 +9994,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -8907,6 +10179,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -9059,6 +10355,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -9216,6 +10536,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -9377,6 +10721,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -9527,6 +10895,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -9709,6 +11101,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -9870,6 +11286,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -10033,6 +11473,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -10194,6 +11658,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -10357,6 +11845,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -10518,6 +12030,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -10673,6 +12209,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -10825,6 +12385,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -10986,6 +12570,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -11147,6 +12755,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -11310,6 +12942,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -11465,6 +13121,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -11631,6 +13311,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -11823,6 +13527,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -11986,6 +13714,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -12147,6 +13899,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -12299,6 +14075,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -12456,6 +14256,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -12617,6 +14441,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -12767,6 +14615,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -12949,6 +14821,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],
@@ -13110,6 +15006,30 @@
       "label": "\u26c5 Live Weather & Disambiguation",
       "mutating": false,
       "name": "get_weather"
+     },
+     {
+      "description": "Searches your own and shared household upcoming calendar events in a date range (read-only, zero-wake).",
+      "label": "\ud83d\udcc5 Search Calendar Events",
+      "mutating": false,
+      "name": "search_calendar"
+     },
+     {
+      "description": "Searches your own and household non-locked notes (never accesses locked encrypted notebooks, zero-wake).",
+      "label": "\ud83d\udcdd Search Unlocked Notes",
+      "mutating": false,
+      "name": "search_notes"
+     },
+     {
+      "description": "Searches your accessible personal and household contacts for phone numbers, emails, and birthdays (read-only, zero-wake).",
+      "label": "\ud83d\udc64 Search Contacts",
+      "mutating": false,
+      "name": "search_contacts"
+     },
+     {
+      "description": "Searches your accessible Papers metadata, expiring documents, tags, and OCR text (read-only, zero-wake).",
+      "label": "\ud83d\udcc4 Search Papers & Expiries",
+      "mutating": false,
+      "name": "search_papers"
      }
     ],
     "citations": [],

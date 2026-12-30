@@ -202,5 +202,9 @@ def _format_tool_trace_summary(tr: dict[str, Any], tool_name: str) -> str:
         if tr.get("is_ambiguous"):
             return f"Ambiguous: {tr.get('location')} ({len(tr.get('candidates', []))} countries available)"
         return str(tr.get("summary") or f"{tr.get('location')}: {tr.get('temperature_c')}°C, {tr.get('condition')}")
+    elif tname in ("search_calendar", "search_notes", "search_contacts", "search_papers"):
+        if tr.get("status") == "forbidden":
+            return "Access denied"
+        return f"{int(tr.get('count') or 0)} match(es)"
     else:
         return str(tr.get("status", "ok"))

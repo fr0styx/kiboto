@@ -70,6 +70,11 @@ let _network = null;
 /** @type {any} */
 let _smb = null;
 /** @type {any} */
+let _driveWakes = null;
+let _loadingWakes = false;
+let _wakeLogOpen = false;
+let _wakeSeq = 0;
+/** @type {any} */
 let _nfs = null;
 
 /** @type {number[]} */
@@ -550,6 +555,9 @@ async function openAlertLevels() {
 function closeAlertLevels(refocus = false) {
   if (!_alertsOpen) return;
   _alertsOpen = false;
+  _driveWakes = null;
+  _loadingWakes = false;
+  _wakeLogOpen = false;
   const host = document.getElementById('mon-alerts-root');
   const panel = document.getElementById('mon-panel-root');
   if (host) {
@@ -2669,7 +2677,91 @@ function renderStorage() {
           : html`<p class="mon-muted">${t('mon.zfs_arc_unavailable', 'This Kiboto keeps no ZFS read cache in memory.')}</p>`
       }
     </section>
+
+    ${renderDriveWakeLogCard()}
   </div>`;
+}
+
+function renderDriveWakeLogCard() {
+  const data = _driveWakes;
+  const events = Array.isArray(data?.events) ? data.events : [];
+  const last24h = num(data?.summary?.last_24h, 0);
+  const canDrives = canOpen('drives', currentUser());
+  const badgeTone = last24h >= 10 ? 'warn' : last24h > 0 ? 'accent' : 'ok';
+  const countText =
+    _loadingWakes && !data
+      ? t('mon.loading', 'Loading…')
+      : t('mon.wake_day_count', '{n, plural, one {# wakeup in 24h} other {# wakeups in 24h}}', { n: last24h });
+
+  return html`<details class="mon-panel mon-wake-panel" id="mon-drive-wakes"${_wakeLogOpen ? raw(' open') : raw('')}>
+    <summary class="mon-wake-summary">
+      <div class="mon-wake-summary-left">
+        <h2 class="mon-wake-title">${t('mon.wake_log_heading', 'Why did my drives wake?')}</h2>
+        <span class="mon-hint">${t('mon.wake_log_note', 'Passively recorded whenever a sleeping drive spins up — never wakes drives.')}</span>
+      </div>
+      <span class="mon-pill is-${badgeTone} mon-mono">${countText}</span>
+    </summary>
+    <div class="mon-wake-body">
+      ${
+        events.length
+          ? html`<div
+              class="kb-datatable-wrap"
+              role="region"
+              tabindex="0"
+              aria-label="${t('mon.wake_log_table_label', 'Recorded drive wakeups')}"
+            >
+              <table class="kb-datatable kb-datatable--compact">
+                <thead>
+                  <tr>
+                    <th>${t('mon.wake_col_time', 'Time')}</th>
+                    <th>${t('mon.col_drive', 'Drive')}</th>
+                    <th>${t('mon.wake_col_cause', 'Likely cause')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${events.map((ev) => {
+                    const devName = String(ev.dev || ev.name || '');
+                    const meta = [ev.bay, ev.model].filter(Boolean).join(' · ');
+                    const causeKind = String(ev.cause_kind || 'unknown');
+                    const causeText =
+                      causeKind === 'unknown'
+                        ? t('mon.wake_cause_unknown', 'Unknown / OS flush')
+                        : causeKind === 'smb'
+                          ? t('mon.wake_cause_smb', 'SMB file sharing')
+                          : causeKind === 'ai_sync'
+                            ? t('mon.wake_cause_ai', 'AI file indexing')
+                            : String(ev.cause || t('mon.wake_cause_unknown', 'Unknown / OS flush'));
+                    const whenMs = num(ev.ts, 0) * 1000;
+                    const whenText = whenMs > 0 ? formatTime(whenMs) : '—';
+                    return html`<tr>
+                      <td class="is-mono is-muted">${whenText}</td>
+                      <td>
+                        ${
+                          canDrives && devName
+                            ? html`<button
+                                type="button"
+                                class="mon-row-link is-mono is-strong"
+                                data-mon-drive="${devName}"
+                                title="${t('mon.open_drive_tip', 'Open Drive Health for {name}', { name: ev.name || devName })}"
+                              >
+                                ${ev.name || devName}
+                              </button>`
+                            : html`<span class="is-mono is-strong">${ev.name || devName || '—'}</span>`
+                        }
+                        ${meta ? html`<span class="mon-wake-meta">${meta}</span>` : ''}
+                      </td>
+                      <td>
+                        <span class="mon-pill is-${causeKind === 'unknown' ? 'muted' : 'accent'}">${causeText}</span>
+                      </td>
+                    </tr>`;
+                  })}
+                </tbody>
+              </table>
+            </div>`
+          : html`<p class="mon-muted">${t('mon.wake_log_empty', 'No drive wakeups recorded yet — sleeping drives have stayed asleep.')}</p>`
+      }
+    </div>
+  </details>`;
 }
 
 function collectInterfacesList() {
@@ -3235,7 +3327,25 @@ async function loadProcesses({ silent = false } = {}) {
   }
 }
 
+async function loadDriveWakes() {
+  const seq = ++_wakeSeq;
+  _loadingWakes = true;
+  try {
+    const data = await api.get('/api/monitor/drive-wakes?limit=50');
+    if (!isOpen() || seq !== _wakeSeq) return;
+    _driveWakes = data || null;
+  } catch {
+    if (!isOpen() || seq !== _wakeSeq) return;
+  } finally {
+    if (seq === _wakeSeq) {
+      _loadingWakes = false;
+      if (isOpen() && _tab === 'storage') renderBody();
+    }
+  }
+}
+
 async function loadStorageIo() {
+  void loadDriveWakes();
   const seq = ++_ioSeq;
   _loadingIo = true;
   if (isOpen()) renderBody();
@@ -3966,7 +4076,7 @@ export function closeMonitorApp() {
 
 /**
  * Opens (or focuses) the System Monitor window.
- * @param {{ tab?: string } | null} [opts]
+ * @param {{ tab?: string, wakeLog?: boolean } | null} [opts]
  */
 export async function openMonitorApp(opts = null) {
   const user = currentUser();
@@ -3976,6 +4086,12 @@ export async function openMonitorApp(opts = null) {
   if (VALID_TABS.has(requestedTab)) {
     _tab = /** @type {any} */ (requestedTab);
     closeAlertLevels();
+  }
+  if (opts && typeof opts === 'object' && opts.wakeLog) {
+    _tab = 'storage';
+    _wakeLogOpen = true;
+    closeAlertLevels();
+    void loadDriveWakes();
   }
 
   const alreadyOpen = isOpen();

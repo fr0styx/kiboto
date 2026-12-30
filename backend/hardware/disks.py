@@ -1252,7 +1252,11 @@ def drive_health_for(dev_name: str, doc: dict | None) -> dict:
             result["no_self_test"] = True
         result = drive_acks.apply_acks(result, *serials)
         ids = tuple(s for s in serials if s)
-        result.update(drive_record.extras(readings, samples, _drive_model(dev_name), ids, trends=result.get("trends")))
+        result.update(
+            drive_record.extras(
+                readings, samples, _drive_model(dev_name), ids, trends=result.get("trends"), dev=dev_name
+            )
+        )
         result["signals"] = drive_signals.signals_for(dev_name)
     except Exception:
         logger.debug("backend.hardware.disks.drive_health_for: could not assess %s", dev_name, exc_info=True)

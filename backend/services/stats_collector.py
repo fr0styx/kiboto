@@ -716,6 +716,14 @@ def _publish(data, disks, fans, net, now):
 
     with Z_STATE.lock:
         Z_STATE.cached_stats = data
+    try:
+        from backend.services import drive_wake_log
+
+        drive_wake_log.observe_disks(disks, stats_snapshot=data, now=now)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        from backend.ignored_errors import ignored
+
+        ignored("backend.services.stats_collector.drive_wake_log")
     if not getattr(Z_STATE, "lcd_blanked", False):
         Z_STATE.lcd_wake.set()  # the built-in LCD renderer redraws with the new numbers
 

@@ -99,7 +99,23 @@ export function monthText(ym) {
 
 /** How long an SSD's rated writes last at its pace, or '' without a forecast. */
 export function forecastLine(f) {
-  if (!f || f.years_left == null) return '';
+  if (!f) return '';
+  const pctLeft =
+    f.life_remaining_pct != null ? Math.max(0, Math.min(100, Math.round(Number(f.life_remaining_pct)))) : null;
+  if (f.years_left == null) {
+    if (pctLeft != null) {
+      return t('dhp.forecast_life_pct', '{pct}% rated life remaining.', { pct: pctLeft });
+    }
+    return '';
+  }
+  if ((f.basis === 'wear_rate' || f.basis === 'writes') && pctLeft != null) {
+    const y = Math.round(Number(f.years_left) * 10) / 10;
+    return t(
+      'dhp.forecast_rate_pct',
+      '~{y, plural, one {# year} other {# years}} left at current rate ({pct}% life remaining).',
+      { y, pct: pctLeft }
+    );
+  }
   const params = { y: Math.round(Number(f.years_left) * 10) / 10, month: monthText(f.replace_by) };
   if (f.capped)
     return t(
@@ -197,12 +213,70 @@ export function signalLines(s) {
   ];
 }
 
-/** The lines under a verdict that apply (risk, model, forecast, trends, signals), as [kind, html]. */
+/** HDD spin-cycle churn advisor line (from cached Start_Stop_Count / Load_Cycle_Count history). */
+export function spinChurnHtml(churn) {
+  if (!churn || typeof churn !== 'object') return '';
+  const ss = churn.start_stop_per_day != null ? Number(churn.start_stop_per_day) : null;
+  const lc = churn.load_cycle_per_day != null ? Number(churn.load_cycle_per_day) : null;
+  if (churn.high_churn) {
+    const msg =
+      ss != null && ss > 10
+        ? t(
+            'dhp.spin_churn_high',
+            'Waking about {n, plural, one {# time} other {# times}}/day — frequent spin-ups wear mechanical drives faster.',
+            {
+              n: Math.round(ss * 10) / 10,
+            }
+          )
+        : t('dhp.spin_load_high', 'Head load cycles averaging ~{n}/day — check spindown and APM settings.', {
+            n: formatNumber(lc || 0, { maximumFractionDigits: 1 }),
+          });
+    const btn = `<button type="button" class="dh-link dh-churn-link" data-dh-open="wake-log">${escapeHtml(
+      t('dhp.open_wake_log', 'Check Drive Wake Log')
+    )}</button>`;
+    return `<span class="dh-churn-warn">${escapeHtml(msg)}</span> ${btn}`;
+  }
+  if (ss != null) {
+    return escapeHtml(
+      t('dhp.spin_churn_ok', 'Spin-ups: ~{n}/day (calm).', {
+        n: Math.round(ss * 10) / 10,
+      })
+    );
+  }
+  return '';
+}
+
+/** NVMe PCIe link negotiation check line (flags slot/riser speed or lane width downgrades). */
+export function pcieLinkHtml(link) {
+  if (!link || typeof link !== 'object') return '';
+  const curW = Number(link.current_width || 0);
+  const maxW = Number(link.max_width || 0);
+  const curS = String(link.current_speed || '').trim();
+  const maxS = String(link.max_speed || '').trim();
+  if (link.downgraded) {
+    const curDesc = [curW ? `x${curW}` : '', curS].filter(Boolean).join(' · ');
+    const maxDesc = [maxW ? `x${maxW}` : '', maxS].filter(Boolean).join(' · ');
+    return `<span class="dh-pcie-warn">${escapeHtml(
+      t('dhp.pcie_downgraded', 'PCIe link downgraded: running at {cur} instead of rated {max}.', {
+        cur: curDesc || '—',
+        max: maxDesc || '—',
+      })
+    )}</span>`;
+  }
+  if (curW > 0 && curS) {
+    return escapeHtml(t('dhp.pcie_ok', 'PCIe link: x{w} · {speed}.', { w: curW, speed: curS }));
+  }
+  return '';
+}
+
+/** The lines under a verdict that apply (risk, model, forecast, spin_churn, pcie_link, trends, signals). */
 function outlookLines(health) {
   return [
     ['risk', escapeHtml(riskLine(health.risk))],
     ['model', modelNoteHtml(health.model_note)],
     ['forecast', escapeHtml(forecastLine(health.forecast))],
+    ['spin_churn', spinChurnHtml(health.spin_churn)],
+    ['pcie_link', pcieLinkHtml(health.pcie_link)],
     ...trendLines(health.trends).map((line) => ['trend', escapeHtml(line)]),
     ...signalLines(health.signals).map((line) => ['signals', escapeHtml(line)]),
   ].filter(([, html]) => html);

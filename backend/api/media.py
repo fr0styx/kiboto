@@ -289,6 +289,8 @@ class AiChatRequest(BaseModel):
     new_conversation: bool = False
     # "Ask Kib about this" in File Explorer: answer from this file or folder (missing feature 6)
     focus_path: str | None = Field(default=None, max_length=4096)
+    # Optional @Scope focus chip ('files', 'notes', 'papers', 'calendar', 'contacts')
+    scope: str | None = Field(default=None, pattern=r"^(files|notes|papers|calendar|contacts)$")
     # the web search text the person approved after Kib asked (status "web_query_confirm"); this
     # request is that same question again
     web_query: str | None = Field(default=None, max_length=300)
@@ -1484,6 +1486,7 @@ async def chat_with_kib_agent(
             focus,
             req.web_query,
             _earlier_from_files(req, uid),
+            req.scope,
         )
 
         if req.conversation_id and res.get("status") == "web_query_confirm":
@@ -1573,6 +1576,7 @@ async def chat_with_kib_agent_stream(
         focus_path=focus,
         web_query=req.web_query,
         earlier_from_files=_earlier_from_files(req, uid),
+        scope=req.scope,
     )
     return StreamingResponse(
         _logged_stream(generator, principal, req, time.monotonic()),

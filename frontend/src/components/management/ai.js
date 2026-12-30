@@ -1418,6 +1418,7 @@ export function initAiKnowledgeEngine() {
     });
   }
   initAiConversationControls();
+  _initAiScopeAndDrop();
   if (chatClearBtn && !chatClearBtn.dataset.bound) {
     chatClearBtn.dataset.bound = '1';
     chatClearBtn.addEventListener('click', () => {
@@ -2941,6 +2942,134 @@ export function stopAiChatGeneration() {
 
 // "Ask Kib about this" (missing feature 6): the file or folder the next questions are about
 let _aiFocus = null;
+/** @type {'files' | 'notes' | 'papers' | 'calendar' | 'contacts' | null} */
+let _aiScope = null;
+
+export function setAiChatScope(scope) {
+  const valid = new Set(['files', 'notes', 'papers', 'calendar', 'contacts']);
+  const next =
+    scope && valid.has(String(scope).toLowerCase()) ? /** @type {any} */ (String(scope).toLowerCase()) : null;
+  _aiScope = _aiScope === next ? null : next;
+  _syncAiScopeUi();
+}
+
+export function getAiChatScope() {
+  return _aiScope;
+}
+
+function _syncAiScopeUi() {
+  const bar = document.getElementById('ai-chat-scope-bar');
+  if (!bar) return;
+  bar.querySelectorAll('[data-ai-scope]').forEach((btn) => {
+    const val = btn.getAttribute('data-ai-scope');
+    const active = Boolean(_aiScope && val === _aiScope);
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function _initAiScopeAndDrop() {
+  const bar = document.getElementById('ai-chat-scope-bar');
+  if (bar && !bar.dataset.bound) {
+    bar.dataset.bound = '1';
+    bar.addEventListener('click', (e) => {
+      const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-ai-scope]'));
+      if (btn) {
+        setAiChatScope(btn.getAttribute('data-ai-scope'));
+        document.getElementById('ai-chat-input')?.focus();
+      }
+    });
+  }
+  const attachBtn = document.getElementById('btn-ai-chat-attach');
+  if (attachBtn && !attachBtn.dataset.bound) {
+    attachBtn.dataset.bound = '1';
+    attachBtn.addEventListener('click', () => {
+      const picker = /** @type {any} */ (window).openNasFilePicker;
+      if (typeof picker === 'function') {
+        picker((pickedPath) => {
+          if (pickedPath) {
+            const name = String(pickedPath).split('/').filter(Boolean).pop() || String(pickedPath);
+            setAiChatFocus(String(pickedPath), name);
+          }
+        });
+        return;
+      }
+      const entered = window.prompt(
+        t('kibc.attach_prompt', 'Enter a NAS file or folder path (e.g. /Documents/manual.pdf):'),
+        _aiFocus?.path || ''
+      );
+      if (entered && entered.trim()) {
+        const clean = entered.trim();
+        const name = clean.split('/').filter(Boolean).pop() || clean;
+        setAiChatFocus(clean, name);
+      }
+    });
+  }
+  const menu = document.getElementById('ai-chat-mention-menu');
+  const input = /** @type {HTMLTextAreaElement | HTMLInputElement | null} */ (document.getElementById('ai-chat-input'));
+  if (menu && input && !menu.dataset.bound) {
+    menu.dataset.bound = '1';
+    input.addEventListener('input', () => {
+      const v = String(input.value || '');
+      const m = /(?:^|\s)@([a-z]*)$/i.exec(v);
+      if (!m) {
+        menu.hidden = true;
+        return;
+      }
+      const prefix = m[1].toLowerCase();
+      let visible = 0;
+      menu.querySelectorAll('[data-ai-mention]').forEach((opt) => {
+        const key = String(opt.getAttribute('data-ai-mention') || '');
+        const match = !prefix || key.startsWith(prefix);
+        /** @type {HTMLElement} */ (opt).hidden = !match;
+        if (match) visible += 1;
+      });
+      menu.hidden = visible === 0;
+    });
+    menu.addEventListener('click', (e) => {
+      const opt = /** @type {HTMLElement | null} */ (
+        /** @type {HTMLElement} */ (e.target).closest('[data-ai-mention]')
+      );
+      if (!opt) return;
+      const key = String(opt.getAttribute('data-ai-mention') || '');
+      if (key) {
+        _aiScope = /** @type {any} */ (key);
+        _syncAiScopeUi();
+        input.value = String(input.value || '')
+          .replace(/(?:^|\s)@[a-z]*$/i, ' ')
+          .trimStart();
+        menu.hidden = true;
+        input.focus();
+      }
+    });
+  }
+  const dropZone = document.getElementById('ai-chat-composer-drop') || input?.closest('.kibc-composer');
+  if (dropZone && !dropZone.dataset.dropBound) {
+    dropZone.dataset.dropBound = '1';
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('is-drop-target');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('is-drop-target');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('is-drop-target');
+      const dt = e.dataTransfer;
+      if (!dt) return;
+      const rawPath =
+        dt.getData('application/x-kiboto-path') || dt.getData('text/x-kiboto-path') || dt.getData('text/plain') || '';
+      const cleaned = rawPath.trim();
+      if (cleaned && (cleaned.startsWith('/') || cleaned.includes('/'))) {
+        const name = cleaned.split('/').filter(Boolean).pop() || cleaned;
+        setAiChatFocus(cleaned, name);
+        input?.focus();
+      }
+    });
+  }
+  _syncAiScopeUi();
+}
 
 export function aiChatFocus() {
   return _aiFocus;
@@ -3196,6 +3325,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
         conversation_id: _activeConversationId,
         new_conversation: !_activeConversationId,
         focus_path: _aiFocus?.path || undefined,
+        scope: _aiScope || undefined,
         web_query: opts.webQuery || undefined,
       });
       if (res && res.conversation_title && _activeConversationId) {
@@ -3234,6 +3364,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
             conversation_id: currentConvId,
             new_conversation: !currentConvId,
             focus_path: _aiFocus?.path || undefined,
+            scope: _aiScope || undefined,
             web_query: opts.webQuery || undefined,
           }),
           signal: _aiActiveAbortController.signal,
@@ -3439,6 +3570,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
             conversation_id: _activeConversationId,
             new_conversation: !_activeConversationId,
             focus_path: _aiFocus?.path || undefined,
+            scope: _aiScope || undefined,
             web_query: opts.webQuery || undefined,
           });
         }

@@ -86,18 +86,25 @@ def _kind(dev: Any, disk: dict[str, Any], health: dict[str, Any], asleep: bool) 
 
 
 def _record(health: dict[str, Any], dev: Any, serial: str) -> dict[str, Any]:
-    """The score, fleet risk, model note, forecast, signals and warranty of a drive's record;
-    signals and warranty read fresh (a stored reading may be up to two hours old)."""
+    """The score, fleet risk, model note, forecast, spin churn, PCIe link, signals and warranty
+    of a drive's record; signals, PCIe link and warranty read fresh (zero-wake)."""
+    from backend import drive_record
     from backend.drive_notes import warranty_for
     from backend.hardware.drive_signals import signals_for
 
+    dev_s = str(dev or "")
+    pcie_link = health.get("pcie_link")
+    if pcie_link is None and dev_s.startswith("nvme"):
+        pcie_link = drive_record.pcie_link_for(dev_s)
     return {
         "score": health.get("score"),
         "score_reasons": health.get("score_reasons") or [],
         "risk": health.get("risk"),
         "model_note": health.get("model_note"),
         "forecast": health.get("forecast"),
-        "signals": signals_for(str(dev or "")) if dev else health.get("signals"),
+        "spin_churn": health.get("spin_churn"),
+        "pcie_link": pcie_link,
+        "signals": signals_for(dev_s) if dev_s else health.get("signals"),
         "warranty": warranty_for(serial) if serial else health.get("warranty"),
         "trends": health.get("trends") or [],
     }

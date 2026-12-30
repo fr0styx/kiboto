@@ -1584,3 +1584,88 @@ body.theme-oled:not(.theme-light) .security-window .sec-audit-fold {
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+.sechub-exposure-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+@media (max-width: 820px) {
+  .sechub-exposure-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sechub-exp-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--kb-r-md, 10px);
+  border: 1px solid var(--border-subtle, var(--kb-border));
+  background: var(--surface-subtle, var(--kb-surface-2));
+}
+
+.sechub-exp-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sechub-exp-zone-title {
+  font-weight: 600;
+  font-size: var(--kb-fs-sm);
+}
+
+.sechub-exp-zone-desc {
+  margin: 0;
+  font-size: var(--kb-fs-xs);
+  color: var(--text-muted);
+}
+
+.sechub-exp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sechub-exp-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 10px;
+  min-height: 36px;
+  border-radius: var(--kb-r-sm, 8px);
+  border: 1px solid var(--border-subtle, var(--kb-border));
+  background: var(--surface-card, var(--kb-surface));
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+.sechub-exp-item.is-clickable {
+  cursor: pointer;
+}
+
+.sechub-exp-item.is-clickable:hover,
+.sechub-exp-item.is-clickable:focus-visible {
+  border-color: var(--accent);
+}
+
+.sechub-exp-item-name {
+  font-weight: 600;
+  font-size: var(--kb-fs-sm);
+}
+
+.sechub-exp-item-meta {
+  font-size: var(--kb-fs-xs);
+  color: var(--text-muted);
+}

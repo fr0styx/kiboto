@@ -120,6 +120,24 @@ async def get_monitor_summary(
     }
 
 
+@router.get("/drive-wakes", dependencies=[Depends(require_scope("system:view"))])
+async def get_monitor_drive_wakes(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    limit: int = Query(default=50, ge=1, le=100, description="Maximum number of recent wake events"),
+    dev: str | None = Query(default=None, max_length=64, description="Optional block device filter (e.g. sda)"),
+) -> dict[str, Any]:
+    """Returns passively observed drive standby-to-active wake history without waking any drive."""
+    _ensure_monitor_role(principal)
+    from backend.services import drive_wake_log
+
+    return await asyncio.to_thread(
+        drive_wake_log.get_wake_log,
+        limit=limit,
+        dev=dev,
+        include_app_names=_sees_apps(principal),
+    )
+
+
 @router.get("/storage-io", dependencies=[Depends(require_scope("system:view"))])
 async def get_monitor_storage_io(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),

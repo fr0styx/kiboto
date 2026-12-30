@@ -724,3 +724,15 @@ body.theme-oled:not(.theme-light) .drive-health-window .dh-overall {
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+.dh-churn-warn,
+.dh-pcie-warn {
+  color: var(--status-warn-fg, var(--warn));
+  font-weight: 500;
+}
+
+.dh-churn-link {
+  margin-inline-start: 4px;
+  min-height: 24px;
+  padding: 2px 6px;
+}

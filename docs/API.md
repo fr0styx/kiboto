@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1880 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1882 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -985,6 +985,7 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/monitor/alert-levels` | `system:view` | Each reading's own alert levels (later-monitor): its switch, warning and critical levels, the minutes it must stay past one, and Kiboto's… |
 | `PUT` | `/api/v1/monitor/alert-levels` | `system:config` | Keeps an administrator's alert levels; `reset` turns every reading off with Kiboto's levels |
+| `GET` | `/api/v1/monitor/drive-wakes` | `system:view` | Returns passively observed drive standby-to-active wake history without waking any drive |
 | `GET` | `/api/v1/monitor/network` | `system:view` | Returns zero-wake per-interface network rates/link states and kernel TCP/UDP socket health |
 | `GET` | `/api/v1/monitor/storage-io` | `system:view` | Samples `/proc/diskstats` and ZFS ARC without waking sleeping drives |
 | `GET` | `/api/v1/monitor/summary` | `system:view` | Returns live Monitor summary: capabilities, stats snapshot, CPU breakdown, PSI pressure, disk I/O, and ZFS ARC |
@@ -1496,6 +1497,7 @@ request and response schemas.
 | `GET` | `/api/v1/security-hub/badge` | `system:config` | Lightweight posture summary for the admin topbar Security alert badge |
 | `DELETE` | `/api/v1/security-hub/checks/{check_id}/snooze` | `system:config` | Resume a previously snoozed / risk-accepted check |
 | `POST` | `/api/v1/security-hub/checks/{check_id}/snooze` | `system:config` | Snooze or accept risk for a non-critical advisor check (never allows default_password) |
+| `GET` | `/api/v1/security-hub/exposure-map` | `system:config` | Returns the 3-zone 'Who Can Reach What?' exposure map (Internet / Tailnet / Home LAN) without waking disks |
 | `PUT` | `/api/v1/security-hub/policy` | `system:config` | Switch the Security Advisor baseline profile ('home' vs 'strict') |
 | `GET` | `/api/v1/security-hub/report` | `system:config` | Export a share-safe Security Audit Report in JSON or Markdown format |
 | `POST` | `/api/v1/security-hub/scan` | `system:config` | Run an on-demand posture check and append a snapshot to posture history |

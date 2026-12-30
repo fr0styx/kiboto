@@ -870,6 +870,18 @@
       "title": "New Conversation",
       "type": "boolean"
      },
+     "scope": {
+      "anyOf": [
+       {
+        "pattern": "^(files|notes|papers|calendar|contacts)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scope"
+     },
      "web_query": {
       "anyOf": [
        {
@@ -136210,6 +136222,77 @@
     ]
    }
   },
+  "/api/v1/monitor/drive-wakes": {
+   "get": {
+    "description": "Returns passively observed drive standby-to-active wake history without waking any drive.",
+    "operationId": "get_monitor_drive_wakes_api_v1_monitor_drive_wakes_get",
+    "parameters": [
+     {
+      "description": "Maximum number of recent wake events",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "description": "Maximum number of recent wake events",
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Optional block device filter (e.g. sda)",
+      "in": "query",
+      "name": "dev",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Optional block device filter (e.g. sda)",
+       "title": "Dev"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Monitor Drive Wakes Api V1 Monitor Drive Wakes Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Monitor Drive Wakes",
+    "tags": [
+     "Monitor"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/monitor/network": {
    "get": {
     "description": "Returns zero-wake per-interface network rates/link states and kernel TCP/UDP socket health.",
@@ -154415,6 +154498,39 @@
      }
     },
     "summary": "Post Snooze Check",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security-hub/exposure-map": {
+   "get": {
+    "description": "Returns the 3-zone 'Who Can Reach What?' exposure map (Internet / Tailnet / Home LAN) without waking disks.",
+    "operationId": "get_security_hub_exposure_map_api_v1_security_hub_exposure_map_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Security Hub Exposure Map Api V1 Security Hub Exposure Map Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Security Hub Exposure Map",
     "tags": [
      "Security"
     ],

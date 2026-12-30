@@ -27,3 +27,60 @@
 .ai-captions-warn { color: var(--kb-text-warn); }
 /* The "About <file>" chip in Ask Kib */
 .ai-chat-focus { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--card-hi); border: 1px solid var(--track); color: var(--fg); font-size: var(--kb-fs-xs); }
+
+.kibc-scope-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.kibc-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 10px;
+  min-height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, var(--kb-border));
+  background: var(--surface-subtle, var(--kb-surface-2));
+  color: inherit;
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  cursor: pointer;
+}
+
+.kibc-scope-chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft, var(--surface-card));
+  font-weight: 600;
+}
+
+.kibc-mention-menu {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-radius: var(--kb-r-sm, 8px);
+  border: 1px solid var(--border-subtle, var(--kb-border));
+  background: var(--surface-card, var(--kb-surface));
+}
+
+.kibc-mention-opt {
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, var(--kb-border));
+  background: var(--surface-subtle, var(--kb-surface-2));
+  color: inherit;
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  cursor: pointer;
+}
+
+.kibc-composer.is-drop-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}

@@ -241,10 +241,15 @@ function block(p) {
     .filter(Boolean)
     .join(', ');
   const body = html`<span class="calx-ev-t"><span class="calx-ev-name">${e.title}</span>${e.repeats ? icon('repeat', 'calx-ev-rep') : ''}</span><span class="calx-ev-s">${sub}</span>`;
+  const startMin = e.time ? minutesOf(e.time) : 0;
+  const endMin = e.end_time ? minutesOf(e.end_time) : Math.min(23 * 60 + 59, startMin + 60);
   const pos = html`data-top="${p.top}" data-h="${p.height}" data-col="${p.col}" data-cols="${p.cols}"`;
   if (e.kind !== 'event')
     return html`<div class="calx-ev is-ro ${colourClass(e.colour)}" ${pos} title="${label}">${body}</div>`;
-  return html`<button type="button" class="calx-ev ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" ${pos} aria-label="${label}" title="${label}">${body}</button>`;
+  const resizeHandle = e.busy
+    ? ''
+    : html`<span class="calx-ev-resize" data-calx-resize="${e.id}" aria-hidden="true"></span>`;
+  return html`<button type="button" class="calx-ev ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" data-day="${e.date || ''}" data-start-min="${startMin}" data-end-min="${endMin}" ${pos} aria-label="${label}" title="${label}">${body}${resizeHandle}</button>`;
 }
 
 /**

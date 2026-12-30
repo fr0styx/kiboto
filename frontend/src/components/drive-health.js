@@ -976,6 +976,9 @@ function onWindowClick(e) {
   const open = /** @type {HTMLElement | null} */ (target.closest('[data-dh-open]'));
   if (open?.dataset.dhOpen === 'fans') win.openDrawer?.('tab-fans');
   if (open?.dataset.dhOpen === 'bays') win.openManagementSection?.('mgmt-sec-storage');
+  if (open?.dataset.dhOpen === 'wake-log') {
+    void import('./monitor-app/monitor-app.js').then((m) => m.openMonitorApp({ tab: 'storage', wakeLog: true }));
+  }
 }
 
 /** The replacement guide in this window, with the front of this Kiboto (the guide marks this drive and
