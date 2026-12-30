@@ -4,7 +4,9 @@
  * path was monospace text over an invisible box: no button look, no keyboard, no menus.
  */
 import { api } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
+import { canOpen, currentUser } from '../route-access.js';
 import { shownFolderName } from './file-kind.js';
 import { fmHome, onMenuKeys } from './file-manager-helpers.js';
 import { crumbName, imageListing, isImagePath } from './fm-disc-image.js';
@@ -90,15 +92,16 @@ function placeMenu(menu, anchor) {
   menu.style.top = `${r.bottom + 4}px`;
 }
 
-function menuItem(label, onPick, disabled = false) {
+function menuItem(label, onPick, disabled = false, iconText = '📁', act = '') {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'fm-crumb-item';
   b.setAttribute('role', 'menuitem');
   b.tabIndex = -1;
+  if (act) b.dataset.crumbAct = act;
   const icon = document.createElement('span');
   icon.setAttribute('aria-hidden', 'true');
-  icon.textContent = disabled ? '' : '📁';
+  icon.textContent = disabled ? '' : iconText;
   const text = document.createElement('span');
   text.className = 'fm-crumb-item-name';
   text.textContent = label;
@@ -108,11 +111,49 @@ function menuItem(label, onPick, disabled = false) {
   return b;
 }
 
+function appendFolderActions(menu, fm, dir, name) {
+  if (!dir || isImagePath(dir)) return;
+  if (menu.childElementCount > 0) {
+    const sep = document.createElement('div');
+    sep.className = 'fm-crumb-divider';
+    sep.setAttribute('role', 'separator');
+    menu.append(sep);
+  }
+  const resolved = rootTarget(dir);
+  const labelName = name && name !== '/' ? shownFolderName(name) : resolved.split('/').filter(Boolean).pop() || '/';
+  if (canOpen('terminal', currentUser())) {
+    menu.append(
+      menuItem(
+        t('fmmenu.open_terminal', 'Open in Terminal here'),
+        () => {
+          closeMenu();
+          KibotoEventBus.emit('app:open', { id: 'terminal', arg: { cwd: resolved } });
+        },
+        false,
+        '💻',
+        'open-terminal'
+      )
+    );
+  }
+  menu.append(
+    menuItem(
+      t('fmmenu.ask_kib_folder', 'Ask Kib about this folder'),
+      () => {
+        closeMenu();
+        window.askKibAbout?.(resolved, labelName);
+      },
+      false,
+      '✨',
+      'ask-kib'
+    )
+  );
+}
+
 /**
  * Opens a menu under `anchor` with `rows` ({name, path}) or a note; picking a row opens it.
  * @param {any} fm the window
  */
-function showMenu(fm, anchor, label, rows, note = '') {
+function showMenu(fm, anchor, label, rows, note = '', actionDir = '', actionName = '') {
   closeMenu();
   const menu = /** @type {any} */ (document.createElement('div'));
   menu.id = MENU_ID;
@@ -129,6 +170,7 @@ function showMenu(fm, anchor, label, rows, note = '') {
     );
   }
   if (note) menu.append(menuItem(note, () => {}, true));
+  if (actionDir) appendFolderActions(menu, fm, actionDir, actionName);
   document.body.appendChild(menu);
   placeMenu(menu, anchor);
   anchor.setAttribute('aria-expanded', 'true');
@@ -208,6 +250,13 @@ function crumbButton(fm, part, isLast) {
     if (isLast) fm.pathInput?.focus();
     else fm.loadPath(rootTarget(part.path));
   });
+  b.addEventListener('contextmenu', (e) => {
+    if (isImagePath(part.path)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const label = t('fmw.crumb_actions', 'Folder actions for {name}', { name: b.textContent || part.path });
+    showMenu(fm, b, label, [], '', part.path, part.name);
+  });
   // drop items on a folder of the path to move them there
   b.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -283,7 +332,35 @@ function foldButton(fm, hiddenParts) {
 export function renderCrumbs(fm, path = fm.currentPath) {
   const box = /** @type {HTMLElement | null} */ (fm.breadcrumbs);
   if (!box) return;
+  const syncSiblingActionsBtn = (lastPart) => {
+    const parent = box.parentElement;
+    if (!parent || !parent.classList.contains('fm-path-container')) return;
+    let actBtn = /** @type {HTMLButtonElement | null} */ (parent.querySelector(':scope > .fm-crumb-actions-btn'));
+    if (!lastPart || isImagePath(lastPart.path)) {
+      actBtn?.remove();
+      return;
+    }
+    if (!actBtn) {
+      actBtn = document.createElement('button');
+      actBtn.type = 'button';
+      actBtn.className = 'fm-crumb-sep fm-crumb-actions-btn';
+      actBtn.textContent = '⋯';
+      actBtn.setAttribute('aria-haspopup', 'menu');
+      actBtn.setAttribute('aria-expanded', 'false');
+      box.after(actBtn);
+    }
+    const label = t('fmw.crumb_actions', 'Folder actions for {name}', { name: lastPart.name });
+    actBtn.title = label;
+    actBtn.setAttribute('aria-label', label);
+    actBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (crumbMenu() && /** @type {any} */ (crumbMenu())._anchor === actBtn) closeMenu();
+      else showMenu(fm, actBtn, label, [], '', lastPart.path, lastPart.name);
+    };
+  };
+
   if (fm.atHome && path === fm.currentPath) {
+    syncSiblingActionsBtn(null);
     const here = document.createElement('span');
     here.className = 'fm-crumb fm-crumb-last';
     here.setAttribute('aria-current', 'location');
@@ -309,6 +386,7 @@ export function renderCrumbs(fm, path = fm.currentPath) {
       box.append(crumbButton(fm, part, isLast));
       if (!isLast && part.path !== '/') box.append(separator(fm, part)); // "/" is its own separator
     });
+    syncSiblingActionsBtn(parts[parts.length - 1] || null);
   };
   const fit = () => {
     box.classList.remove('is-squeezed');

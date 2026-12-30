@@ -976,4 +976,116 @@ describe('sync-app', () => {
     expect(apiPut).not.toHaveBeenCalled();
     expect(win.querySelector('.sy-sheet [role="alert"]')?.textContent).toContain('different');
   });
+
+  it('embeds live Phone Backup & Friends Sync in Devices tab, macOS/Windows presets, and Keep newer for all', async () => {
+    const multiOverview = structuredClone(SAMPLE_OVERVIEW);
+    multiOverview.conflict_count = 2;
+    multiOverview.conflicts = [
+      {
+        id: 'c-1',
+        filename: 'budget.csv',
+        path: '/mnt/storage/Documents/budget.csv',
+        pair_name: 'Documents',
+        source: 'cloud',
+        source_label: 'Google Drive',
+        nas_version: { size: 100, mtime: 2000, path: '/mnt/storage/Documents/budget.csv' },
+        other_version: { size: 120, mtime: 1000, path: 'gdrive:Docs/budget.csv' },
+      },
+      {
+        id: 'c-2',
+        filename: 'notes.md',
+        path: '/mnt/storage/Documents/notes.md',
+        pair_name: 'Documents',
+        source: 'device',
+        source_label: 'Laptop',
+        nas_version: { size: 50, mtime: 1000, path: '/mnt/storage/Documents/notes.md' },
+        other_version: { size: 80, mtime: 3000, path: 'Laptop/notes.md' },
+      },
+    ];
+    apiGet.mockImplementation(async (url) => {
+      if (url === '/api/sync-hub/overview') return multiOverview;
+      if (url === '/api/immich') return { url: 'https://photos.example.local', sso: true, phone_done: true };
+      if (url === '/api/federation/folders') {
+        return {
+          on: true,
+          shares: [],
+          incoming: [{ id: 'ff-1', name: 'Family Photos', box: 'FriendBox' }],
+          syncs: [
+            {
+              share: 'ff-1',
+              peer: 'peer-1',
+              box: 'FriendBox',
+              name: 'Family Photos',
+              direction: 'two-way',
+              target: 'Photos',
+              sub: 'Shared',
+            },
+          ],
+        };
+      }
+      return { runs: [] };
+    });
+    apiPost.mockResolvedValue({ ok: true });
+
+    await openSyncApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Switch to Devices tab -> loads Phone Backup & Friends Sync live sections
+    win.querySelector('#sy-tab-devices')?.click();
+    await vi.waitFor(() =>
+      expect(win.querySelector('#sy-phone-backup-card')?.textContent).toContain('photos.example.local')
+    );
+    expect(win.querySelector('#sy-phone-backup-card')?.textContent).toContain('Backing up');
+    expect(win.querySelector('#sy-friends-sync-card')?.textContent).toContain('Family Photos');
+
+    // Run Friends Sync pair directly from Sync Hub & open real Friends settings pane
+    win.querySelector('[data-sy-friend-run="ff-1"]')?.click();
+    await vi.waitFor(() => expect(apiPost).toHaveBeenCalledWith('/api/federation/folders/in/ff-1/sync/run', {}));
+    win.querySelector('[data-sy-act="open-friends-settings"]')?.click();
+    expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-pane-network-wireguard');
+
+    // Edit pair sheet exposes macOS and Windows 1-click ignore presets
+    win.querySelector('#sy-tab-cloud')?.click();
+    win.querySelector('[data-sy-edit-pair="docs-drive"]')?.click();
+    win.querySelector('[data-sy-ignore-preset="macos"]')?.click();
+    win.querySelector('[data-sy-ignore-preset="windows"]')?.click();
+    const igVal = /** @type {HTMLTextAreaElement} */ (win.querySelector('#sy-f-ignores')).value;
+    expect(igVal).toContain('.Spotlight-V100');
+    expect(igVal).toContain('Thumbs.db');
+    win.querySelector('[data-sy-act="close-sheet"]')?.click();
+
+    // Conflicts tab: Keep newer for all resolves c-1 with keep_nas and c-2 with keep_device
+    apiPost.mockClear();
+    win.querySelector('#sy-tab-conflicts')?.click();
+    const bulkBtn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-sy-act="resolve-all-newer"]'));
+    expect(bulkBtn).toBeTruthy();
+    bulkBtn?.click();
+    await vi.waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/api/sync-hub/conflicts/resolve', {
+        conflict_id: 'c-1',
+        resolution: 'keep_nas',
+      })
+    );
+    expect(apiPost).toHaveBeenCalledWith('/api/sync-hub/conflicts/resolve', {
+      conflict_id: 'c-2',
+      resolution: 'keep_device',
+    });
+  });
+
+  it('hides Friends Sync card on HTTP 403 instead of misreporting it as Off', async () => {
+    apiGet.mockImplementation(async (url) => {
+      if (url === '/api/sync-hub/overview') return SAMPLE_OVERVIEW;
+      if (url === '/api/immich') return { url: '' };
+      if (url === '/api/federation/folders') {
+        const err = Object.assign(new Error('Forbidden'), { status: 403 });
+        throw err;
+      }
+      return { runs: [] };
+    });
+    await openSyncApp();
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    win.querySelector('#sy-tab-devices')?.click();
+    await vi.waitFor(() => expect(win.querySelector('#sy-phone-backup-card')).toBeTruthy());
+    await vi.waitFor(() => expect(win.querySelector('#sy-friends-sync-card')).toBeNull());
+  });
 });

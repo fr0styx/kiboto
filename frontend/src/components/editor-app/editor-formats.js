@@ -741,3 +741,226 @@ export function computeAutoIndent(text, cursorPos, lang = 'plaintext', unit = ' 
   }
   return baseIndent;
 }
+
+const SLASH_COMMENT_LANGS = new Set([
+  'javascript',
+  'typescript',
+  'js',
+  'ts',
+  'jsx',
+  'tsx',
+  'jsonc',
+  'css',
+  'scss',
+  'c',
+  'cpp',
+  'java',
+  'go',
+  'rust',
+  'php',
+  'swift',
+  'kotlin',
+]);
+const DASH_COMMENT_LANGS = new Set(['sql', 'lua']);
+const HTML_COMMENT_LANGS = new Set(['html', 'xml', 'svg', 'markdown', 'md']);
+
+/**
+ * Returns the line comment style for a language id.
+ * @param {string} [lang='plaintext']
+ * @returns {{ prefix: string, suffix?: string }}
+ */
+export function commentStyleFor(lang = 'plaintext') {
+  const key = String(lang || 'plaintext').toLowerCase();
+  if (HTML_COMMENT_LANGS.has(key)) return { prefix: '<!-- ', suffix: ' -->' };
+  if (DASH_COMMENT_LANGS.has(key)) return { prefix: '-- ' };
+  if (SLASH_COMMENT_LANGS.has(key)) return { prefix: '// ' };
+  return { prefix: '# ' };
+}
+
+/**
+ * Toggles line comments on the current line or every line spanned by [start, end].
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {string} [lang='plaintext']
+ */
+export function toggleLineComment(text, start, end, lang = 'plaintext') {
+  const raw = String(text ?? '');
+  const s = Math.max(0, Math.min(raw.length, Math.floor(Number(start) || 0)));
+  const e = Math.max(s, Math.min(raw.length, Math.floor(Number(end) || 0)));
+  const blockStart = s === 0 ? 0 : raw.lastIndexOf('\n', s - 1) + 1;
+  const effEnd = e > s && raw[e - 1] === '\n' ? e - 1 : e;
+  const nextNl = raw.indexOf('\n', effEnd);
+  const blockEnd = nextNl === -1 ? raw.length : nextNl;
+  const lines = raw.slice(blockStart, blockEnd).split('\n');
+  const style = commentStyleFor(lang);
+  const trimPre = style.prefix.trim();
+  const trimSuf = style.suffix ? style.suffix.trim() : '';
+
+  const nonEmpty = lines.filter((l) => l.trim().length > 0);
+  const allCommented =
+    nonEmpty.length > 0 &&
+    nonEmpty.every((l) => {
+      const tr = l.trim();
+      return trimSuf ? tr.startsWith(trimPre) && tr.endsWith(trimSuf) : tr.startsWith(trimPre);
+    });
+
+  let startDelta = 0;
+  let totalDelta = 0;
+  const nextLines = lines.map((line, idx) => {
+    if (!line.trim()) return line;
+    const indentMatch = line.match(/^[ \t]*/);
+    const indent = indentMatch ? indentMatch[0] : '';
+    const rest = line.slice(indent.length);
+    let updated;
+    if (allCommented) {
+      if (trimSuf) {
+        let inner = rest.slice(trimPre.length);
+        if (inner.startsWith(' ')) inner = inner.slice(1);
+        const rtrim = inner.trimEnd();
+        const trailWs = inner.slice(rtrim.length);
+        let core = rtrim.slice(0, rtrim.length - trimSuf.length);
+        if (core.endsWith(' ')) core = core.slice(0, -1);
+        updated = `${indent}${core}${trailWs}`;
+      } else {
+        const after = rest.slice(trimPre.length);
+        updated = `${indent}${after.startsWith(' ') ? after.slice(1) : after}`;
+      }
+    } else if (trimSuf) {
+      updated = `${indent}${style.prefix}${rest}${style.suffix}`;
+    } else {
+      updated = `${indent}${style.prefix}${rest}`;
+    }
+    const delta = updated.length - line.length;
+    if (idx === 0) startDelta = delta;
+    totalDelta += delta;
+    return updated;
+  });
+
+  const value = `${raw.slice(0, blockStart)}${nextLines.join('\n')}${raw.slice(blockEnd)}`;
+  const nextStart = s === e ? Math.max(blockStart, s + startDelta) : blockStart;
+  const nextEnd = s === e ? nextStart : Math.max(nextStart, blockEnd + totalDelta);
+  return { value, start: nextStart, end: nextEnd };
+}
+
+/**
+ * Moves the current line or selected line block up (-1) or down (+1).
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {-1 | 1} direction
+ */
+export function moveLines(text, start, end, direction) {
+  const raw = String(text ?? '');
+  const s = Math.max(0, Math.min(raw.length, Math.floor(Number(start) || 0)));
+  const e = Math.max(s, Math.min(raw.length, Math.floor(Number(end) || 0)));
+  const lines = raw.split('\n');
+  const effEnd = e > s && raw[e - 1] === '\n' ? e - 1 : e;
+
+  let offset = 0;
+  let firstIdx = 0;
+  let lastIdx = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    const lineEnd = offset + lines[i].length;
+    if (s >= offset && s <= lineEnd) firstIdx = i;
+    if (effEnd >= offset && effEnd <= lineEnd) {
+      lastIdx = i;
+      break;
+    }
+    offset = lineEnd + 1;
+  }
+
+  if (direction < 0) {
+    if (firstIdx === 0) return { value: raw, start: s, end: e };
+    const swapLine = lines[firstIdx - 1];
+    const moved = lines.slice(firstIdx, lastIdx + 1);
+    const nextLines = [...lines.slice(0, firstIdx - 1), ...moved, swapLine, ...lines.slice(lastIdx + 1)];
+    const shift = -(swapLine.length + 1);
+    return { value: nextLines.join('\n'), start: Math.max(0, s + shift), end: Math.max(0, e + shift) };
+  }
+  if (lastIdx >= lines.length - 1) return { value: raw, start: s, end: e };
+  const swapLine = lines[lastIdx + 1];
+  const moved = lines.slice(firstIdx, lastIdx + 1);
+  const nextLines = [...lines.slice(0, firstIdx), swapLine, ...moved, ...lines.slice(lastIdx + 2)];
+  const shift = swapLine.length + 1;
+  return { value: nextLines.join('\n'), start: s + shift, end: e + shift };
+}
+
+/**
+ * Deletes the current line or all lines overlapped by [start, end].
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ */
+export function deleteCurrentLine(text, start, end) {
+  const raw = String(text ?? '');
+  const s = Math.max(0, Math.min(raw.length, Math.floor(Number(start) || 0)));
+  const e = Math.max(s, Math.min(raw.length, Math.floor(Number(end) || 0)));
+  const blockStart = s === 0 ? 0 : raw.lastIndexOf('\n', s - 1) + 1;
+  const effEnd = e > s && raw[e - 1] === '\n' ? e - 1 : e;
+  const nextNl = raw.indexOf('\n', effEnd);
+  let cutStart = blockStart;
+  let cutEnd = nextNl === -1 ? raw.length : nextNl + 1;
+  if (nextNl === -1 && blockStart > 0) {
+    cutStart = blockStart - 1;
+  }
+  const value = `${raw.slice(0, cutStart)}${raw.slice(cutEnd)}`;
+  const cursor = Math.min(
+    value.length,
+    cutStart === blockStart - 1 ? value.lastIndexOf('\n', Math.max(0, cutStart - 1)) + 1 : blockStart
+  );
+  return { value, start: Math.max(0, cursor), end: Math.max(0, cursor) };
+}
+
+const AUTO_PAIRS = {
+  '(': ')',
+  '[': ']',
+  '{': '}',
+  '"': '"',
+  "'": "'",
+  '`': '`',
+};
+const CLOSE_CHARS = new Set([')', ']', '}', '"', "'", '`']);
+const QUOTE_CHARS = new Set(['"', "'", '`']);
+
+/**
+ * Lightweight auto-pair brackets & quotes with wrap-selection and closing-char skip-over.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {string} key
+ * @returns {{ handled: boolean, value: string, start: number, end: number }}
+ */
+export function applyAutoPair(text, start, end, key) {
+  const raw = String(text ?? '');
+  const s = Math.max(0, Math.min(raw.length, Math.floor(Number(start) || 0)));
+  const e = Math.max(s, Math.min(raw.length, Math.floor(Number(end) || 0)));
+  const close = AUTO_PAIRS[key];
+
+  // Wrap selection when typing an opener
+  if (s !== e && close) {
+    const wrapped = `${raw.slice(0, s)}${key}${raw.slice(s, e)}${close}${raw.slice(e)}`;
+    return { handled: true, value: wrapped, start: s + 1, end: e + 1 };
+  }
+
+  // Skip over matching closing character at cursor
+  if (s === e && CLOSE_CHARS.has(key) && raw[s] === key) {
+    return { handled: true, value: raw, start: s + 1, end: s + 1 };
+  }
+
+  // Auto-insert pair when cursor is collapsed
+  if (s === e && close) {
+    const prev = s > 0 ? raw[s - 1] : '';
+    const next = s < raw.length ? raw[s] : '';
+    if (QUOTE_CHARS.has(key) && /[A-Za-z0-9_\\]/.test(prev)) {
+      return { handled: false, value: raw, start: s, end: e };
+    }
+    if (next && !/^[\s)\]},;:.]$/.test(next)) {
+      return { handled: false, value: raw, start: s, end: e };
+    }
+    const inserted = `${raw.slice(0, s)}${key}${close}${raw.slice(e)}`;
+    return { handled: true, value: inserted, start: s + 1, end: s + 1 };
+  }
+
+  return { handled: false, value: raw, start: s, end: e };
+}

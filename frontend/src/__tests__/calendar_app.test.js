@@ -1624,4 +1624,49 @@ describe('Calendar layers, inline controls and mobile parity', () => {
     await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/calendar/events', expect.any(Object)));
     await vi.waitFor(() => expect(C.state.hidden.has('c-mine')).toBe(false));
   });
+
+  it('supports keyboard velocity shortcuts (D/W/M/A/T/J/K/C///Esc) and ignores text inputs', async () => {
+    await openAt();
+    const win = /** @type {HTMLElement} */ (document.getElementById(C.WIN_ID));
+
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }));
+    expect(C.state.view).toBe('day');
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }));
+    expect(C.state.view).toBe('month');
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(C.state.view).toBe('list');
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', bubbles: true }));
+    expect(C.state.view).toBe('week');
+
+    const beforeDay = C.state.day;
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+    expect(C.state.day).not.toBe(beforeDay);
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
+    expect(C.state.day).toBe(beforeDay);
+
+    // '/' focuses search input and typing 'm' inside it does NOT switch view
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true }));
+    const searchInput = /** @type {HTMLInputElement | null} */ (q('[data-calx-q]'));
+    expect(document.activeElement).toBe(searchInput);
+    searchInput?.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }));
+    expect(C.state.view).toBe('week');
+
+    // 'c' opens event editor, Escape closes it
+    searchInput?.blur();
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    await vi.waitFor(() => expect(C.state.layer).toBe('editor'));
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(C.state.layer).toBe('');
+  });
+
+  it('focuses #calendar-window on background mousedown so shortcuts work immediately', async () => {
+    await openAt();
+    const win = /** @type {HTMLElement} */ (document.getElementById(C.WIN_ID));
+    expect(win.getAttribute('tabindex')).toBe('-1');
+    const appBody = /** @type {HTMLElement} */ (win.querySelector('[data-calx-app]'));
+    appBody.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(document.activeElement).toBe(win);
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', bubbles: true }));
+    expect(C.state.view).toBe('day');
+  });
 });

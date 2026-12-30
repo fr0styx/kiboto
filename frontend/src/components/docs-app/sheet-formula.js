@@ -7,11 +7,14 @@
  *   - Ranges: A1:C10, Sheet2!B2:B10, 'My Sheet'!A1:C5
  *   - Functions: SUM, AVG, AVERAGE, MEDIAN, MIN, MAX, COUNT, COUNTA, SUMIF, COUNTIF,
  *                IF, IFERROR, AND, OR, NOT, CONCAT, CONCATENATE,
+ *                VLOOKUP, XLOOKUP, INDEX, MATCH, TODAY, NOW, PMT,
  *                LEN, UPPER, LOWER, TRIM, LEFT, RIGHT,
  *                ROUND, ROUNDUP, ROUNDDOWN, ABS, INT, MOD, SQRT, POWER
  *   - Operators: +, -, *, /, unary +/-, & (concat), =, <>, !=, <, <=, >, >=, parentheses (...)
  *   - Literals: numbers (12, 3.14) and double-quoted strings ("Yes")
  */
+
+import { t } from '../../i18n.js';
 
 const MAX_RANGE_CELLS = 10000;
 const MAX_DEPTH = 64;
@@ -314,10 +317,366 @@ function matchesCriteria(cellVal, criteria) {
 }
 
 /**
+ * @typedef {{ name: string, signature: string, description: string }} FormulaCatalogEntry
+ * @type {readonly FormulaCatalogEntry[]}
+ */
+export const FORMULA_CATALOG = [
+  {
+    name: 'SUM',
+    signature: 'SUM(range, ...)',
+    get description() {
+      return t('docapp.fn_sum', 'Adds all numbers in the selected cells or ranges.');
+    },
+  },
+  {
+    name: 'AVERAGE',
+    signature: 'AVERAGE(range, ...)',
+    get description() {
+      return t('docapp.fn_average', 'Returns the arithmetic mean of numeric values.');
+    },
+  },
+  {
+    name: 'MEDIAN',
+    signature: 'MEDIAN(range, ...)',
+    get description() {
+      return t('docapp.fn_median', 'Returns the middle numeric value in a dataset.');
+    },
+  },
+  {
+    name: 'MIN',
+    signature: 'MIN(range, ...)',
+    get description() {
+      return t('docapp.fn_min', 'Returns the smallest number in the arguments.');
+    },
+  },
+  {
+    name: 'MAX',
+    signature: 'MAX(range, ...)',
+    get description() {
+      return t('docapp.fn_max', 'Returns the largest number in the arguments.');
+    },
+  },
+  {
+    name: 'COUNT',
+    signature: 'COUNT(range, ...)',
+    get description() {
+      return t('docapp.fn_count', 'Counts cells containing numeric values.');
+    },
+  },
+  {
+    name: 'COUNTA',
+    signature: 'COUNTA(range, ...)',
+    get description() {
+      return t('docapp.fn_counta', 'Counts non-empty cells.');
+    },
+  },
+  {
+    name: 'SUMIF',
+    signature: 'SUMIF(range, criteria, [sum_range])',
+    get description() {
+      return t('docapp.fn_sumif', 'Sums cells matching a condition.');
+    },
+  },
+  {
+    name: 'COUNTIF',
+    signature: 'COUNTIF(range, criteria)',
+    get description() {
+      return t('docapp.fn_countif', 'Counts cells matching a condition.');
+    },
+  },
+  {
+    name: 'IF',
+    signature: 'IF(condition, value_if_true, [value_if_false])',
+    get description() {
+      return t('docapp.fn_if', 'Returns one value if true and another if false.');
+    },
+  },
+  {
+    name: 'IFERROR',
+    signature: 'IFERROR(value, fallback)',
+    get description() {
+      return t('docapp.fn_iferror', 'Returns fallback when an expression evaluates to an error.');
+    },
+  },
+  {
+    name: 'VLOOKUP',
+    signature: 'VLOOKUP(lookup, table, col_index, [approx])',
+    get description() {
+      return t('docapp.fn_vlookup', 'Looks up a value in the first column and returns a value in the same row.');
+    },
+  },
+  {
+    name: 'XLOOKUP',
+    signature: 'XLOOKUP(lookup, lookup_range, return_range, [if_not_found], [match_mode], [search_mode])',
+    get description() {
+      return t('docapp.fn_xlookup', 'Searches a range and returns the matching item from another range.');
+    },
+  },
+  {
+    name: 'INDEX',
+    signature: 'INDEX(range, row_num, [col_num])',
+    get description() {
+      return t('docapp.fn_index', 'Returns the value at a given row and column in a range.');
+    },
+  },
+  {
+    name: 'MATCH',
+    signature: 'MATCH(lookup, lookup_range, [match_type])',
+    get description() {
+      return t('docapp.fn_match', 'Returns the 1-based position of a matching value in a 1D range.');
+    },
+  },
+  {
+    name: 'TODAY',
+    signature: 'TODAY()',
+    get description() {
+      return t('docapp.fn_today', 'Returns today\u2019s date (YYYY-MM-DD).');
+    },
+  },
+  {
+    name: 'NOW',
+    signature: 'NOW()',
+    get description() {
+      return t('docapp.fn_now', 'Returns the current date and time (YYYY-MM-DD HH:MM).');
+    },
+  },
+  {
+    name: 'PMT',
+    signature: 'PMT(rate, nper, pv, [fv], [type])',
+    get description() {
+      return t('docapp.fn_pmt', 'Calculates the periodic payment for a constant-rate loan.');
+    },
+  },
+  {
+    name: 'AND',
+    signature: 'AND(cond1, cond2, ...)',
+    get description() {
+      return t('docapp.fn_and', 'Returns 1 if all conditions are true, otherwise 0.');
+    },
+  },
+  {
+    name: 'OR',
+    signature: 'OR(cond1, cond2, ...)',
+    get description() {
+      return t('docapp.fn_or', 'Returns 1 if any condition is true, otherwise 0.');
+    },
+  },
+  {
+    name: 'NOT',
+    signature: 'NOT(condition)',
+    get description() {
+      return t('docapp.fn_not', 'Inverts a boolean condition.');
+    },
+  },
+  {
+    name: 'CONCAT',
+    signature: 'CONCAT(value1, value2, ...)',
+    get description() {
+      return t('docapp.fn_concat', 'Joins text or cell values together.');
+    },
+  },
+  {
+    name: 'LEN',
+    signature: 'LEN(text)',
+    get description() {
+      return t('docapp.fn_len', 'Returns the character length of a string.');
+    },
+  },
+  {
+    name: 'UPPER',
+    signature: 'UPPER(text)',
+    get description() {
+      return t('docapp.fn_upper', 'Converts text to uppercase.');
+    },
+  },
+  {
+    name: 'LOWER',
+    signature: 'LOWER(text)',
+    get description() {
+      return t('docapp.fn_lower', 'Converts text to lowercase.');
+    },
+  },
+  {
+    name: 'TRIM',
+    signature: 'TRIM(text)',
+    get description() {
+      return t('docapp.fn_trim', 'Removes leading, trailing, and repeated spaces.');
+    },
+  },
+  {
+    name: 'LEFT',
+    signature: 'LEFT(text, [num_chars])',
+    get description() {
+      return t('docapp.fn_left', 'Returns the leftmost characters of text.');
+    },
+  },
+  {
+    name: 'RIGHT',
+    signature: 'RIGHT(text, [num_chars])',
+    get description() {
+      return t('docapp.fn_right', 'Returns the rightmost characters of text.');
+    },
+  },
+  {
+    name: 'ROUND',
+    signature: 'ROUND(number, [digits])',
+    get description() {
+      return t('docapp.fn_round', 'Rounds a number to a specified number of decimals.');
+    },
+  },
+  {
+    name: 'ROUNDUP',
+    signature: 'ROUNDUP(number, [digits])',
+    get description() {
+      return t('docapp.fn_roundup', 'Rounds a number away from zero.');
+    },
+  },
+  {
+    name: 'ROUNDDOWN',
+    signature: 'ROUNDDOWN(number, [digits])',
+    get description() {
+      return t('docapp.fn_rounddown', 'Rounds a number toward zero.');
+    },
+  },
+  {
+    name: 'ABS',
+    signature: 'ABS(number)',
+    get description() {
+      return t('docapp.fn_abs', 'Returns the absolute value of a number.');
+    },
+  },
+  {
+    name: 'INT',
+    signature: 'INT(number)',
+    get description() {
+      return t('docapp.fn_int', 'Rounds a number down to the nearest integer.');
+    },
+  },
+  {
+    name: 'MOD',
+    signature: 'MOD(dividend, divisor)',
+    get description() {
+      return t('docapp.fn_mod', 'Returns the remainder after division.');
+    },
+  },
+  {
+    name: 'SQRT',
+    signature: 'SQRT(number)',
+    get description() {
+      return t('docapp.fn_sqrt', 'Returns the square root of a non-negative number.');
+    },
+  },
+  {
+    name: 'POWER',
+    signature: 'POWER(base, exponent)',
+    get description() {
+      return t('docapp.fn_power', 'Raises a number to a power.');
+    },
+  },
+];
+
+/**
+ * Finds formula function autocomplete matches for the token before `cursorPos`.
+ * @param {string} rawValue
+ * @param {number} [cursorPos]
+ * @returns {{ prefix: string, replaceStart: number, replaceEnd: number, items: FormulaCatalogEntry[] } | null}
+ */
+export function matchFormulaCompletions(rawValue, cursorPos) {
+  const val = String(rawValue ?? '');
+  if (!val.trimStart().startsWith('=')) return null;
+  const pos = Math.max(0, Math.min(val.length, cursorPos === undefined ? val.length : Math.floor(cursorPos)));
+  const before = val.slice(0, pos);
+  const eqIdx = before.indexOf('=');
+  if (eqIdx === -1) return null;
+  // Don't suggest inside an unclosed double-quoted string
+  const quoteCount = (before.match(/"/g) || []).length;
+  if (quoteCount % 2 === 1) return null;
+  const tail = before.slice(eqIdx + 1);
+  // Match trailing function-name prefix after =, (, comma, space, or operator
+  const m = /(?:^|[(\s,+\-*/&=<>!])([A-Za-z]*)$/.exec(tail);
+  if (!m) return null;
+  const prefix = m[1].toUpperCase();
+  const replaceStart = pos - m[1].length;
+  // Only show default top functions immediately after '=', not right after '(' or ','
+  if (!prefix && tail.trim() !== '') return null;
+  // If user is typing a cell ref like A1 or already closed with '(', don't suggest
+  if (val[pos] === '(') return null;
+  const items = prefix ? FORMULA_CATALOG.filter((f) => f.name.startsWith(prefix)) : FORMULA_CATALOG.slice(0, 10);
+  if (!items.length) return null;
+  return { prefix, replaceStart, replaceEnd: pos, items: items.slice(0, 10) };
+}
+
+/** Deterministic O(N*M) glob matcher (* any seq, ? any char, ~ escapes; case-insensitive, zero RegExp). */
+function wildcardMatch(candidate, pattern) {
+  const s = String(candidate ?? '').toLowerCase();
+  const rawPat = String(pattern ?? '').toLowerCase();
+  /** @type {Array<{ type: 'star' | 'q' | 'lit', ch?: string }>} */
+  const tokens = [];
+  for (let i = 0; i < rawPat.length; i += 1) {
+    const ch = rawPat[i];
+    if (ch === '~' && i + 1 < rawPat.length) {
+      tokens.push({ type: 'lit', ch: rawPat[i + 1] });
+      i += 1;
+    } else if (ch === '*') {
+      if (!tokens.length || tokens[tokens.length - 1].type !== 'star') tokens.push({ type: 'star' });
+    } else if (ch === '?') {
+      tokens.push({ type: 'q' });
+    } else {
+      tokens.push({ type: 'lit', ch });
+    }
+  }
+  let si = 0;
+  let pi = 0;
+  let starPi = -1;
+  let starSi = 0;
+  while (si < s.length) {
+    const tok = tokens[pi];
+    if (tok && (tok.type === 'q' || (tok.type === 'lit' && tok.ch === s[si]))) {
+      si += 1;
+      pi += 1;
+    } else if (tok && tok.type === 'star') {
+      starPi = pi;
+      starSi = si;
+      pi += 1;
+    } else if (starPi !== -1) {
+      pi = starPi + 1;
+      starSi += 1;
+      si = starSi;
+    } else {
+      return false;
+    }
+  }
+  while (pi < tokens.length && tokens[pi].type === 'star') pi += 1;
+  return pi === tokens.length;
+}
+
+function lookupEqual(a, b, allowWildcard = false) {
+  if (allowWildcard && typeof b === 'string' && /[*?~]/.test(b)) {
+    return wildcardMatch(a, b);
+  }
+  const an = tryNumber(a);
+  const bn = tryNumber(b);
+  if (an !== null && bn !== null) return an === bn;
+  return String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
+}
+
+/** Compares two lookup values of compatible type, returning -1, 0, 1, or null if incompatible. */
+function lookupCompare(a, b) {
+  const an = tryNumber(a);
+  const bn = tryNumber(b);
+  if (an !== null && bn !== null) return an < bn ? -1 : an > bn ? 1 : 0;
+  if (an !== null || bn !== null) return null;
+  const as = String(a ?? '').toLowerCase();
+  const bs = String(b ?? '').toLowerCase();
+  return as < bs ? -1 : as > bs ? 1 : 0;
+}
+
+/**
  * @typedef {{ raw: string, display: string, value: number | string, isFormula: boolean, error?: string }} EvaluatedCell
  * @typedef {{
  *   sheetKey?: string,
  *   sheetLookup?: (sheetName: string) => { key: string, rows: string[][] } | null,
+ *   now?: Date | number,
  * }} FormulaOptions
  */
 
@@ -421,7 +780,7 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
     };
 
     /** @param {string} startRef @param {string} endRef @param {string | null} [sheetName] */
-    const readRangeValues = (startRef, endRef, sheetName = null) => {
+    const readRangeMatrix = (startRef, endRef, sheetName = null) => {
       const a = parseCellRef(startRef);
       const b = parseCellRef(endRef);
       if (!a || !b) throw new FormulaError('#REF!');
@@ -433,18 +792,24 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
       const { targetRows, targetOpts } = resolveTargetSheet(sheetName);
       /** @type {Array<number | string>} */
       const vals = [];
+      /** @type {Array<Array<number | string>>} */
+      const matrix = [];
       for (let r = r0; r <= r1; r += 1) {
+        /** @type {Array<number | string>} */
+        const rowVals = [];
         for (let c = c0; c <= c1; c += 1) {
           const target = evaluateCell(targetRows, r, c, cache, visiting, depth + 1, targetOpts);
           if (target.error) throw new FormulaError(target.error);
           vals.push(target.value);
+          rowVals.push(target.value);
         }
+        matrix.push(rowVals);
       }
-      return vals;
+      return { values: vals, matrix, isRange: true };
     };
 
-    /** @returns {Array<number | string>} */
-    const parseArgValues = () => {
+    /** @returns {{ values: Array<number | string>, matrix: Array<Array<number | string>>, isRange: boolean }} */
+    const parseArgEntry = () => {
       // Cross-sheet range: Sheet2!A1:B10 or 'My Sheet'!A1:B10
       if (
         (peek().type === 'ident' || peek().type === 'qstr') &&
@@ -458,16 +823,17 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
         const start = consume().value;
         consume(); // ':'
         const end = consume().value;
-        return readRangeValues(start, end, sheetName);
+        return readRangeMatrix(start, end, sheetName);
       }
       // Same-sheet range: A1:B10
       if (peek().type === 'ident' && tokens[pos + 1]?.type === 'colon' && tokens[pos + 2]?.type === 'ident') {
         const start = consume().value;
         consume(); // ':'
         const end = consume().value;
-        return readRangeValues(start, end, null);
+        return readRangeMatrix(start, end, null);
       }
-      return [parseComparison()];
+      const single = parseComparison();
+      return { values: [single], matrix: [[single]], isRange: false };
     };
 
     /** @param {string} fnName */
@@ -533,17 +899,18 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
         return fallbackVal;
       }
 
-      /** @type {Array<Array<number | string>>} */
-      const argGroups = [];
+      /** @type {Array<{ values: Array<number | string>, matrix: Array<Array<number | string>>, isRange: boolean }>} */
+      const argEntries = [];
       if (peek().type !== 'rparen') {
-        argGroups.push(parseArgValues());
+        argEntries.push(parseArgEntry());
         while (peek().type === 'comma') {
           consume();
-          argGroups.push(parseArgValues());
+          argEntries.push(parseArgEntry());
         }
       }
       if (peek().type !== 'rparen') throw new FormulaError('#ERROR!');
       consume(); // ')'
+      const argGroups = argEntries.map((a) => a.values);
 
       const flat = argGroups.flat();
       /** @type {number[]} */
@@ -697,6 +1064,147 @@ export function evaluateCell(rows, rowIdx, colIdx, cache = new Map(), visiting =
         const sign = val < 0 ? -1 : 1;
         if (upper === 'ROUNDUP') return (sign * Math.ceil(Math.abs(val) * factor - 1e-12)) / factor;
         return (sign * Math.floor(Math.abs(val) * factor + 1e-12)) / factor;
+      }
+      if (upper === 'TODAY' || upper === 'NOW') {
+        if (argEntries.length !== 0) throw new FormulaError('#VALUE!');
+        const d = options?.now !== undefined ? new Date(options.now) : new Date();
+        if (Number.isNaN(d.getTime())) throw new FormulaError('#VALUE!');
+        const pad = (n) => String(n).padStart(2, '0');
+        const datePart = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        if (upper === 'TODAY') return datePart;
+        return `${datePart} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+      if (upper === 'PMT') {
+        if (argEntries.length < 3 || argEntries.length > 5) throw new FormulaError('#VALUE!');
+        const rate = toNumber(argGroups[0][0] ?? 0);
+        const nper = toNumber(argGroups[1][0] ?? 0);
+        const pv = toNumber(argGroups[2][0] ?? 0);
+        const fv = argEntries.length >= 4 ? toNumber(argGroups[3][0] ?? 0) : 0;
+        const payType = argEntries.length >= 5 && toNumber(argGroups[4][0] ?? 0) !== 0 ? 1 : 0;
+        if (nper === 0) throw new FormulaError('#NUM!');
+        if (rate === 0) return -(pv + fv) / nper;
+        const pvif = Math.pow(1 + rate, nper);
+        const denom = (1 + rate * payType) * (pvif - 1);
+        if (denom === 0 || !Number.isFinite(pvif)) throw new FormulaError('#NUM!');
+        const pmt = (-rate * (pv * pvif + fv)) / denom;
+        if (!Number.isFinite(pmt)) throw new FormulaError('#NUM!');
+        return pmt;
+      }
+      if (upper === 'VLOOKUP') {
+        if (argEntries.length < 3 || argEntries.length > 4) throw new FormulaError('#VALUE!');
+        const lookupVal = argGroups[0][0] ?? '';
+        const table = argEntries[1].matrix;
+        const colIdx = Math.trunc(toNumber(argGroups[2][0] ?? 0));
+        if (!table.length || !table[0].length) throw new FormulaError('#VALUE!');
+        if (colIdx < 1) throw new FormulaError('#VALUE!');
+        if (colIdx > table[0].length) throw new FormulaError('#REF!');
+        const approx = argEntries.length === 4 ? isTruthy(argGroups[3][0] ?? 0) : true;
+        if (!approx) {
+          for (let r = 0; r < table.length; r += 1) {
+            if (lookupEqual(table[r][0], lookupVal, true)) return table[r][colIdx - 1];
+          }
+          throw new FormulaError('#N/A');
+        }
+        let bestRow = -1;
+        for (let r = 0; r < table.length; r += 1) {
+          const cmp = lookupCompare(table[r][0], lookupVal);
+          if (cmp === null) continue;
+          if (cmp <= 0) bestRow = r;
+          else if (bestRow !== -1) break;
+        }
+        if (bestRow === -1) throw new FormulaError('#N/A');
+        return table[bestRow][colIdx - 1];
+      }
+      if (upper === 'XLOOKUP') {
+        if (argEntries.length < 3 || argEntries.length > 6) throw new FormulaError('#VALUE!');
+        const lookupVal = argGroups[0][0] ?? '';
+        const lookupArr = argEntries[1].values;
+        const returnArr = argEntries[2].values;
+        if (!lookupArr.length || lookupArr.length !== returnArr.length) throw new FormulaError('#VALUE!');
+        const hasFallback = argEntries.length >= 4;
+        const fallback = hasFallback ? (argGroups[3][0] ?? '') : '';
+        const matchMode = argEntries.length >= 5 ? Math.trunc(toNumber(argGroups[4][0] ?? 0)) : 0;
+        const searchMode = argEntries.length >= 6 ? Math.trunc(toNumber(argGroups[5][0] ?? 1)) : 1;
+        if (![0, -1, 1, 2].includes(matchMode) || ![1, -1].includes(searchMode)) throw new FormulaError('#VALUE!');
+
+        const indices = [];
+        if (searchMode === -1) {
+          for (let idx = lookupArr.length - 1; idx >= 0; idx -= 1) indices.push(idx);
+        } else {
+          for (let idx = 0; idx < lookupArr.length; idx += 1) indices.push(idx);
+        }
+
+        for (const idx of indices) {
+          if (lookupEqual(lookupArr[idx], lookupVal, matchMode === 2)) return returnArr[idx];
+        }
+        if (matchMode === -1 || matchMode === 1) {
+          let bestIdx = -1;
+          for (const idx of indices) {
+            const cmp = lookupCompare(lookupArr[idx], lookupVal);
+            if (cmp === null) continue;
+            if (matchMode === -1 && cmp < 0) {
+              if (bestIdx === -1 || (lookupCompare(lookupArr[idx], lookupArr[bestIdx]) ?? 0) > 0) bestIdx = idx;
+            } else if (matchMode === 1 && cmp > 0) {
+              if (bestIdx === -1 || (lookupCompare(lookupArr[idx], lookupArr[bestIdx]) ?? 0) < 0) bestIdx = idx;
+            }
+          }
+          if (bestIdx !== -1) return returnArr[bestIdx];
+        }
+        if (hasFallback) return fallback;
+        throw new FormulaError('#N/A');
+      }
+      if (upper === 'INDEX') {
+        if (argEntries.length < 2 || argEntries.length > 3) throw new FormulaError('#VALUE!');
+        const mat = argEntries[0].matrix;
+        const numRows = mat.length;
+        const numCols = mat[0]?.length || 0;
+        if (!numRows || !numCols) throw new FormulaError('#REF!');
+        let rIdx = Math.trunc(toNumber(argGroups[1][0] ?? 0));
+        let cIdx = argEntries.length === 3 ? Math.trunc(toNumber(argGroups[2][0] ?? 0)) : 1;
+        // 1D horizontal range with single index argument
+        if (argEntries.length === 2 && numRows === 1 && numCols > 1) {
+          cIdx = rIdx;
+          rIdx = 1;
+        }
+        if (rIdx < 1 || rIdx > numRows || cIdx < 1 || cIdx > numCols) throw new FormulaError('#REF!');
+        return mat[rIdx - 1][cIdx - 1];
+      }
+      if (upper === 'MATCH') {
+        if (argEntries.length < 2 || argEntries.length > 3) throw new FormulaError('#VALUE!');
+        const lookupVal = argGroups[0][0] ?? '';
+        const mat = argEntries[1].matrix;
+        const numRows = mat.length;
+        const numCols = mat[0]?.length || 0;
+        if (numRows > 1 && numCols > 1) throw new FormulaError('#N/A');
+        const arr = argEntries[1].values;
+        const matchType = argEntries.length === 3 ? Math.trunc(toNumber(argGroups[2][0] ?? 1)) : 1;
+        if (matchType === 0) {
+          for (let idx = 0; idx < arr.length; idx += 1) {
+            if (lookupEqual(arr[idx], lookupVal, true)) return idx + 1;
+          }
+          throw new FormulaError('#N/A');
+        }
+        if (matchType > 0) {
+          let best = -1;
+          for (let idx = 0; idx < arr.length; idx += 1) {
+            const cmp = lookupCompare(arr[idx], lookupVal);
+            if (cmp === null) continue;
+            if (cmp <= 0) best = idx;
+            else if (best !== -1) break;
+          }
+          if (best === -1) throw new FormulaError('#N/A');
+          return best + 1;
+        }
+        // matchType < 0: smallest value >= lookupVal (descending order)
+        let best = -1;
+        for (let idx = 0; idx < arr.length; idx += 1) {
+          const cmp = lookupCompare(arr[idx], lookupVal);
+          if (cmp === null) continue;
+          if (cmp >= 0) best = idx;
+          else if (best !== -1) break;
+        }
+        if (best === -1) throw new FormulaError('#N/A');
+        return best + 1;
       }
       throw new FormulaError('#NAME?');
     };

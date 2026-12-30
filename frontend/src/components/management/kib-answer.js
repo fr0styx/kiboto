@@ -155,6 +155,7 @@ function actsHtml() {
   return `<div class="kibc-acts">
       ${act('copy', 'doc', 'kibc.copy', 'Copy')}
       ${act('note', 'pin', 'kibc.note', 'Save as a note')}
+      ${act('regenerate', 'refresh', 'kibc.regenerate', 'Regenerate')}
       ${mark('good', 'good', 'kibc.good', 'Good answer')}
       ${mark('wrong', 'wrong', 'kibc.wrong', 'Wrong answer')}
       ${mark('how', 'info', 'kibc.how', 'How Kib answered').replace('aria-pressed="false"', 'aria-expanded="false"')}
@@ -202,10 +203,21 @@ export function streamShellHtml() {
 export function userBubble(text) {
   const el = document.createElement('div');
   el.className = 'ai-chat-msg ai-chat-msg-user';
+  const row = document.createElement('div');
+  row.className = 'kibc-user-row';
   const words = document.createElement('div');
   words.className = 'kibc-user-text';
   words.textContent = String(text ?? '');
-  el.appendChild(words);
+  const editLabel = t('kibc.edit_resend', 'Edit & resend');
+  const editBtn = document.createElement('button');
+  editBtn.type = 'button';
+  editBtn.className = 'kibc-user-edit';
+  editBtn.dataset.kibu = 'edit';
+  editBtn.title = editLabel;
+  editBtn.setAttribute('aria-label', editLabel);
+  editBtn.innerHTML = ki('edit', 14);
+  row.append(words, editBtn);
+  el.appendChild(row);
   return el;
 }
 

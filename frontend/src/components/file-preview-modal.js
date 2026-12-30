@@ -569,7 +569,9 @@ async function loadCurrentItem() {
         await renderMedia(bodyEl, metaEl, res);
       } else if (res.type === 'pdf') {
         metaEl.textContent = `${t('ql.pdf', 'PDF document')}${szStr}`;
-        const pdfUrl = signedUrl(`/api/fs/download?path=${encodeURIComponent(_currentPath)}`);
+        const rawPage = Number(_currentAiMeta?.page || 0);
+        const pageHash = Number.isFinite(rawPage) && rawPage > 0 ? `#page=${Math.floor(rawPage)}` : '';
+        const pdfUrl = `${signedUrl(`/api/fs/download?path=${encodeURIComponent(_currentPath)}`)}${pageHash}`;
         bodyEl.innerHTML = `<iframe class="qlv-box-2" src="${pdfUrl}"></iframe>`;
         addGalleryNav(bodyEl);
       } else if (res.type === 'text') {

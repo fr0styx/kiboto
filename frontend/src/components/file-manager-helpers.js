@@ -1043,6 +1043,8 @@ export class FmContextMenu {
       canIndex: mayManageIndex(currentUser()),
       canSync: canOpen('sync', currentUser()),
       canEdit: canOpen('editor', currentUser()),
+      canTerminal: canOpen('terminal', currentUser()),
+      canKib: true,
       user: currentUser(),
       favorite: fileItem ? Boolean(fileItem.is_dir && isFavorite(fileItem.path)) : isFavorite(fm.currentPath),
       compact: isCompact(),
@@ -1224,6 +1226,16 @@ export class FmContextMenu {
       case 'ask-kib':
         if (item) window.askKibAbout?.(item.path, item.name);
         break;
+      case 'ask-kib-here': {
+        const dir = this.fm.currentPath || '/';
+        window.askKibAbout?.(dir, dir.split('/').filter(Boolean).pop() || '/');
+        break;
+      }
+      case 'open-terminal': {
+        const dir = item && item.is_dir ? item.path : this.fm.currentPath;
+        if (dir) KibotoEventBus.emit('app:open', { id: 'terminal', arg: { cwd: dir } });
+        break;
+      }
       case 'fav-toggle':
         if (item && item.is_dir) toggleFavorite(item.path, item.name);
         break;

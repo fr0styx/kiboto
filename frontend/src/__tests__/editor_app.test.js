@@ -1219,4 +1219,130 @@ describe('editor-app UI', () => {
       currentUserMock.mockReturnValue({ username: 'alice' });
     }
   });
+
+  it('supports developer shortcuts, auto-pair, Ctrl+P Quick Open, and Ask Kib to fix on validation errors', async () => {
+    apiGet.mockImplementation(async (url) => {
+      if (url.startsWith('/api/fs/editor/read?')) {
+        return {
+          path: '/shares/conf/broken.json',
+          name: 'broken.json',
+          content: '{\n  "a": 1\n  "b": 2\n}',
+          size: 22,
+          mtime_ns: 100,
+          etag: 'e-b',
+          eol: 'lf',
+          encoding: 'utf-8',
+          writable: true,
+          language: 'json',
+        };
+      }
+      if (url.startsWith('/api/browse?')) {
+        return {
+          files: [{ name: 'sibling.yaml', path: '/shares/conf/sibling.yaml', is_dir: false }],
+        };
+      }
+      return {};
+    });
+
+    await openEditorApp({ path: '/shares/conf/broken.json' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+
+    // Validation banner offers "Ask Kib to fix"
+    const askKibSpy = vi.fn();
+    window.askKibAbout = askKibSpy;
+    try {
+      await vi.waitFor(() => expect(win.querySelector('[data-ed-act="ask-kib-fix"]')).toBeTruthy());
+      /** @type {HTMLElement} */ (win.querySelector('[data-ed-act="ask-kib-fix"]')).click();
+      expect(askKibSpy).toHaveBeenCalledWith(
+        '/shares/conf/broken.json',
+        'broken.json',
+        expect.stringContaining('broken.json')
+      );
+    } finally {
+      delete window.askKibAbout;
+    }
+
+    // Developer shortcuts on #ed-textarea
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    ta.value = 'alpha\nbeta';
+    ta.selectionStart = 6;
+    ta.selectionEnd = 10;
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }));
+    expect(ta.value).toBe('beta\nalpha');
+
+    ta.selectionStart = 0;
+    ta.selectionEnd = 0;
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true, bubbles: true }));
+    expect(ta.value).toBe('# beta\nalpha');
+
+    ta.selectionStart = 0;
+    ta.selectionEnd = 0;
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true, bubbles: true }));
+    expect(ta.value).toBe('alpha');
+
+    // Auto-pair quotes
+    ta.selectionStart = 5;
+    ta.selectionEnd = 5;
+    ta.value = 'x = ';
+    ta.selectionStart = 4;
+    ta.selectionEnd = 4;
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: '"', bubbles: true }));
+    expect(ta.value).toBe('x = ""');
+
+    // Ctrl+P Quick Open lists sibling files and closes on Escape
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true }));
+    await vi.waitFor(() => expect(win.querySelector('.ed-qo-list')?.textContent).toContain('sibling.yaml'));
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(win.querySelector('.ed-qo-dialog')).toBeNull();
+  });
+
+  it('uses minimal-diff execCommand insertText when available and resets Quick Open state on close', async () => {
+    apiGet.mockImplementation(async (url) => {
+      if (url.startsWith('/api/fs/editor/read?')) {
+        return {
+          path: '/shares/conf/app.py',
+          name: 'app.py',
+          content: 'x = 1',
+          size: 5,
+          mtime_ns: 100,
+          etag: 'e-py',
+          eol: 'lf',
+          encoding: 'utf-8',
+          writable: true,
+          language: 'python',
+        };
+      }
+      if (url.startsWith('/api/browse?')) {
+        return { files: [{ name: 'other.py', path: '/shares/conf/other.py', is_dir: false }] };
+      }
+      return {};
+    });
+    await openEditorApp({ path: '/shares/conf/app.py' });
+    const win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    const ta = /** @type {HTMLTextAreaElement} */ (win.querySelector('#ed-textarea'));
+    const origExec = document.execCommand;
+    const execSpy = vi.fn((cmd, _ui, text) => {
+      if (cmd !== 'insertText') return false;
+      ta.value = `${ta.value.slice(0, ta.selectionStart)}${text}${ta.value.slice(ta.selectionEnd)}`;
+      return true;
+    });
+    document.execCommand = execSpy;
+    try {
+      ta.selectionStart = 0;
+      ta.selectionEnd = 0;
+      ta.dispatchEvent(new KeyboardEvent('keydown', { key: '/', ctrlKey: true, bubbles: true }));
+      expect(execSpy).toHaveBeenCalledWith('insertText', false, '# ');
+      expect(ta.value).toBe('# x = 1');
+    } finally {
+      document.execCommand = origExec;
+    }
+
+    // Open Quick Open, close editor, reopen -> Quick Open must not remain open
+    win.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true }));
+    expect(win.querySelector('.ed-qo-dialog')).toBeTruthy();
+    closeEditorApp(true);
+    await openEditorApp({ path: '/shares/conf/app.py' });
+    const win2 = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+    expect(win2.querySelector('.ed-qo-dialog')).toBeNull();
+  });
 });

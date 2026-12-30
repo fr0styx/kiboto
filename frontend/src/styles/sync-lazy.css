@@ -1739,3 +1739,10 @@ body.theme-light .sync-window .sy-sheet {
   background: var(--role-n0);
   border-color: var(--kb-stroke-1);
 }
+
+.sy-needs-head--actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sy-needs-head-left { display: inline-flex; align-items: center; gap: 8px; }
+.sy-pb-hint { margin-top: 8px; }
+.sy-friends-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sy-friends-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--kb-line-10); background: var(--kb-glaze-4); flex-wrap: wrap; }
+.sy-friends-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
