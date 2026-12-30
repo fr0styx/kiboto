@@ -21,8 +21,13 @@ import {
   ENCODING_LABELS,
   FORMATTABLE_LANGS,
   LANG_LABELS,
+  applyAutoPair,
   applyIndent,
   computeAutoIndent,
+  deleteCurrentLine,
+  isEditableName,
+  moveLines,
+  toggleLineComment,
   computeLineDiff,
   copyPathFor,
   diffStats,
@@ -279,6 +284,13 @@ let _findIndex = 0;
 let _inspectorOpen = defaultInspectorOpen();
 /** @type {RecentEntry[]} */
 let _recentFiles = _recentUser ? loadRecentFilesFor(_recentUser) : [];
+let _quickOpen = false;
+let _quickOpenQuery = '';
+let _quickOpenIdx = 0;
+/** @type {Array<{ path: string, name: string, source: 'recent' | 'sibling' }>} */
+let _quickOpenSiblings = [];
+let _quickOpenDir = '';
+let _quickOpenSeq = 0;
 /** @type {null | { mode: 'save-as' | 'open' | 'goto', value: string, tabId: string }} */
 let _pathPrompt = null;
 /** @type {null | { kind: 'tab' | 'window', tabId?: string }} */
@@ -787,6 +799,12 @@ export function closeEditorApp(force = false) {
   _live?.stopAll();
   _pendingClose = null;
   _pathPrompt = null;
+  _quickOpen = false;
+  _quickOpenQuery = '';
+  _quickOpenIdx = 0;
+  _quickOpenSiblings = [];
+  _quickOpenDir = '';
+  _quickOpenSeq += 1;
   _tabs = [];
   _activeId = '';
   _stopSideScroll?.();
@@ -826,6 +844,7 @@ function ensureWindow() {
         </div>
         <div class="ed-canvas" id="ed-canvas">
           <div class="ed-main" id="ed-main">
+            <div id="ed-quick-open-slot"></div>
             <div id="ed-prompt-slot"></div>
             <div id="ed-banner-slot"></div>
             <div class="ed-surface" id="ed-surface">
@@ -1474,7 +1493,10 @@ function renderBanners(tab) {
   if (tab?.validation?.state === 'invalid') {
     parts.push(html`<div class="ed-banner is-warn ed-diag-banner" role="status">
       <span class="ed-banner-msg">${validationDetailText(tab.validation)}</span>
-      <button type="button" class="ed-syntax-err-btn ed-diag-jump" data-ed-act="jump-validation-error">${t('ed.go', 'Go')} ›</button>
+      <span class="ed-banner-actions">
+        <button type="button" class="ed-syntax-err-btn ed-diag-jump" data-ed-act="jump-validation-error">${t('ed.go', 'Go')} ›</button>
+        <button type="button" class="ed-syntax-err-btn ed-diag-kib" data-ed-act="ask-kib-fix">✨ ${t('ed.ask_kib_fix', 'Ask Kib to fix')}</button>
+      </span>
     </div>`);
   }
   slot.innerHTML = parts.join('');
@@ -1998,17 +2020,77 @@ function renderWorkspace(tab) {
     ta.addEventListener('click', moved);
     ta.addEventListener('select', moved);
     ta.addEventListener('keydown', (e) => {
-      if (e.key === 'Tab' && tab.writable) {
-        e.preventDefault();
-        const res = applyIndent(ta.value, ta.selectionStart, ta.selectionEnd, {
-          outdent: e.shiftKey,
-          unit: indentUnit(),
-        });
-        if (res.value !== ta.value || res.start !== ta.selectionStart || res.end !== ta.selectionEnd) {
-          ta.value = res.value;
+      const applyEdit = (res) => {
+        if (!res) return;
+        const oldVal = ta.value;
+        const newVal = res.value;
+        const changed = newVal !== oldVal;
+        if (changed) {
+          let diffStart = 0;
+          const minLen = Math.min(oldVal.length, newVal.length);
+          while (diffStart < minLen && oldVal[diffStart] === newVal[diffStart]) diffStart += 1;
+          let oldEnd = oldVal.length;
+          let newEnd = newVal.length;
+          while (oldEnd > diffStart && newEnd > diffStart && oldVal[oldEnd - 1] === newVal[newEnd - 1]) {
+            oldEnd -= 1;
+            newEnd -= 1;
+          }
+          const inserted = newVal.slice(diffStart, newEnd);
+          let usedExec = false;
+          if (typeof document.execCommand === 'function') {
+            try {
+              ta.setSelectionRange(diffStart, oldEnd);
+              usedExec = document.execCommand('insertText', false, inserted) && ta.value === newVal;
+            } catch {
+              usedExec = false;
+            }
+          }
+          if (!usedExec) {
+            ta.value = newVal;
+            ta.selectionStart = res.start;
+            ta.selectionEnd = res.end;
+            ta.dispatchEvent(new Event('input'));
+          } else {
+            ta.selectionStart = res.start;
+            ta.selectionEnd = res.end;
+            moved();
+          }
+        } else {
           ta.selectionStart = res.start;
           ta.selectionEnd = res.end;
-          ta.dispatchEvent(new Event('input'));
+          moved();
+        }
+      };
+      const mod = e.metaKey || e.ctrlKey;
+      if (e.key === 'Tab' && tab.writable) {
+        e.preventDefault();
+        applyEdit(
+          applyIndent(ta.value, ta.selectionStart, ta.selectionEnd, {
+            outdent: e.shiftKey,
+            unit: indentUnit(),
+          })
+        );
+      } else if (mod && !e.altKey && (e.key === '/' || e.code === 'Slash') && tab.writable) {
+        e.preventDefault();
+        applyEdit(toggleLineComment(ta.value, ta.selectionStart, ta.selectionEnd, tab.language));
+      } else if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && tab.writable) {
+        e.preventDefault();
+        applyEdit(moveLines(ta.value, ta.selectionStart, ta.selectionEnd, e.key === 'ArrowUp' ? -1 : 1));
+      } else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k' && tab.writable) {
+        e.preventDefault();
+        applyEdit(deleteCurrentLine(ta.value, ta.selectionStart, ta.selectionEnd));
+      } else if (
+        !e.isComposing &&
+        tab.writable &&
+        !mod &&
+        !e.altKey &&
+        e.key.length === 1 &&
+        '([{"\'`)]}'.includes(e.key)
+      ) {
+        const pairRes = applyAutoPair(ta.value, ta.selectionStart, ta.selectionEnd, e.key);
+        if (pairRes.handled) {
+          e.preventDefault();
+          applyEdit(pairRes);
         }
       } else if (
         e.key === 'Enter' &&
@@ -2034,10 +2116,129 @@ function renderWorkspace(tab) {
   }
 }
 
+function quickOpenItems() {
+  const q = _quickOpenQuery.trim().toLowerCase();
+  /** @type {Array<{ path: string, name: string, source: 'recent' | 'sibling' }>} */
+  const combined = [];
+  const seen = new Set();
+  for (const r of _recentFiles) {
+    if (!r?.path || seen.has(r.path)) continue;
+    seen.add(r.path);
+    combined.push({ path: r.path, name: r.name || r.path.split('/').pop() || r.path, source: 'recent' });
+  }
+  for (const s of _quickOpenSiblings) {
+    if (!s?.path || seen.has(s.path)) continue;
+    seen.add(s.path);
+    combined.push(s);
+  }
+  if (!q) return combined.slice(0, 20);
+  return combined
+    .filter((item) => item.name.toLowerCase().includes(q) || item.path.toLowerCase().includes(q))
+    .slice(0, 20);
+}
+
+function renderQuickOpen() {
+  const slot = document.getElementById('ed-quick-open-slot');
+  if (!slot) return;
+  if (!_quickOpen) {
+    slot.innerHTML = '';
+    return;
+  }
+  const items = quickOpenItems();
+  if (_quickOpenIdx >= items.length) _quickOpenIdx = Math.max(0, items.length - 1);
+  slot.innerHTML = html`<div class="ed-qo-backdrop" data-ed-act="close-quick-open">
+    <div class="ed-qo-dialog" role="dialog" aria-label="${t('ed.quick_open_title', 'Quick Open')}">
+      <input
+        type="text"
+        id="ed-qo-input"
+        class="ed-qo-input"
+        value="${_quickOpenQuery}"
+        placeholder="${t('ed.quick_open_ph', 'Type a file name from recent or sibling files…')}"
+        aria-label="${t('ed.quick_open_title', 'Quick Open')}"
+        autocomplete="off"
+      />
+      <div class="ed-qo-list" role="listbox">
+        ${
+          items.length
+            ? items.map(
+                (item, idx) => html`<button
+                  type="button"
+                  role="option"
+                  aria-selected="${idx === _quickOpenIdx ? 'true' : 'false'}"
+                  class="ed-qo-item${idx === _quickOpenIdx ? ' is-active' : ''}"
+                  data-ed-qo-path="${item.path}"
+                >
+                  <span class="ed-qo-name">${item.name}</span>
+                  <span class="ed-qo-meta">${item.source === 'recent' ? t('ed.qo_recent', 'Recent') : t('ed.qo_sibling', 'Same folder')} · ${item.path}</span>
+                </button>`
+              )
+            : html`<div class="ed-qo-empty">${t('ed.quick_open_empty', 'No matching recent or sibling files.')}</div>`
+        }
+      </div>
+    </div>
+  </div>`;
+}
+
+async function openQuickOpen(tab) {
+  _quickOpen = true;
+  _quickOpenQuery = '';
+  _quickOpenIdx = 0;
+  renderQuickOpen();
+  const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('ed-qo-input'));
+  inp?.focus();
+  const dir = tab?.path ? tab.path.slice(0, tab.path.lastIndexOf('/')) || '/' : '';
+  if (dir && dir !== _quickOpenDir) {
+    const seq = ++_quickOpenSeq;
+    _quickOpenDir = dir;
+    try {
+      const res = await api.get(`/api/browse?path=${encodeURIComponent(dir)}`, { _confirmRetry: true });
+      if (seq !== _quickOpenSeq || !_quickOpen) return;
+      const files = Array.isArray(res?.files) ? res.files : [];
+      _quickOpenSiblings = files
+        .filter((f) => f && !f.is_dir && f.path && isEditableName(f.name || f.path))
+        .map((f) => ({
+          path: String(f.path),
+          name: String(f.name || f.path.split('/').pop()),
+          source: /** @type {'sibling'} */ ('sibling'),
+        }));
+      renderQuickOpen();
+      const afterInp = /** @type {HTMLInputElement | null} */ (document.getElementById('ed-qo-input'));
+      if (afterInp) {
+        afterInp.focus();
+        afterInp.setSelectionRange(afterInp.value.length, afterInp.value.length);
+      }
+    } catch {
+      // sleeping drive or permission error: recent files still work without waking disks
+    }
+  }
+}
+
+function askKibToFixValidation(tab) {
+  if (!tab || tab.validation?.state !== 'invalid') return;
+  const lines = String(tab.content || '').split('\n');
+  const errLine = Math.max(1, Number(tab.validation.line || 1));
+  const startLine = Math.max(0, errLine - 8);
+  const endLine = Math.min(lines.length, startLine + 24);
+  const snippet = lines.slice(startLine, endLine).join('\n').slice(0, 1800);
+  const detail = validationDetailText(tab.validation);
+  const lang = tab.language || 'text';
+  const prompt = t(
+    'ed.ask_kib_fix_prompt',
+    'Fix this {lang} validation error in {name}:\nError: {error}\n\n```{lang}\n{snippet}\n```',
+    { lang, name: tab.name || 'file', error: detail, snippet }
+  );
+  if (typeof window.askKibAbout === 'function') {
+    window.askKibAbout(tab.path || '', tab.name || '', prompt);
+  } else {
+    import('../management/ai.js').then((m) => m.askKibAbout?.(tab.path || '', tab.name || '', prompt)).catch(() => {});
+  }
+}
+
 function renderAll() {
   const tab = activeTab();
   renderTabs();
   renderHeaderActions(tab);
+  renderQuickOpen();
   renderPrompt();
   renderBanners(tab);
   renderFindbar(tab);
@@ -2748,6 +2949,14 @@ function wireEvents(win) {
       await activateEditorTab(tabEl.getAttribute('data-ed-tab') || '', win, { dismissOverlay: true });
       return;
     }
+    const qoPick = target.closest('[data-ed-qo-path]');
+    if (qoPick) {
+      const p = qoPick.getAttribute('data-ed-qo-path') || '';
+      _quickOpen = false;
+      renderQuickOpen();
+      if (p) await loadFileIntoEditor(p);
+      return;
+    }
     const actEl = target.closest('[data-ed-act]');
     if (!actEl) return;
     const act = actEl.getAttribute('data-ed-act');
@@ -2775,6 +2984,12 @@ function wireEvents(win) {
         renderInspector(tab);
       }
       jumpToLineCol(tab, tab.validation.line ?? 1, tab.validation.col ?? 1);
+    } else if (act === 'ask-kib-fix' && tab?.validation?.state === 'invalid') {
+      askKibToFixValidation(tab);
+    } else if (act === 'close-quick-open' && target === actEl) {
+      _quickOpen = false;
+      renderQuickOpen();
+      document.getElementById('ed-textarea')?.focus();
     } else if (act === 'format-doc' && tab) {
       await formatActiveTab(tab);
     } else if (act === 'save' && tab) {
@@ -3049,8 +3264,72 @@ function wireEvents(win) {
     }
   });
 
+  win.addEventListener('input', (e) => {
+    const target = /** @type {HTMLElement | null} */ (e.target);
+    if (target?.id === 'ed-qo-input') {
+      _quickOpenQuery = /** @type {HTMLInputElement} */ (target).value;
+      _quickOpenIdx = 0;
+      const listEl = win.querySelector('.ed-qo-list');
+      if (listEl) {
+        const items = quickOpenItems();
+        listEl.innerHTML = items.length
+          ? items
+              .map(
+                (item, idx) => html`<button
+                  type="button"
+                  role="option"
+                  aria-selected="${idx === _quickOpenIdx ? 'true' : 'false'}"
+                  class="ed-qo-item${idx === _quickOpenIdx ? ' is-active' : ''}"
+                  data-ed-qo-path="${item.path}"
+                >
+                  <span class="ed-qo-name">${item.name}</span>
+                  <span class="ed-qo-meta">${item.source === 'recent' ? t('ed.qo_recent', 'Recent') : t('ed.qo_sibling', 'Same folder')} · ${item.path}</span>
+                </button>`
+              )
+              .join('')
+          : html`<div class="ed-qo-empty">${t('ed.quick_open_empty', 'No matching recent or sibling files.')}</div>`;
+      }
+    }
+  });
+
   win.addEventListener('keydown', (e) => {
     const target = /** @type {HTMLElement | null} */ (e.target);
+    if (_quickOpen) {
+      const items = quickOpenItems();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        _quickOpen = false;
+        renderQuickOpen();
+        document.getElementById('ed-textarea')?.focus();
+        return;
+      }
+      if (e.key === 'ArrowDown' && items.length) {
+        e.preventDefault();
+        _quickOpenIdx = (_quickOpenIdx + 1) % items.length;
+        renderQuickOpen();
+        const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('ed-qo-input'));
+        inp?.focus();
+        inp?.setSelectionRange(inp.value.length, inp.value.length);
+        return;
+      }
+      if (e.key === 'ArrowUp' && items.length) {
+        e.preventDefault();
+        _quickOpenIdx = (_quickOpenIdx - 1 + items.length) % items.length;
+        renderQuickOpen();
+        const inp = /** @type {HTMLInputElement | null} */ (document.getElementById('ed-qo-input'));
+        inp?.focus();
+        inp?.setSelectionRange(inp.value.length, inp.value.length);
+        return;
+      }
+      if (e.key === 'Enter' && items.length) {
+        e.preventDefault();
+        const chosen = items[_quickOpenIdx] || items[0];
+        _quickOpen = false;
+        renderQuickOpen();
+        if (chosen?.path) void loadFileIntoEditor(chosen.path);
+        return;
+      }
+    }
     if (target?.id === 'ed-find-input' && e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       if (_findTimer !== null) {
@@ -3089,6 +3368,9 @@ function wireEvents(win) {
         if (dismissInspectorIfOverlay(win)) renderInspector(tab);
         saveTab(tab);
       }
+    } else if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') {
+      e.preventDefault();
+      void openQuickOpen(tab);
     } else if (mod && e.key.toLowerCase() === 'g') {
       e.preventDefault();
       if (tab) openGotoPrompt(tab, win);

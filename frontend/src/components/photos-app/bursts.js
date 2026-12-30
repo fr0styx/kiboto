@@ -37,7 +37,7 @@ export function sheetHtml(
       <h2 class="pa-rawask-title" id="pa-burst-title">${t('phburst.title', '{n, plural, one {Burst of # photo} other {Burst of # photos}}', { n: items.length })}</h2>
       <button type="button" class="pa-icon-btn" data-burst-close title="${t('common.close', 'Close')}" aria-label="${t('common.close', 'Close')}">${icon('x')}</button>
     </div>
-    <div class="pa-burst-big">${big ? html`<img src="${big}" alt="${p.name}" />` : html`<span class="pa-note">${p?.name || ''}</span>`}</div>
+    <div class="pa-burst-big">${big ? html`<img src="${big}" alt="${p.name}" decoding="async" />` : html`<span class="pa-note">${p?.name || ''}</span>`}</div>
     <p class="pa-rawask-text" role="status">${t('phburst.picked', '{name} · taken {time}', { name: p?.name || '', time: timeOf(p) })}</p>
     <div class="pa-burst-strip" role="group" aria-label="${t('phburst.strip', 'Photos of the burst')}">${items.map(
       (it, i) =>
@@ -48,7 +48,7 @@ export function sheetHtml(
     <p class="pa-rawask-text">${t('phburst.keep_note', 'Keep only this one moves {n, plural, one {# other photo} other {# other photos}} to the Trash of their folder. They can be restored there.', { n: others })}</p>
     <div class="pa-rawask-btns">
       <button type="button" class="btn-pill-toggle is-ghost" data-burst-open>${t('phburst.open', 'Open')}</button>
-      <button type="button" class="btn-pill-toggle is-danger" data-burst-keep${others ? '' : raw(' disabled')}>${t('phburst.keep', 'Keep only this one')}</button>
+      <button type="button" class="btn-pill-toggle is-danger" data-burst-keep${others ? '' : raw(' disabled')} title="${others ? t('phburst.keep_best', 'Keep this & bin the rest') : t('phburst.keep_none_title', 'This burst has only one photo')}">${t('phburst.keep_best', 'Keep this & bin the rest')}</button>
     </div>
   </section>`;
 }

@@ -167,6 +167,7 @@ describe('the viewer', () => {
     expect(vw().querySelector('[data-vw-when]').textContent).toBe('Thu, Oct 1, 2026 · 04:42 PM');
     expect(vw().querySelector('[data-vw-where]').textContent).toBe('Porto');
     expect([...vw().querySelectorAll('.pa-vw-act:not([hidden])')].map((b) => b.textContent.trim())).toEqual([
+      'Slideshow',
       'Favourite',
       'Share',
       'Turn',
@@ -203,7 +204,7 @@ describe('the viewer', () => {
     host();
     overview = { can_album: false, can_link: false, can_name: false };
     pv.openViewer([photo(1)], 0);
-    expect([...vw().querySelectorAll('.pa-vw-act')].map((b) => b.dataset.vwAct)).toEqual(['info']);
+    expect([...vw().querySelectorAll('.pa-vw-act:not([hidden])')].map((b) => b.dataset.vwAct)).toEqual(['info']);
     key('Delete');
     expect(toast.showConfirmToast).not.toHaveBeenCalled();
   });
@@ -494,5 +495,45 @@ describe('Details', () => {
     pv.openViewer([photo(2), photo(3)], 1);
     expect(document.querySelectorAll('.pa-vw')).toHaveLength(1);
     expect(vw().querySelectorAll('.pa-vw-thumb')).toHaveLength(2);
+  });
+});
+
+describe('in-browser slideshow', () => {
+  it('toggles with P or button, auto-advances every 4s, pauses on Space, and stops on first Escape', () => {
+    vi.useFakeTimers();
+    try {
+      host();
+      const api = pv.openViewer([photo(1), photo(2), photo(3)], 0);
+      expect(api?.isSlideshow()).toBe(false);
+      key('p');
+      expect(api?.isSlideshow()).toBe(true);
+      expect(btn('slideshow')?.getAttribute('aria-pressed')).toBe('true');
+      vi.advanceTimersByTime(pv.SLIDESHOW_MS);
+      expect(api?.index()).toBe(1);
+      vi.advanceTimersByTime(pv.SLIDESHOW_MS * 2);
+      expect(api?.index()).toBe(0); // wraps around
+      // First Escape exits slideshow without closing viewer
+      key('Escape');
+      expect(api?.isSlideshow()).toBe(false);
+      expect(vw()).not.toBeNull();
+      // Button restarts; Space pauses
+      btn('slideshow')?.click();
+      expect(api?.isSlideshow()).toBe(true);
+      vw().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
+      expect(api?.isSlideshow()).toBe(false);
+      // Hidden tab pauses slideshow automatically
+      btn('slideshow')?.click();
+      expect(api?.isSlideshow()).toBe(true);
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(api?.isSlideshow()).toBe(false);
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      // Second Escape closes viewer
+      key('Escape');
+      expect(vw()).toBeNull();
+    } finally {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      vi.useRealTimers();
+    }
   });
 });

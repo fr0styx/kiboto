@@ -31,6 +31,11 @@ vi.mock('../i18n.js', () => ({
   loadTexts: vi.fn().mockResolvedValue(undefined),
 }));
 
+const openMusicSettingsMock = vi.fn().mockResolvedValue(undefined);
+vi.mock('../components/music-settings.js', () => ({
+  openMusicSettings: (...args) => openMusicSettingsMock(...args),
+}));
+
 vi.mock('../components/dock.js', () => ({
   makeDraggable: vi.fn(),
   bringToFront: vi.fn(),
@@ -171,7 +176,7 @@ beforeEach(() => {
     }
     if (url === '/api/cast/settings') return { enabled: true };
     if (url === '/api/cast/devices') return { devices: [{ id: 'dev-1', name: 'Living Room Speaker' }] };
-    if (url === '/api/cast/sessions') return { ok: true };
+    if (url.endsWith('/cast')) return { id: 'cs-1', state: 'playing' };
     if (url.startsWith('/api/music/albums?')) return { items: [ALBUM_1], total: 1, offset: 0, limit: 48 };
     if (url === '/api/music/albums/al-1') return { album: ALBUM_1, tracks: [TRACK_1, TRACK_2] };
     if (url.startsWith('/api/music/artists?')) return { items: [ARTIST_1], total: 1, offset: 0, limit: 60 };
@@ -468,8 +473,8 @@ describe('First-party Music App UI, Lyrics, Playlists & Keyboard Shortcuts', () 
     await vi.waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith(
         'POST',
-        '/api/cast/sessions',
-        expect.objectContaining({ device_id: 'dev-1' })
+        '/api/music/track/tr-1/cast',
+        expect.objectContaining({ device: 'dev-1' })
       )
     );
     const seekIn = /** @type {HTMLInputElement} */ (win.querySelector('[data-mus-seek]'));
@@ -533,5 +538,167 @@ describe('First-party Music App UI, Lyrics, Playlists & Keyboard Shortcuts', () 
     win.querySelector('[data-mus-win="min"]')?.click();
     expect(document.getElementById(MINI_ID)?.hidden).toBe(false);
     expect(audio).toBeNull(); // audio element stays detached in audio-engine singleton
+  });
+});
+
+describe('Adversarial Review Blocker Regressions', () => {
+  it('Blocker #1: tears down audio, MediaSession, mini-player, lyrics cache, and window on logout & user switch', async () => {
+    const ms = { metadata: null, playbackState: 'none', setActionHandler: vi.fn(), setPositionState: vi.fn() };
+    Object.defineProperty(navigator, 'mediaSession', { value: ms, configurable: true });
+    KibotoEventBus.emit('session:user', { id: 'u-1' });
+
+    const win = await openMusicApp();
+    playTracks([TRACK_1, TRACK_2], 0);
+    win.querySelector('[data-mus-win="min"]')?.click();
+    expect(document.getElementById(MINI_ID)?.hidden).toBe(false);
+
+    // Logout clears audio, mediaSession, mini-player, and unregisters window
+    KibotoEventBus.emit('auth:logout', {});
+    expect(getState().track).toBeNull();
+    expect(getState().queue.length).toBe(0);
+    expect(ms.metadata).toBeNull();
+    expect(ms.playbackState).toBe('none');
+    expect(document.getElementById(MINI_ID)?.hidden).toBe(true);
+    expect(/** @type {any} */ (window).DockManager.unregister).toHaveBeenCalledWith('music');
+
+    // User switch (u-1 -> u-2) also tears down cleanly
+    KibotoEventBus.emit('session:user', { id: 'u-1' });
+    await openMusicApp();
+    playTracks([TRACK_1], 0);
+    KibotoEventBus.emit('session:user', { id: 'u-2' });
+    expect(getState().track).toBeNull();
+    expect(document.getElementById(MINI_ID)?.hidden).toBe(true);
+  });
+
+  it('Blocker #2: shows Cast device picker when multiple devices exist and posts to /api/music/track/{id}/cast', async () => {
+    const win = await openMusicApp();
+    playTracks([TRACK_1], 0);
+    apiMock.mockImplementationOnce(async () => ({
+      devices: [
+        { id: 'dev-a', name: 'Kitchen Speaker', kind: 'chromecast' },
+        { id: 'dev-b', name: 'Living Room TV', kind: 'dlna' },
+      ],
+    }));
+    win.querySelector('[data-mus-tp="cast"]')?.click();
+    await vi.waitFor(() => expect(win.querySelector('[data-mus-pick-cast="dev-b"]')).not.toBeNull());
+    win.querySelector('[data-mus-pick-cast="dev-b"]')?.click();
+    await vi.waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith('POST', '/api/music/track/tr-1/cast', { device: 'dev-b', start: 0 })
+    );
+  });
+
+  it('Blocker #3 & #6: uses pageId in phoneShell.setHeader and opens music-settings.js', async () => {
+    const win = await openMusicApp();
+    win.querySelector('[data-mus-open-album="al-1"]')?.click();
+    await vi.waitFor(() => expect(win.querySelector('.mus-detail-title')?.textContent).toBe('Tides'));
+    expect(/** @type {any} */ (globalThis).kibotoPhoneShell.setHeader).toHaveBeenCalledWith(
+      expect.objectContaining({ pageId: WIN_ID, title: 'Tides' })
+    );
+    const callArg = /** @type {any} */ (globalThis).kibotoPhoneShell.setHeader.mock.calls.at(-1)[0];
+    expect(callArg.winId).toBeUndefined();
+
+    // Open Music settings invokes openMusicSettings()
+    apiMock.mockImplementationOnce(async () => ({
+      on: false,
+      may_use: true,
+      admin: true,
+      songs: 0,
+      has_folders: false,
+    }));
+    _resetMusicAppForTesting();
+    const setupWin = await openMusicApp();
+    setupWin.querySelector('[data-mus-act="open-settings"]')?.click();
+    await vi.waitFor(() => expect(openMusicSettingsMock).toHaveBeenCalled());
+  });
+
+  it('Blocker #5: skips AudioContext for unity-gain tracks, resumes synchronously on non-unity, and closes on error', () => {
+    const resumeMock = vi.fn().mockResolvedValue(undefined);
+    const closeMock = vi.fn().mockResolvedValue(undefined);
+    const setValMock = vi.fn();
+    let ctorCalls = 0;
+    /** @type {any} */ (window).AudioContext = class FakeAudioCtx {
+      constructor() {
+        ctorCalls += 1;
+        this.state = 'suspended';
+        this.currentTime = 0;
+        this.destination = {};
+      }
+      createMediaElementSource() {
+        return { connect: vi.fn() };
+      }
+      createGain() {
+        return { gain: { setValueAtTime: setValMock }, connect: vi.fn() };
+      }
+      resume() {
+        return resumeMock();
+      }
+      close() {
+        return closeMock();
+      }
+    };
+
+    // Track with no ReplayGain metadata (unity gain = 1) -> never touches AudioContext!
+    playTracks([{ ...TRACK_1, id: 'tr-unity', replay_gain: null }], 0);
+    expect(ctorCalls).toBe(0);
+
+    // Track with non-unity ReplayGain -> creates AudioContext and resumes synchronously inside gesture
+    playTracks([TRACK_1], 0);
+    expect(ctorCalls).toBe(1);
+    expect(resumeMock).toHaveBeenCalled();
+    expect(setValMock).toHaveBeenCalled();
+
+    // Error during graph setup closes AudioContext cleanly
+    _resetEngineForTesting();
+    /** @type {any} */ (window).AudioContext = class FailingCtx {
+      createMediaElementSource() {
+        throw new Error('media source failed');
+      }
+      close() {
+        return closeMock();
+      }
+    };
+    playTracks([TRACK_1], 0);
+    expect(closeMock).toHaveBeenCalled();
+    delete (/** @type {any} */ (window).AudioContext);
+  });
+
+  it('Blocker #8 & Nit: Space ignores focused buttons, keydown detaches on hide, and extras_enabled:false is not cached', async () => {
+    const win = await openMusicApp();
+    playTracks([TRACK_1], 0);
+    expect(getState().playing).toBe(true);
+
+    // Focused button inside Music window: Space must NOT hijack togglePlay
+    const btn = /** @type {HTMLButtonElement} */ (win.querySelector('[data-mus-nav="albums"]'));
+    btn.focus();
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(getState().playing).toBe(true);
+
+    // Hiding window removes keydown listener
+    win.querySelector('[data-mus-win="close"]')?.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(getState().playing).toBe(true);
+
+    // extras_enabled: false lyrics are NOT cached so a retry fetches updated lyrics
+    await openMusicApp();
+    apiMock.mockImplementationOnce(async () => ({
+      available: false,
+      extras_enabled: false,
+      instrumental: false,
+      synced: [],
+      plain: '',
+    }));
+    win.querySelector('[data-mus-tp="lyrics"]')?.click();
+    await vi.waitFor(() => expect(win.querySelector('[data-mus-act="open-settings"]')).not.toBeNull());
+    // Close drawer, reopen on same track after extras turned on -> re-fetches!
+    win.querySelector('[data-mus-drawer-close="1"]')?.click();
+    const callsBefore = apiMock.mock.calls.filter(([, u]) => u === '/api/music/track/tr-1/lyrics').length;
+    playTracks([TRACK_2, TRACK_1], 0);
+    playTracks([TRACK_1], 0);
+    win.querySelector('[data-mus-tp="lyrics"]')?.click();
+    await vi.waitFor(() =>
+      expect(apiMock.mock.calls.filter(([, u]) => u === '/api/music/track/tr-1/lyrics').length).toBeGreaterThan(
+        callsBefore
+      )
+    );
   });
 });

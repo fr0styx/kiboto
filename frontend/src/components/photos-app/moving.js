@@ -161,20 +161,22 @@ async function firstBytes(url, fetcher = fetch) {
   return out;
 }
 
-const badgeHtml = () =>
-  html`<span class="pa-tile-moving" aria-hidden="true"><svg class="zi"><use href="/zi-sprite.svg#zi-play" /></svg></span>`;
+export const LONG_PRESS_MS = 350;
 
-/** The tile's "moving" mark (only once its file is known to move, on a computer). */
+const badgeHtml = () =>
+  html`<span class="pa-tile-moving" data-mv-toggle aria-hidden="true"><svg class="zi"><use href="/zi-sprite.svg#zi-play" /></svg><span class="pa-tile-live">LIVE</span></span>`;
+
+/** The tile's "LIVE" moving mark (once its file is known to move, desktop and touch alike). */
 export function movingBadgeHtml(/** @type {any} */ p) {
   return isMoving(p) ? badgeHtml() : '';
 }
 
 /** Whether a photo is known to move (its tile carries the mark). */
-export const isMoving = (/** @type {any} */ p) => Boolean(p && known.get(movingKey(p)) === true && hoverDevice());
+export const isMoving = (/** @type {any} */ p) => Boolean(p && known.get(movingKey(p)) === true);
 
 /** The attribute a tile that may move carries: its key, so the grid can look at it and play it. */
 export function movingAttr(/** @type {any} */ p) {
-  if (!hoverDevice() || !mayMove(p)) return '';
+  if (!mayMove(p)) return '';
   const key = movingKey(p);
   addresses.set(key, originalUrl(p));
   return key;
@@ -224,7 +226,7 @@ export function wantLook(root, key, fetcher = fetch) {
 /** Plays a moving tile's original over its still; the one playing before stops. */
 export function play(/** @type {HTMLElement} */ tile) {
   const key = tile.dataset.mv || '';
-  if (!key || known.get(key) !== true || stillPlease() || !hoverDevice()) return false;
+  if (!key || known.get(key) !== true || stillPlease()) return false;
   if (playing === tile) return true;
   if (playing) stop(playing);
   const img = document.createElement('img');
@@ -253,15 +255,18 @@ export const nowPlaying = () => playing;
  * tiles that may move are looked at when they come into view.
  */
 export function watchMoving(/** @type {HTMLElement} */ root, fetcher = fetch) {
-  if (!root || root.dataset.mvWatch || !hoverDevice()) return;
+  if (!root || root.dataset.mvWatch) return;
   root.dataset.mvWatch = '1';
   const tileOf = (e) =>
     /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target)?.closest?.('.pa-tile[data-mv]'));
   const enter = (e) => {
+    if (e.type === 'pointerover' && e.pointerType && e.pointerType !== 'mouse') return;
+    if (!hoverDevice() && e.type === 'focusin') return;
     const tile = tileOf(e);
     if (tile) play(tile);
   };
   const leave = (e) => {
+    if (e.type === 'pointerout' && e.pointerType && e.pointerType !== 'mouse') return;
     const tile = tileOf(e);
     const to = /** @type {Node | null} */ (e.relatedTarget);
     if (tile && !(to && tile.contains(to))) stop(tile);
@@ -270,6 +275,72 @@ export function watchMoving(/** @type {HTMLElement} */ root, fetcher = fetch) {
   root.addEventListener('focusin', enter);
   root.addEventListener('pointerout', leave);
   root.addEventListener('focusout', leave);
+
+  // Touch & badge support: tap LIVE badge to toggle playback; press-and-hold on touch plays until release.
+  /** @type {any} */ let holdTimer = 0;
+  /** @type {HTMLElement | null} */ let heldTile = null;
+  /** @type {HTMLElement | null} */ let suppressClickTile = null;
+  let downX = 0;
+  let downY = 0;
+  const clearHold = () => {
+    if (holdTimer) clearTimeout(holdTimer);
+    holdTimer = 0;
+  };
+  root.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    if (/** @type {Element} */ (e.target)?.closest?.('[data-mv-toggle]')) return;
+    const tile = tileOf(e);
+    if (!tile || known.get(tile.dataset.mv || '') !== true) return;
+    clearHold();
+    downX = e.clientX || 0;
+    downY = e.clientY || 0;
+    holdTimer = setTimeout(() => {
+      holdTimer = 0;
+      if (play(tile)) {
+        heldTile = tile;
+        suppressClickTile = tile;
+      }
+    }, LONG_PRESS_MS);
+  });
+  root.addEventListener('pointermove', (e) => {
+    if (!holdTimer) return;
+    if (Math.abs((e.clientX || 0) - downX) > 10 || Math.abs((e.clientY || 0) - downY) > 10) clearHold();
+  });
+  const endHold = () => {
+    clearHold();
+    if (heldTile) {
+      stop(heldTile);
+      heldTile = null;
+    }
+  };
+  root.addEventListener('pointerup', endHold);
+  root.addEventListener('pointercancel', endHold);
+  root.addEventListener(
+    'click',
+    (e) => {
+      const toggle = /** @type {Element} */ (e.target)?.closest?.('[data-mv-toggle]');
+      if (toggle) {
+        const tile = tileOf(e);
+        if (tile && known.get(tile.dataset.mv || '') === true) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (playing === tile) stop(tile);
+          else play(tile);
+        }
+        return;
+      }
+      if (suppressClickTile) {
+        const tile = tileOf(e);
+        const was = suppressClickTile;
+        suppressClickTile = null;
+        if (tile === was) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+    },
+    true
+  );
   const seen = new WeakSet();
   const io =
     typeof IntersectionObserver === 'function'

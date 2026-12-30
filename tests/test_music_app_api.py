@@ -422,3 +422,97 @@ def test_embedded_cover_zero_wake_and_online_cover_fallback(env, monkeypatch):
         headers={**h, "If-None-Match": r_online.headers["etag"]},
     )
     assert r_online_304.status_code == 304
+
+
+def test_blocker4_cover_zero_wake_on_folder_cache_hit_and_sleeping_drive(env, monkeypatch):
+    from backend.services import sleep_wait
+
+    c, h = env["client"], env["alice_h"]
+    share_prefix = str(env["share_dir"])
+    tracks = c.get("/api/music/tracks", headers=h).json()["items"]
+    track = next(t for t in tracks if t["title"] == "Low tide")
+    cover_id = track["cover_id"]
+
+    # Warm folder-cover cache on system disk
+    r1 = c.get(f"/api/music/cover/{cover_id}?size=200", headers=h)
+    assert r1.status_code == 200
+    etag = r1.headers["etag"]
+
+    # Subsequent cache hit and 304 MUST NEVER stat the share folder
+    real_stat = os.stat
+
+    def no_wake_stat(path, *a, **k):
+        if str(path).startswith(share_prefix):
+            raise AssertionError(f"Zero-wake violation on cached folder cover: os.stat({path})")
+        return real_stat(path, *a, **k)
+
+    monkeypatch.setattr(os, "stat", no_wake_stat)
+    r2 = c.get(f"/api/music/cover/{cover_id}?size=200", headers=h)
+    assert r2.status_code == 200
+    r3 = c.get(f"/api/music/cover/{cover_id}?size=200", headers={**h, "If-None-Match": etag})
+    assert r3.status_code == 304
+
+    # On cache miss while drive is asleep, return 404 without touching disk
+    music_stream.drop_caches()
+    monkeypatch.setattr(sleep_wait, "path_asleep", lambda path: True)
+    r_asleep = c.get(f"/api/music/cover/{cover_id}?size=200", headers=h)
+    assert r_asleep.status_code == 404
+
+
+def test_blocker2_and_blocker9_cast_server_off_stream_hold_and_playlist_remove_indexes(env, monkeypatch):
+    from backend.services import cast, cast_session
+
+    c, h = env["client"], env["alice_h"]
+    tracks = c.get("/api/music/tracks", headers=h).json()["items"]
+    t1, t2 = tracks[0], tracks[1]
+
+    # Blocker #2: POST /api/music/track/{id}/cast
+    monkeypatch.setattr(cast, "settings", lambda: {"enabled": False})
+    assert (
+        c.post(f"/api/music/track/{t1['id']}/cast", json={"device": "dev-1", "start": 12}, headers=h).status_code == 409
+    )
+
+    calls = []
+    monkeypatch.setattr(cast, "settings", lambda: {"enabled": True})
+    monkeypatch.setattr(
+        cast_session,
+        "start",
+        lambda dev, real_path, name, owner, at, raw_path: (
+            calls.append((dev, real_path, name, owner, at, raw_path)) or {"id": "cs-1", "state": "playing"}
+        ),
+    )
+    r_cast = c.post(f"/api/music/track/{t1['id']}/cast", json={"device": "dev-1", "start": 15.5}, headers=h)
+    assert r_cast.status_code == 200 and r_cast.json()["id"] == "cs-1"
+    assert len(calls) == 1 and calls[0][0] == "dev-1" and calls[0][4] == 15.5
+    assert c.post("/api/music/track/tr-missing/cast", json={"device": "dev-1"}, headers=h).status_code == 404
+
+    # Blocker #9c: playlist remove_indexes maps visible indices past hidden/stale song ids
+    uid = env["admin"]["id"]
+    pl_id = music_library.save_playlist(
+        uid, "", {"name": "HiddenFirst", "songs": ["tr-stale-gone", t1["id"], t2["id"]]}
+    )
+    upd = c.put(f"/api/music/playlists/{pl_id}", json={"remove_indexes": [0]}, headers=h)
+    assert upd.status_code == 200
+    assert [tr["id"] for tr in upd.json()["tracks"]] == [t2["id"]]
+
+    # Blocker #9b: stream hold released if start_conversion raises
+    released = []
+    monkeypatch.setattr(music_stream, "hold_stream", lambda _u: lambda: released.append(1))
+    monkeypatch.setattr(music_stream, "plan", lambda *_a, **_k: ("mp3", 128))
+
+    def boom(*_a, **_k):
+        raise ValueError("conversion boom")
+
+    monkeypatch.setattr(music_stream, "start_conversion", boom)
+    with pytest.raises(ValueError, match="conversion boom"):
+        c.get(f"/api/music/track/{t1['id']}/stream?format=mp3&maxBitRate=128", headers=h)
+    assert released == [1]
+
+    # Blocker #9a: when music server is off, /status returns 200 on=False while other endpoints return 404
+    music_phones.set_on(False, actor=env["admin"]["username"])
+    st = c.get("/api/music/status", headers=h)
+    assert st.status_code == 200 and st.json()["on"] is False and st.json()["songs"] == 0
+    assert c.get("/api/music/browse", headers=h).status_code == 404
+    assert c.get("/api/music/albums", headers=h).status_code == 404
+    assert c.get("/api/music/playlists", headers=h).status_code == 404
+    assert c.get(f"/api/music/track/{t1['id']}/stream", headers=h).status_code == 404

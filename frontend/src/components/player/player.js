@@ -11,12 +11,12 @@ import { signedUrl } from '../../signed-url.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { codecName, describeMedia, formatDuration, mediaInfoUrl } from '../media-support.js';
-import { audioMenu, initialAudio, qualityMenu } from './av-menus.js';
+import { audioMenu, chaptersMenu, initialAudio, qualityMenu } from './av-menus.js';
 import './cast.js'; // fills the "cast" slot
 import { attachTouch, fullscreenElement, setMediaSession, toggleFullscreen, updatePositionState } from './device.js';
 import { createLiveSource } from './live.js';
 import { closeMenu, menuOpen } from './menu.js';
-import { createNight, nightPath } from './night.js';
+import { clampAudioDelayMs, createNight, nightPath } from './night.js';
 import {
   audioTracks,
   choosePlan,
@@ -153,6 +153,10 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     hlsAudio: /** @type {number[] | null} */ (null), // the session's audio renditions (all audio tracks in one stream)
     hlsRenewed: false, // an ended session was replaced once since the film last played
     hlsAt: 0, // the second the HLS playlist was asked to start from
+    fill: false,
+    audioDelayMs: clampAudioDelayMs(prefs.audioDelayMs || 0),
+    seekAccum: 0,
+    seekSide: 0,
   };
   const sid = Math.random().toString(36).slice(2, 10); // this player's live stream: a seek replaces only it
   if (S.audio && tracks.length && S.audio !== tracks.find((a) => a.default) && S.audio !== tracks[0]) {
@@ -187,8 +191,12 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     },
     offset,
     now,
+    seekTo,
+    chapters,
     announce,
     badge,
+    audioDelayMs: () => S.audioDelayMs,
+    nudgeAudioDelay: (delta) => nudgeAudioDelay(delta),
     audioLang: () => (S.audio && S.audio.language) || (info && info.audio && info.audio.language) || '',
     currentAudio: () => S.audio,
     setAudio: (a) => {
@@ -534,13 +542,66 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   }
 
   function updateButtons() {
+    const chBtn = root.querySelector('#kbp-chapters-btn');
+    if (chBtn) chBtn.hidden = !chapters.length;
     const cc = root.querySelector('#kbp-cc-btn');
     const aBtn = $('#kbp-audio-btn');
-    // a video's sound menu also holds night mode, so it shows for one track too
+    // a video's sound menu also holds night mode and audio sync, so it shows for one track too
     aBtn.hidden = tracks.length < 2 && !(video && (tracks.length || (info && info.audio)));
     const q = root.querySelector('#kbp-quality-btn');
     if (q) q.hidden = !(info && info.video) || S.plan.kind === 'direct';
     if (cc && subs) cc.classList.toggle('active', subs.current !== 'off');
+  }
+
+  let seekPillTimer = null;
+  function showSeekPill(side, delta) {
+    const pill = root.querySelector('#kbp-seek-pill');
+    if (!pill) return;
+    S.seekAccum = S.seekSide === side ? S.seekAccum + delta : delta;
+    S.seekSide = side;
+    pill.textContent = S.seekAccum > 0 ? `+${S.seekAccum}s` : `−${Math.abs(S.seekAccum)}s`;
+    pill.dataset.side = side < 0 ? 'left' : 'right';
+    pill.hidden = false;
+    pill.classList.add('visible');
+    clearTimeout(seekPillTimer);
+    seekPillTimer = setTimeout(() => {
+      pill.classList.remove('visible');
+      pill.hidden = true;
+      S.seekAccum = 0;
+      S.seekSide = 0;
+    }, 700);
+  }
+
+  function toggleAspect() {
+    if (!video) return;
+    S.fill = !S.fill;
+    root.classList.toggle('is-fill', S.fill);
+    const btn = root.querySelector('#kbp-aspect-btn');
+    const label = S.fill ? t('player.aspect_fit', 'Fit to screen') : t('player.aspect_fill', 'Fill screen');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(S.fill));
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.classList.toggle('active', S.fill);
+    }
+    const modeLabel = S.fill ? t('player.aspect_fill', 'Fill screen') : t('player.aspect_fit', 'Fit to screen');
+    badge(modeLabel);
+    announce(modeLabel);
+  }
+
+  function nudgeAudioDelay(delta) {
+    const next = delta === 0 ? 0 : clampAudioDelayMs(S.audioDelayMs + delta);
+    S.audioDelayMs = next;
+    Object.assign(prefs, savePrefs({ audioDelayMs: next }));
+    night?.setDelay?.(next);
+    const text =
+      next === 0
+        ? t('player.audio_sync_reset', 'Audio in sync')
+        : t('player.audio_sync_now', 'Audio delay {ms} ms', {
+            ms: `${next > 0 ? '+' : '−'}${Math.abs(next)}`,
+          });
+    badge(text);
+    announce(text);
   }
 
   let hudTimer = null;
@@ -1084,9 +1145,11 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   on('#ql-video-pip-btn', () => togglePip());
   on('#ql-video-fs-btn', () => fullscreen());
   on('#kbp-info-btn', () => toggleInfo());
+  on('#kbp-chapters-btn', (e) => chaptersMenu(P, e.currentTarget));
   on('#kbp-cc-btn', (e) => subs?.menu(e.currentTarget));
   on('#kbp-audio-btn', (e) => audioMenu(P, e.currentTarget));
   on('#kbp-quality-btn', (e) => qualityMenu(P, e.currentTarget));
+  on('#kbp-aspect-btn', () => toggleAspect());
   on('#kbp-prev', () => {
     if ((media.currentTime || 0) > 5) return seekTo(0);
     const i = nextOfKind(-1, isAudioName);
@@ -1201,7 +1264,10 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
           if (root.classList.contains('hud-hidden')) showHud();
           else if (!media.paused) root.classList.add('hud-hidden');
         },
-        onDoubleTap: (side) => seekDelta(side * 10),
+        onDoubleTap: (side) => {
+          seekTo(now() + side * 10);
+          showSeekPill(side, side * 10);
+        },
         onSwipeDown: () => fullscreenElement() === root && toggleFullscreen(root, media),
       })
     );
@@ -1324,6 +1390,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     clearInterval(S.nextTimer);
     clearTimeout(hudTimer);
     clearTimeout(badgeTimer);
+    clearTimeout(seekPillTimer);
     cleanups.forEach((fn) => fn());
     clearSession();
     if (S.live) S.live.destroy();
@@ -1350,6 +1417,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   if (prefs.quality && first.kind !== 'direct') S.choice.q = prefs.quality;
   if (prefs.surround && first.kind !== 'direct') S.choice.channels = 6;
   if (prefs.night) S.choice.night = true;
+  if (S.audioDelayMs) night?.setDelay?.(S.audioDelayMs);
   if (prefs.allAudio) S.choice.allAudio = true; // all audio tracks in one stream (Videos setting, off unless on)
   const startPlan = plan();
   const minLen = video ? 0 : 300; // songs start from the top; audiobooks and long mixes resume

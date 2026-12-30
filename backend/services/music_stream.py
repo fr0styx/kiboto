@@ -619,12 +619,19 @@ def drop_caches() -> None:
     shutil.rmtree(conv_dir(), ignore_errors=True)
 
 
-def cached_cover(source: dict[str, Any], size: int, has: str = "") -> tuple[bytes | None, str, str] | None:
-    """Zero-wake cover lookup from system-disk art cache (embedded art only, when pic_hash is indexed).
-    Returns (bytes | None, mime, etag) on cache/ETag hit without stat-ing the source audio file, else None."""
+def _cover_cache_key(source: dict[str, Any]) -> str:
+    """Deterministic system-disk cache key from SQLite metadata only (zero disk stat on shares)."""
     if source.get("file"):
-        return None
-    key = str(source.get("hash") or "")
+        folder = os.path.dirname(str(source.get("path") or ""))
+        raw = f"{folder}\0{source['file']}"
+        return "dir-" + hashlib.blake2b(raw.encode("utf-8"), digest_size=8).hexdigest()
+    return str(source.get("hash") or "")
+
+
+def cached_cover(source: dict[str, Any], size: int, has: str = "") -> tuple[bytes | None, str, str] | None:
+    """Zero-wake cover lookup from system-disk art cache (both embedded and folder covers).
+    Returns (bytes | None, mime, etag) on cache/ETag hit without stat-ing the share/pool, else None."""
+    key = _cover_cache_key(source)
     if not key:
         return None
     tag = f'"{key}-{size}"'
@@ -640,20 +647,27 @@ def cached_cover(source: dict[str, Any], size: int, has: str = "") -> tuple[byte
     except OSError:
         return None
     if size and size != step:
-        data, kind = _small(data, _kind(data), size)
+        data, kind = _small(data, _kind(data, str(source.get("file") or "")), size)
     else:
-        kind = _kind(data)
+        kind = _kind(data, str(source.get("file") or ""))
     return data, kind, tag
 
 
 def cover(source: dict[str, Any], size: int, has: str = "") -> tuple[bytes | None, str, str] | None:
     """(picture bytes, content type, ETag) for a cover (subsonic_view.cover_source), made `size` pixels
-    at most, or None when it can't be read. Bytes are None when `has` (If-None-Match) holds the ETag
-    already: nothing was read then."""
+    at most, or None when it can't be read or its drive is asleep. Bytes are None when `has` (If-None-Match)
+    holds the ETag already: nothing on the share/pool was read then."""
     hit = cached_cover(source, size, has)
     if hit is not None:
         return hit
-    path = checked(str(source.get("path") or ""))
+    raw_path = str(source.get("path") or "")
+    if not raw_path:
+        return None
+    from backend.services import sleep_wait
+
+    if sleep_wait.path_asleep(raw_path):
+        return None
+    path = checked(raw_path)
     if not path:
         return None
     picture = ""
@@ -661,11 +675,7 @@ def cover(source: dict[str, Any], size: int, has: str = "") -> tuple[bytes | Non
         picture = checked(os.path.join(os.path.dirname(path), str(source["file"])))
         if not picture:
             return None
-        try:
-            st = os.stat(picture)
-        except OSError:
-            return None
-        key = hashlib.blake2b(f"{picture}\0{st.st_mtime_ns}\0{st.st_size}".encode(), digest_size=8).hexdigest()
+        key = _cover_cache_key(source)
     else:
         key = str(source.get("hash") or "")
         if not key:  # a song read before music-2 has no picture hash

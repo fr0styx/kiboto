@@ -38,6 +38,7 @@ const zi = (/** @type {string} */ name) =>
   raw(`<svg class="zi pa-vw-ic" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-${name}" /></svg>`);
 
 const STRIP_SIDE = 12; // photos shown in the filmstrip on each side of the one open
+export const SLIDESHOW_MS = 4000;
 const SAVE_TURN_MS = 900; // a few quick Turns become one save
 const SIDE = 88; // the room each big arrow keeps beside the photo
 
@@ -114,6 +115,8 @@ function createViewer(host, list, start) {
     developed: '', // the developed picture shown ("path|size"), '' for the preview
     developing: '', // the developed picture being loaded
     /** @type {HTMLImageElement[]} the photos either side, loading ahead */ ahead: [],
+    slideshow: false,
+    /** @type {any} */ slideshowTimer: 0,
   };
   const root = document.createElement('div');
   root.className = 'pa-vw';
@@ -199,6 +202,8 @@ function createViewer(host, list, start) {
     $('[data-vw-where]').textContent = p.place || '';
     $('[data-vw-prev]').hidden = S.i === 0;
     $('[data-vw-next]').hidden = S.i >= list.length - 1;
+    const ssBtn = /** @type {HTMLElement | null} */ (root.querySelector('[data-vw-act="slideshow"]'));
+    if (ssBtn) ssBtn.hidden = list.length <= 1;
     drawStrip();
     paint();
     S.data = { item: p, canMark: may.mark, canName: may.name, people: null };
@@ -503,17 +508,77 @@ function createViewer(host, list, start) {
     m.openFilePreviewModal(p.path, p.name, null, [{ path: p.path, name: p.name, mtime: p.mtime, size: p.size }]);
   }
 
+  function drawSlideshowBtn() {
+    const b = /** @type {HTMLElement | null} */ (root.querySelector('[data-vw-act="slideshow"]'));
+    if (!b) return;
+    const label = S.slideshow ? t('photos.slideshow_stop', 'Pause slideshow') : t('photos.slideshow', 'Slideshow');
+    b.setAttribute('aria-pressed', String(S.slideshow));
+    b.title = `${label} (P)`;
+    b.setAttribute('aria-label', label);
+    const span = b.querySelector('span');
+    if (span) span.textContent = label;
+    root.classList.toggle('is-slideshow', S.slideshow);
+  }
+
+  function stopSlideshow() {
+    if (S.slideshowTimer) clearInterval(S.slideshowTimer);
+    S.slideshowTimer = 0;
+    if (!S.slideshow) return false;
+    S.slideshow = false;
+    drawSlideshowBtn();
+    return true;
+  }
+
+  function armSlideshow() {
+    if (S.slideshowTimer) clearInterval(S.slideshowTimer);
+    S.slideshowTimer = setInterval(() => {
+      if (list.length <= 1) {
+        stopSlideshow();
+        return;
+      }
+      show((S.i + 1) % list.length);
+    }, SLIDESHOW_MS);
+  }
+
+  function toggleSlideshow(force = !S.slideshow) {
+    if (!force || list.length <= 1) {
+      stopSlideshow();
+      return false;
+    }
+    S.slideshow = true;
+    drawSlideshowBtn();
+    armSlideshow();
+    return true;
+  }
+
   const acts = /** @type {Record<string, () => void>} */ ({
     back: () => close(),
-    prev: () => S.i > 0 && show(S.i - 1),
-    next: () => S.i < list.length - 1 && show(S.i + 1),
+    prev: () => {
+      if (S.i > 0) {
+        show(S.i - 1);
+        if (S.slideshow) armSlideshow();
+      }
+    },
+    next: () => {
+      if (S.i < list.length - 1) {
+        show(S.i + 1);
+        if (S.slideshow) armSlideshow();
+      }
+    },
+    slideshow: () => toggleSlideshow(),
     fav: () => saveMarks({ favourite: !S.data?.marks?.favourite }),
     share: () => sharePhoto(current().path, root.querySelector('[data-vw-act="share"]')),
     turn: () => turn(),
     adjust: () => adjust(),
     info: () => toggleInfo(),
-    bin: () => (current().raw ? binPair() : toBin()),
-    play: () => play(),
+    bin: () => {
+      stopSlideshow();
+      return current().raw ? binPair() : toBin();
+    },
+    play: () => {
+      stopSlideshow();
+      return play();
+    },
   });
 
   // ---------- the filmstrip ----------
@@ -558,6 +623,7 @@ function createViewer(host, list, start) {
       const raCancel = /** @type {HTMLElement | null} */ (root.querySelector('.pa-ra-back [data-ra-act="cancel"]'));
       if (raCancel) raCancel.click();
       else if (typing) /** @type {HTMLElement} */ (e.target).blur();
+      else if (stopSlideshow()) return;
       else if (S.info && host.classList.contains('pa-is-tabs')) toggleInfo(false);
       else close();
       return;
@@ -565,6 +631,8 @@ function createViewer(host, list, start) {
     if (typing) return;
     if (e.key === 'ArrowLeft') acts.prev();
     else if (e.key === 'ArrowRight') acts.next();
+    else if (e.key === 'p' || e.key === 'P') toggleSlideshow();
+    else if (e.code === 'Space' && S.slideshow) stopSlideshow();
     else if (e.key === 'Delete') askBin();
     else return;
     e.preventDefault();
@@ -605,9 +673,15 @@ function createViewer(host, list, start) {
   });
   const resize = new ResizeObserver(() => setView(S.view));
   resize.observe(stage);
+  const onVis = () => {
+    if (document.hidden) stopSlideshow();
+  };
+  document.addEventListener('visibilitychange', onVis);
 
   /** Back to the view behind; `redraw` false when another viewer takes over at once. */
   function close(redraw = true) {
+    document.removeEventListener('visibilitychange', onVis);
+    stopSlideshow();
     flushTurn();
     ungesture();
     resize.disconnect();
@@ -631,6 +705,7 @@ function createViewer(host, list, start) {
       raCancel.click();
       return true;
     }
+    if (stopSlideshow()) return true;
     if (S.info) {
       toggleInfo(false);
       return true;
@@ -642,7 +717,16 @@ function createViewer(host, list, start) {
   /** @type {any} */ (host)._paViewerPageBack = viewerPageBack;
   /** @type {any} */ (host)._paViewerClose = forceClose;
 
-  const api = { close, show, toggleInfo, root, list, index: () => S.i };
+  const api = {
+    close,
+    show,
+    toggleInfo,
+    toggleSlideshow,
+    isSlideshow: () => S.slideshow,
+    root,
+    list,
+    index: () => S.i,
+  };
   show(start);
   /** @type {HTMLElement} */ (root.querySelector('[data-vw-act="back"]')).focus();
   return api;
@@ -669,6 +753,7 @@ function frameHtml(/** @type {{mark: boolean, share: boolean}} */ may) {
         </div>
       </div>
       <div class="pa-vw-acts" role="toolbar" aria-label="${t('photos.title', 'Photos')}" data-i18n-aria-label="photos.title">
+        ${act('slideshow', 'play', t('photos.slideshow', 'Slideshow'), true)}
         ${may.mark ? act('fav', 'star', t('phb.sel_fav', 'Favourite'), true) : ''}
         ${may.share ? act('share', 'link', t('snap.share', 'Share')) : ''}
         ${may.mark ? act('turn', 'refresh-cw', t('pv.turn', 'Turn')) : ''}

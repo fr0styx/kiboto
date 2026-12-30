@@ -3313,3 +3313,11 @@ body.theme-oled:not(.theme-light) .docs-window .docapp-office-import-card {
   background: var(--card);
   border-color: var(--kb-line-14);
 }
+
+.docapp-fx-bar { position: relative; }
+.docapp-fx-ac { position: absolute; left: 64px; top: calc(100% + 4px); z-index: 35; width: min(420px, calc(100% - 72px)); max-height: 260px; overflow-y: auto; padding: 4px; border-radius: 10px; border: 1px solid var(--kb-line-18); background: var(--kb-surface-2); box-shadow: var(--kb-shadow-lg, 0 10px 28px rgba(var(--kb-scrim-rgb), 0.35)); display: flex; flex-direction: column; gap: 2px; }
+.docapp-fx-ac[hidden] { display: none; }
+.docapp-fx-ac-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--kb-text-strong); font: inherit; text-align: left; cursor: pointer; }
+.docapp-fx-ac-item:hover, .docapp-fx-ac-item.is-active { background: rgba(var(--c-primary-rgb), 0.16); }
+.docapp-fx-ac-sig { font-family: var(--kb-mono, monospace); font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-accent); }
+.docapp-fx-ac-desc { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }

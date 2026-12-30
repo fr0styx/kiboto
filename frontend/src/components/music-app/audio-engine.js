@@ -56,6 +56,28 @@ let _error = '';
 let _scrobbledId = '';
 let _lastEmitTime = 0;
 let _windowVisible = false;
+let _lastUserId = '';
+let _authBound = false;
+
+function bindAuthTeardown() {
+  if (_authBound) return;
+  _authBound = true;
+  KibotoEventBus.on('auth:logout', () => {
+    _lastUserId = '';
+    stop();
+  });
+  KibotoEventBus.on('auth:required', () => {
+    _lastUserId = '';
+    stop();
+  });
+  KibotoEventBus.on('session:user', (user) => {
+    const nextId = user?.id != null ? String(user.id) : '';
+    if (!nextId || (_lastUserId && nextId !== _lastUserId)) {
+      stop();
+    }
+    _lastUserId = nextId;
+  });
+}
 
 function readFloat(key, fallback, min, max) {
   try {
@@ -128,6 +150,11 @@ function ensureAudioGraph(audio) {
     _gainNode.connect(_audioCtx.destination);
     _graphReady = true;
   } catch {
+    if (_audioCtx && typeof _audioCtx.close === 'function') {
+      _audioCtx.close().catch(() => {});
+    }
+    _audioCtx = null;
+    _gainNode = null;
     _graphFailed = true;
   }
 }
@@ -336,9 +363,14 @@ function playOrderPos(orderPos) {
   _pos = orderPos;
   const track = currentTrack();
   if (!track) return;
+  bindAuthTeardown();
   const audio = ensureAudio();
-  if (_rgMode !== 'off') ensureAudioGraph(audio);
+  const rg = computeReplayGain(track, _rgMode);
+  if (_rgMode !== 'off' && rg.linear !== 1) ensureAudioGraph(audio);
   applyGain(track);
+  if (_audioCtx && _audioCtx.state === 'suspended') {
+    _audioCtx.resume().catch(() => {});
+  }
   _currentTime = 0;
   _duration = track.duration || 0;
   _scrobbledId = '';
@@ -537,7 +569,11 @@ export function setReplayGainMode(mode) {
   if (mode !== 'off' && mode !== 'track' && mode !== 'album') return;
   _rgMode = mode;
   persist(RG_STORE, mode);
-  if (_audio && mode !== 'off') ensureAudioGraph(_audio);
+  const cur = currentTrack();
+  if (_audio && mode !== 'off' && cur && computeReplayGain(cur, mode).linear !== 1) {
+    ensureAudioGraph(_audio);
+    if (_audioCtx && _audioCtx.state === 'suspended') _audioCtx.resume().catch(() => {});
+  }
   applyGain(currentTrack());
   emit(true);
 }
@@ -571,4 +607,5 @@ export function _resetEngineForTesting() {
   _volume = 0.85;
   _muted = false;
   _windowVisible = false;
+  _lastUserId = '';
 }

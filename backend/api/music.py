@@ -10,6 +10,7 @@ and kids' Hide-explicit rules through the same View/readable pipeline as /rest/ 
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from typing import Any
 
@@ -18,8 +19,10 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
-from backend.errors import ApiError
+from backend.errors import ApiError, SaidError
 from backend.services import (
+    cast,
+    cast_session,
     music_extras,
     music_folders,
     music_library,
@@ -40,6 +43,11 @@ ALBUM_SORTS = frozenset(
 
 class StarBody(BaseModel):
     starred: bool | None = Field(None, description="Explicit star state; omit to toggle")
+
+
+class TrackCastBody(BaseModel):
+    device: str = Field(..., min_length=1, max_length=40)
+    start: float = Field(default=0.0, ge=0, le=7 * 24 * 3600)
 
 
 class ScrobbleBody(BaseModel):
@@ -66,6 +74,8 @@ def _is_admin(principal: AuthenticatedPrincipal) -> bool:
 
 
 def _person(principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    if not music_phones.is_on():
+        raise ApiError(404, "Kiboto's music server is off.", "music_server_off")
     if not music_phones.may_use(principal.role_id):
         raise ApiError(403, "This account cannot use the Music library.", "music_forbidden")
     return {
@@ -225,7 +235,7 @@ async def music_status(principal: AuthenticatedPrincipal = Depends(get_current_p
             "scanned_at": summary.get("scanned_at"),
             "extras_on": False,
         }
-        if may:
+        if on and may:
             person, view, _mine = _ctx(principal)
             visible_artists = [ar for ar in view.lib.artists if view.artist(ar.id) is not None]
             visible_albums = sum(1 for _ in view.albums())
@@ -511,7 +521,6 @@ async def music_stream_track(
         )
         if wanted is None and not music_stream.checked(song.path):
             raise ApiError(404, "Track file is unavailable", "music_file_unavailable")
-        ticket = music_stream.start_conversion(song.path, *wanted) if wanted else None
         give_back = music_stream.hold_stream(str(person["user_id"]))
         if give_back is None:
             raise ApiError(
@@ -519,7 +528,14 @@ async def music_stream_track(
                 f"Too many streams at once: at most {music_stream.MAX_STREAMS} tracks at a time.",
                 "music_stream_limit",
             )
-        music_now.playing(str(person["user_id"]), "web", song.id, song.duration, said=False)
+        acquired_ok = False
+        try:
+            ticket = music_stream.start_conversion(song.path, *wanted) if wanted else None
+            music_now.playing(str(person["user_id"]), "web", song.id, song.duration, said=False)
+            acquired_ok = True
+        finally:
+            if not acquired_ok:
+                give_back()
         return song, ticket, give_back
 
     song, ticket, give_back = await asyncio.to_thread(_prepare)
@@ -663,6 +679,36 @@ async def music_scrobble_track(
     return await asyncio.to_thread(_run)
 
 
+@router.post("/track/{track_id}/cast", dependencies=READ)
+async def music_cast_track(
+    track_id: str,
+    body: TrackCastBody,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Send a readable track to a discovered Cast speaker or TV via cast_session.start."""
+    refuse_unless_person(principal)
+
+    def _run() -> dict[str, Any]:
+        person = _person(principal)
+        if not cast.settings().get("enabled"):
+            raise ApiError(409, "Casting is off.", "cast_disabled")
+        readable = music_phones.readable(person)
+        song = sv.one_song(track_id, readable)
+        if song is None:
+            raise ApiError(404, "Track not found", "music_track_not_found")
+        real_path = music_stream.checked(song.path)
+        if not real_path:
+            raise ApiError(404, "Track file is unavailable", "music_file_unavailable")
+        name = song.title or os.path.basename(real_path)
+        try:
+            return cast_session.start(body.device, real_path, name, principal.username, body.start, song.path)
+        except SaidError as err:
+            slug = str(err.text.get("msg_key") or "srv.cast_refused").removeprefix("srv.")
+            raise ApiError(409, str(err), slug, text=err.text) from None
+
+    return await asyncio.to_thread(_run)
+
+
 @router.get("/playlists", dependencies=READ)
 async def music_playlists(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """List the user's playlists and household shared playlists (RBAC-filtered)."""
@@ -770,7 +816,8 @@ async def music_update_playlist(
         elif body.add_song_ids or body.remove_indexes:
             current = list(pl["songs"])
             if body.remove_indexes:
-                drop = {int(i) for i in body.remove_indexes if 0 <= int(i) < len(current)}
+                visible_positions = [idx for idx, sid in enumerate(current) if view.song(sid) is not None]
+                drop = {visible_positions[int(i)] for i in body.remove_indexes if 0 <= int(i) < len(visible_positions)}
                 current = [sid for idx, sid in enumerate(current) if idx not in drop]
             if body.add_song_ids:
                 current.extend(sid for sid in body.add_song_ids if view.song(sid) is not None)

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1895 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1899 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -299,7 +299,9 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/cameras` | any of `shares:read`, `storage:read`, `system:view` | Whether Frigate is installed and running, and its cameras |
-| `GET` | `/api/v1/cameras/events` | any of `shares:read`, `storage:read`, `system:view` | What Frigate saw lately, newest first: people and cars, or one of them, on every camera or one |
+| `GET` | `/api/v1/cameras/events` | any of `shares:read`, `storage:read`, `system:view` | What Frigate saw lately, newest first: all tracked labels or one of them, on every camera or one |
+| `GET` | `/api/v1/cameras/events/{event_id}/clip.mp4` | any of `shares:read`, `storage:read`, `system:view` | Stream an event's MP4 clip (with byte-range support), verified against per-camera access rules |
+| `GET` | `/api/v1/cameras/events/{event_id}/snapshot.jpg` | any of `shares:read`, `storage:read`, `system:view` | An event's HD snapshot, verified against per-camera access rules |
 | `GET` | `/api/v1/cameras/events/{event_id}/thumbnail` | any of `shares:read`, `storage:read`, `system:view` | An event's immutable small picture, cached privately for 24h with ETag / 304 support |
 | `GET` | `/api/v1/cameras/live/{camera}` | any of `shares:read`, `storage:read`, `system:view` | The camera's newest picture, for the live view (the window asks again every few seconds) |
 | `GET` | `/api/v1/cameras/viewers` | `system:config` | Who sees each camera: the household's accounts and the cameras each was picked for (administrators see all) |
@@ -769,6 +771,7 @@ request and response schemas.
 | `GET` | `/api/v1/fs/upload/{upload_id}` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Which pieces of the upload arrived, from the upload database only: asking never wakes the destination's disk |
 | `GET` | `/api/v1/fs/video/converted` | any of `shares:read`, `storage:read`, `system:view` | The video converted once and kept, as a plain MP4 the browser buffers and seeks (NVID-1) |
 | `POST` | `/api/v1/mkdir` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Mkdir |
+| `GET` | `/api/v1/preview/archive-list` | any of `shares:read`, `storage:read`, `system:view` | Zero-extract listing of a .zip, .tar, .tar.gz, or .tgz archive (capped at 500 entries) |
 | `GET` | `/api/v1/share-links` | any of `files:read`, `shares:user_write`, `storage:read`, `storage:admin` | Lists active public share links created by the current user or all if admin |
 | `POST` | `/api/v1/share-links` | any of `files:write`, `shares:user_write`, `storage:admin` ⏱ | Generates a secure, temporary or password-protected public share link for a file or folder |
 | `DELETE` | `/api/v1/share-links/{token}` | any of `files:write`, `shares:user_write`, `storage:admin` | Revokes and deletes an existing share link |
@@ -1026,6 +1029,7 @@ request and response schemas.
 | `PUT` | `/api/v1/music/playlists/{playlist_id}` | any of `shares:read`, `storage:read`, `system:view` | Update a playlist owned by the signed-in user (name, comment, tracks, sharing) |
 | `GET` | `/api/v1/music/search` | any of `shares:read`, `storage:read`, `system:view` | FTS5-backed zero-wake search across artists, albums, and tracks |
 | `GET` | `/api/v1/music/status` | any of `shares:read`, `storage:read`, `system:view` | Zero-wake status of the Music library for the signed-in user (SQLite & config only) |
+| `POST` | `/api/v1/music/track/{track_id}/cast` | any of `shares:read`, `storage:read`, `system:view` | Send a readable track to a discovered Cast speaker or TV via cast_session.start |
 | `GET` | `/api/v1/music/track/{track_id}/lyrics` | any of `shares:read`, `storage:read`, `system:view` | Synced LRC and plain lyrics from LRCLIB (when online extras are enabled for this user) |
 | `POST` | `/api/v1/music/track/{track_id}/scrobble` | any of `shares:read`, `storage:read`, `system:view` | Record a track play or now-playing state |
 | `POST` | `/api/v1/music/track/{track_id}/star` | any of `shares:read`, `storage:read`, `system:view` | Star or unstar a track (or toggle when body.starred is omitted) |

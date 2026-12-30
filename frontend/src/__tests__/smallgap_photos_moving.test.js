@@ -115,10 +115,39 @@ describe('the tiles', () => {
   const p = { path: '/photos/cat.gif', name: 'cat.gif', size: 5000, mtime: 7 };
   const fetcher = (body) => vi.fn(async () => ({ ok: true, body: null, arrayBuffer: async () => body.buffer }));
 
-  it('a phone keeps its tiles as they were', () => {
+  it('a touch device renders LIVE badge and supports badge tap toggle + press-and-hold', async () => {
     media.hover = false;
-    expect(movingAttr(p)).toBe('');
-    expect(String(tileHtml(p, 0))).not.toContain('data-mv');
+    expect(movingAttr(p)).toBe(movingKey(p));
+    document.body.innerHTML = `<div id="g">${tileHtml(p, 0)}</div>`;
+    const root = /** @type {HTMLElement} */ (document.getElementById('g'));
+    const tile = /** @type {HTMLElement} */ (root.querySelector('.pa-tile'));
+    watchMoving(root, fetcher(GIF_TWO));
+    await flush();
+    const badge = /** @type {HTMLElement} */ (tile.querySelector('.pa-tile-moving'));
+    expect(badge).not.toBeNull();
+    expect(badge.textContent).toContain('LIVE');
+    const tileClicks = vi.fn();
+    root.addEventListener('click', tileClicks);
+    // Tap LIVE badge starts playback without bubbling to tile open
+    badge.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(nowPlaying()).toBe(tile);
+    expect(tileClicks).not.toHaveBeenCalled();
+    // Second tap stops playback
+    badge.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(nowPlaying()).toBeNull();
+    // Touch press-and-hold plays until release
+    vi.useFakeTimers();
+    try {
+      const pd = new Event('pointerdown', { bubbles: true });
+      Object.assign(pd, { pointerType: 'touch', clientX: 20, clientY: 20 });
+      tile.dispatchEvent(pd);
+      vi.advanceTimersByTime(360);
+      expect(nowPlaying()).toBe(tile);
+      tile.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      expect(nowPlaying()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a computer looks at the file once (the first bytes only), marks the tile', async () => {

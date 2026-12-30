@@ -46,7 +46,7 @@ export async function fetchLyrics(trackId) {
   if (_lyricsCache.has(trackId)) return _lyricsCache.get(trackId);
   try {
     const data = await api.get(`/api/music/track/${encodeURIComponent(trackId)}/lyrics`);
-    _lyricsCache.set(trackId, data);
+    if (data && data.extras_enabled !== false) _lyricsCache.set(trackId, data);
     return data;
   } catch {
     return { available: false, extras_enabled: false, instrumental: false, synced: [], plain: '' };

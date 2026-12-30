@@ -31,6 +31,7 @@ import {
   updateTrackStar,
 } from './audio-engine.js';
 import {
+  clearLyricsCache,
   fetchLyrics,
   formatTime,
   handleDrawerClick,
@@ -92,7 +93,12 @@ let _lyricsTrackId = '';
 let _lyricsData = null;
 let _lyricsLoading = false;
 let _castEnabled = false;
+/** @type {any[]} */
+let _castDevices = [];
 let _pickerTrackId = '';
+let _lastError = '';
+let _authAppBound = false;
+let _appUserId = '';
 
 let _unsubState = null;
 let _searchTimer = null;
@@ -189,14 +195,14 @@ function ensureWindow() {
     }
   });
 
-  if (!_keyBound) {
-    _keyBound = true;
-    document.addEventListener('keydown', onKeyDown);
-  }
   return win;
 }
 
 function hideWindow(how) {
+  if (_keyBound) {
+    document.removeEventListener('keydown', onKeyDown);
+    _keyBound = false;
+  }
   const win = document.getElementById(WIN_ID);
   if (!win) return;
   phoneShell()?.clearHeader?.(WIN_ID);
@@ -223,6 +229,10 @@ function showWindow() {
   win.classList.add('open');
   win.style.display = 'flex';
   bringToFront(win);
+  if (!_keyBound) {
+    _keyBound = true;
+    document.addEventListener('keydown', onKeyDown);
+  }
   setWindowVisible(true);
   syncPhoneHeader();
 }
@@ -232,19 +242,19 @@ function syncPhoneHeader() {
   if (!shell?.setHeader) return;
   if (_detail?.kind === 'album') {
     shell.setHeader({
-      winId: WIN_ID,
+      pageId: WIN_ID,
       title: _detail.data.album?.name || t('musapp.album', 'Album'),
       onBack: () => goBack(),
     });
   } else if (_detail?.kind === 'artist') {
     shell.setHeader({
-      winId: WIN_ID,
+      pageId: WIN_ID,
       title: _detail.data.artist?.name || t('musapp.artist', 'Artist'),
       onBack: () => goBack(),
     });
   } else if (_tab === 'playlists' && _activePlaylist?.playlist) {
     shell.setHeader({
-      winId: WIN_ID,
+      pageId: WIN_ID,
       title: _activePlaylist.playlist.name,
       onBack: () => {
         _activePlaylist = null;
@@ -355,6 +365,12 @@ function renderTransport(st = getState()) {
               </button>`
           : html`<div class="mus-tp-idle">${t('musapp.idle_hint', 'Choose a track to play')}</div>`
       }
+      ${
+        st.error
+          ? html`<span class="mus-tp-err" role="status">${t('musapp.playback_error', 'Could not play this track.')}</span>`
+          : ''
+      }
+      }
     </div>
     <div class="mus-tp-center">
       <div class="mus-tp-btns">
@@ -416,7 +432,7 @@ function updateProgressFast(st) {
 }
 
 async function ensureLyricsFor(trackId) {
-  if (!trackId || trackId === _lyricsTrackId) return;
+  if (!trackId || (trackId === _lyricsTrackId && _lyricsData?.extras_enabled !== false)) return;
   _lyricsTrackId = trackId;
   _lyricsLoading = true;
   _lyricsData = null;
@@ -439,6 +455,11 @@ let _lastRgMode = '';
 
 function onEngineState(st) {
   const tid = st.track?.id || '';
+  if (st.error && st.error !== _lastError) {
+    showToast(t('musapp.playback_error', 'Could not play this track.'), 'error');
+  }
+  const errChanged = (st.error || '') !== _lastError;
+  _lastError = st.error || '';
   const structural =
     tid !== _lastTrackId ||
     st.playing !== _lastPlaying ||
@@ -446,7 +467,8 @@ function onEngineState(st) {
     st.queueIndex !== _lastQueueIdx ||
     st.shuffle !== _lastShuffle ||
     st.repeat !== _lastRepeat ||
-    st.replayGainMode !== _lastRgMode;
+    st.replayGainMode !== _lastRgMode ||
+    errChanged;
 
   if (tid !== _lastTrackId) {
     _lastTrackId = tid;
@@ -681,6 +703,21 @@ function closePicker() {
   }
 }
 
+async function castToDevice(dev) {
+  const st = getState();
+  const tr = st.track;
+  if (!tr || !dev?.id) return;
+  try {
+    await api.post(`/api/music/track/${encodeURIComponent(tr.id)}/cast`, {
+      device: dev.id,
+      start: Math.max(0, Math.floor(st.currentTime || 0)),
+    });
+    showToast(t('musapp.cast_started', 'Casting to {name}', { name: dev.name }), 'success');
+  } catch {
+    showToast(t('musapp.cast_failed', 'Could not start Cast playback.'), 'error');
+  }
+}
+
 async function openCastPicker() {
   const tr = getState().track;
   if (!tr) return;
@@ -691,14 +728,29 @@ async function openCastPicker() {
       showToast(t('musapp.cast_no_devices', 'No Cast speakers or TVs found on your network.'), 'info');
       return;
     }
-    const dev = devices[0];
-    await api.post('/api/cast/sessions', {
-      device_id: dev.id,
-      media_url: `/api/music/track/${encodeURIComponent(tr.id)}/stream`,
-      title: tr.title,
-      kind: 'audio',
-    });
-    showToast(t('musapp.cast_started', 'Casting to {name}', { name: dev.name }), 'success');
+    if (devices.length === 1) {
+      await castToDevice(devices[0]);
+      return;
+    }
+    _castDevices = devices;
+    const host = /** @type {HTMLElement | null} */ (document.querySelector(`#${WIN_ID} [data-mus-picker]`));
+    if (!host) return;
+    host.hidden = false;
+    host.innerHTML = html`<div class="mus-picker-card" role="dialog" aria-label="${t('musapp.cast_pick_title', 'Choose a speaker or TV')}">
+      <div class="mus-picker-head">
+        <strong>${t('musapp.cast_pick_title', 'Choose a speaker or TV')}</strong>
+        <button type="button" class="mus-icon-btn" data-mus-picker-close="1" aria-label="${t('diagnostics.close_btn', 'Close')}" title="${t('diagnostics.close_btn', 'Close')}">×</button>
+      </div>
+      <div class="mus-picker-list">
+        ${devices.map(
+          (dev) =>
+            html`<button type="button" class="mus-picker-row" data-mus-pick-cast="${dev.id}">
+              <span>${dev.name}</span>
+              <span class="mus-count-muted">${dev.kind || ''}</span>
+            </button>`
+        )}
+      </div>
+    </div>`;
   } catch {
     showToast(t('musapp.cast_failed', 'Could not start Cast playback.'), 'error');
   }
@@ -800,6 +852,14 @@ function handleClick(target) {
   }
   if (target.closest('[data-mus-picker-close]') || target.matches('[data-mus-picker]')) {
     closePicker();
+    return;
+  }
+  const pickCast = target.closest('[data-mus-pick-cast]');
+  if (pickCast) {
+    const devId = pickCast.getAttribute('data-mus-pick-cast');
+    const dev = _castDevices.find((d) => String(d.id) === String(devId));
+    closePicker();
+    if (dev) castToDevice(dev);
     return;
   }
   const pickPl = target.closest('[data-mus-pick-pl]');
@@ -905,7 +965,7 @@ function handleClick(target) {
   if (actBtn) {
     const act = actBtn.getAttribute('data-mus-act');
     if (act === 'open-settings') {
-      /** @type {any} */ (window).openManagementSection?.('settings/apps/music');
+      import('../music-settings.js').then((m) => m.openMusicSettings()).catch(() => {});
     } else if (act === 'open-phone-setup') {
       /** @type {any} */ (window).openManagementSection?.('mgmt-pane-account');
     } else if (act === 'scan') {
@@ -1023,6 +1083,11 @@ function onKeyDown(e) {
   }
   if (!isMusicWindowActive()) return;
   if (e.key === ' ') {
+    if (
+      typeof el?.closest === 'function' &&
+      el.closest('button, a, [role="button"], [role="tab"], [role="radio"], summary')
+    )
+      return;
     e.preventDefault();
     togglePlay();
   } else if (e.key === 'ArrowLeft' || e.key === 'j' || e.key === 'J') {
@@ -1046,8 +1111,63 @@ function onKeyDown(e) {
   }
 }
 
+function teardownMusicSession() {
+  hideWindow('close');
+  closePicker();
+  clearLyricsCache();
+  clearTimeout(_searchTimer);
+  clearTimeout(_filterTimer);
+  _tab = 'home';
+  _status = null;
+  _browse = null;
+  _albumsData = null;
+  _albumSort = 'newest';
+  _albumQuery = '';
+  _albumGenre = '';
+  _albumOffset = 0;
+  _artistsData = null;
+  _artistQuery = '';
+  _artistOffset = 0;
+  _playlists = [];
+  _activePlaylist = null;
+  _searchQuery = '';
+  _searchResults = null;
+  _detail = null;
+  _history = [];
+  _drawer = '';
+  _lyricsTrackId = '';
+  _lyricsData = null;
+  _lyricsLoading = false;
+  _castEnabled = false;
+  _castDevices = [];
+  _pickerTrackId = '';
+  _lastTrackId = '';
+  _lastError = '';
+}
+
+function bindAppAuthTeardown() {
+  if (_authAppBound) return;
+  _authAppBound = true;
+  KibotoEventBus.on('auth:logout', () => {
+    _appUserId = '';
+    teardownMusicSession();
+  });
+  KibotoEventBus.on('auth:required', () => {
+    _appUserId = '';
+    teardownMusicSession();
+  });
+  KibotoEventBus.on('session:user', (user) => {
+    const nextId = user?.id != null ? String(user.id) : '';
+    if (!nextId || (_appUserId && nextId !== _appUserId)) {
+      teardownMusicSession();
+    }
+    _appUserId = nextId;
+  });
+}
+
 export async function openMusicApp(opts = {}) {
   initMiniPlayer();
+  bindAppAuthTeardown();
   if (!_unsubState) {
     _unsubState = KibotoEventBus.on('music:state', onEngineState);
   }
@@ -1086,7 +1206,10 @@ export function _resetMusicAppForTesting() {
   _lyricsData = null;
   _lyricsLoading = false;
   _castEnabled = false;
+  _castDevices = [];
   _pickerTrackId = '';
   _lastTrackId = '';
+  _lastError = '';
+  _appUserId = '';
   document.getElementById(WIN_ID)?.remove();
 }

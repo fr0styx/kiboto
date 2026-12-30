@@ -11,7 +11,9 @@ import io
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import iterate_in_threadpool
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.services import cameras as cams
@@ -93,11 +95,11 @@ async def cameras_state(principal: AuthenticatedPrincipal = Depends(get_current_
 
 @router.get("/events", response_model=CameraEventsOut, dependencies=[READ])
 async def cameras_events(
-    label: Literal["", "person", "car"] = "",
+    label: Literal["", "person", "car", "dog", "cat", "bicycle", "motorcycle", "bird"] = "",
     camera: str = Query("", max_length=64),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """What Frigate saw lately, newest first: people and cars, or one of them, on every camera or one"""
+    """What Frigate saw lately, newest first: all tracked labels or one of them, on every camera or one"""
     seen = _seer(principal)
     try:
         return {"events": await asyncio.to_thread(cams.events, label, camera, seen)}
@@ -106,6 +108,7 @@ async def cameras_events(
 
 
 EVENT_THUMB_CACHE = "private, max-age=86400"
+EVENT_MEDIA_CACHE = "private, max-age=300"
 
 
 def _to_webp_if_smaller(body: bytes, kind: str) -> tuple[bytes, str]:
@@ -175,6 +178,52 @@ async def camera_event_thumbnail(
     if etag in (request.headers.get("if-none-match") or ""):
         return Response(status_code=304, headers=headers)
     return _picture((body, kind), headers=headers)
+
+
+@router.get(
+    "/events/{event_id}/snapshot.jpg",
+    dependencies=[READ],
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+async def camera_event_snapshot(
+    event_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> Response:
+    """An event's HD snapshot, verified against per-camera access rules."""
+    seen = _seer(principal)
+    try:
+        body, kind = await asyncio.to_thread(cams.snapshot, event_id, seen)
+    except cams.CamerasError as e:
+        raise _refused(e) from e
+    return _picture((body, kind), headers={"Cache-Control": EVENT_MEDIA_CACHE, "X-Content-Type-Options": "nosniff"})
+
+
+@router.get(
+    "/events/{event_id}/clip.mp4",
+    dependencies=[READ],
+    response_class=StreamingResponse,
+    responses={200: {"content": {"video/mp4": {}}}, 206: {"content": {"video/mp4": {}}}},
+)
+async def camera_event_clip(
+    event_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> StreamingResponse:
+    """Stream an event's MP4 clip (with byte-range support), verified against per-camera access rules."""
+    seen = _seer(principal)
+    try:
+        chunks, kind, status_code, relay_headers = await asyncio.to_thread(
+            cams.open_clip, event_id, seen, request.headers.get("range")
+        )
+    except cams.CamerasError as e:
+        raise _refused(e) from e
+    return StreamingResponse(
+        iterate_in_threadpool(chunks),
+        status_code=status_code,
+        media_type=kind,
+        headers={**relay_headers, "Cache-Control": EVENT_MEDIA_CACHE, "X-Content-Type-Options": "nosniff"},
+    )
 
 
 def _viewers() -> dict[str, Any]:

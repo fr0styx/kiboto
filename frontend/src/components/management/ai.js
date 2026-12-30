@@ -2747,21 +2747,35 @@ export function isAiThinkingModel(modelName) {
 function _citationChip(n, sources) {
   const web = (sources && sources.webSources) || [];
   const docs = (sources && sources.citations) || [];
-  const chip =
-    'display:inline-flex; align-items:center; font-size:11px; font-weight:700; color:var(--lt-t-93e6d9ff, #93e6d9); background:rgba(79,216,196,0.16); border:1px solid rgba(79,216,196,0.35); border-radius:999px; padding:0 6px; margin:0 2px; vertical-align:baseline; line-height:1.3; cursor:pointer; text-decoration:none;';
   if (web.length) {
     const ws = web[n - 1];
     if (!ws || !/^https?:\/\//i.test(String(ws.url || ''))) return '';
-    return `<a href="${escapeHtml(ws.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(ws.title || ws.url)}" style="${chip}">[${n}]</a>`;
+    const wTitle = String(ws.title || ws.url);
+    const wSnippet = String(ws.snippet || ws.excerpt || '')
+      .trim()
+      .slice(0, 220);
+    return `<span class="ai-cite-wrap"><a class="ai-citation-inline-pill" href="${escapeHtml(ws.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(wTitle)}">[${n}]</a><span class="ai-cite-popover" role="tooltip"><span class="ai-cite-pop-head"><span class="ai-cite-pop-num">[${n}]</span><span class="ai-cite-pop-title">${escapeHtml(wTitle)}</span></span>${wSnippet ? `<span class="ai-cite-pop-excerpt">${escapeHtml(wSnippet)}</span>` : ''}<span class="ai-cite-pop-hint">${escapeHtml(ws.url)}</span></span></span>`;
   }
   if (docs.length) {
     const c = docs[n - 1];
     if (!c) return '';
     const path = c.path || c.file_path || '';
     const name = c.name || (path ? path.split('/').pop() : 'Document');
-    return `<button type="button" class="ai-citation-inline-pill" data-action="open-file-preview" data-path="${escapeHtml(path)}" data-name="${escapeHtml(name)}" title="${escapeHtml(name)}" style="${chip}">[${n}]</button>`;
+    const title = String(c.title || name);
+    const excerpt = String(c.excerpt || c.snippet || c.text || '')
+      .trim()
+      .slice(0, 220);
+    const rawPage = Number(c.page ?? c.page_number ?? c.page_num ?? 0);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 0;
+    const pageAttr = page > 0 ? ` data-page="${page}"` : '';
+    const pageBadge =
+      page > 0
+        ? `<span class="ai-cite-pop-page">${escapeHtml(t('kibc.page_short', 'p. {page}', { page }))}</span>`
+        : '';
+    const tip = page > 0 ? `${title} · ${t('kibc.page_short', 'p. {page}', { page })}` : title;
+    return `<span class="ai-cite-wrap"><button type="button" class="ai-citation-inline-pill" data-action="open-file-preview" data-path="${escapeHtml(path)}" data-name="${escapeHtml(name)}"${pageAttr} data-cite-index="${n}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(t('kibc.open_citation', 'Open source [{n}]: {name}', { n, name: title }))}">[${n}]</button><span class="ai-cite-popover" role="tooltip"><span class="ai-cite-pop-head"><span class="ai-cite-pop-num">[${n}]</span><span class="ai-cite-pop-title">${escapeHtml(title)}</span>${pageBadge}</span>${excerpt ? `<span class="ai-cite-pop-excerpt">${escapeHtml(excerpt)}</span>` : ''}<span class="ai-cite-pop-hint">${escapeHtml(t('kibc.click_open_preview', 'Click to preview'))}</span></span></span>`;
   }
-  return `<span style="${chip} cursor:default;">[${n}]</span>`;
+  return `<span class="ai-citation-inline-pill is-static">[${n}]</span>`;
 }
 
 export function _formatChatMarkdown(rawText, sources = null) {
@@ -2795,7 +2809,8 @@ export function _formatChatMarkdown(rawText, sources = null) {
     }
   }
 
-  // Handle fenced code blocks before escaping HTML
+  // Protect fenced code blocks, inline code, and markdown links with placeholders until after
+  // markdown, [n] citation, and <br/> transformations so code content like items[1] is never corrupted.
   const codeBlocks = [];
   text = text.replace(/```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```/g, (match, lang, code) => {
     const idx = codeBlocks.length;
@@ -2804,41 +2819,28 @@ export function _formatChatMarkdown(rawText, sources = null) {
       lang: cleanLang,
       code: code.trim(),
     });
-    return `___CODE_BLOCK_${idx}___`;
+    return `\u0000CODEBLOCK${idx}\u0000`;
   });
 
-  let escaped = escapeHtml(text);
+  const escaped = escapeHtml(text);
+  const inlineCodes = [];
+  const mdLinks = [];
 
-  // Restore code blocks with glassmorphic container and copy/deploy buttons
-  escaped = escaped.replace(/___CODE_BLOCK_(\d+)___/g, (match, idxStr) => {
-    const item = codeBlocks[parseInt(idxStr, 10)];
-    if (!item) return match;
-    const escapedCode = escapeHtml(item.code);
-    const isComposeYaml =
-      item.lang === 'yaml' ||
-      item.lang === 'yml' ||
-      item.lang === 'compose' ||
-      item.lang === 'docker-compose' ||
-      (item.code.includes('services:') &&
-        (item.code.includes('image:') || item.code.includes('build:') || item.code.includes('ports:')));
+  const withPlaceholders = escaped
+    .replace(/`([^`]+)`/g, (_m, code) => {
+      const idx = inlineCodes.length;
+      inlineCodes.push(
+        `<code style="background:var(--lt-b-00000061, rgba(0,0,0,0.38)); padding:1px 5px; border-radius:4px; color:var(--lt-t-c8f3ecff, #c8f3ec); font-family:monospace; font-size:var(--kb-fs-xs);">${code}</code>`
+      );
+      return `\u0000INLINECODE${idx}\u0000`;
+    })
+    .replace(/\[((?:[^[\]]|\[[^\]]*\])+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) => {
+      const idx = mdLinks.length;
+      mdLinks.push(`<a class="aimd-accent" href="${url}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`);
+      return `\u0000MDLINK${idx}\u0000`;
+    });
 
-    const deployBtnHtml = isComposeYaml
-      ? `<button type="button" class="btn-deploy-stack-code" data-action="deploy-compose-code" style="background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 4px; color: var(--lt-t-6ee7b7ff, #6ee7b7); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; margin-right: 6px;">🚀 ${t('aiq.deploy', 'Deploy stack')}</button>`
-      : '';
-
-    return `<div class="ai-chat-code-block" style="margin: 8px 0; border-radius: 8px; background: var(--lt-b-050b0ce0, rgba(5, 11, 12, 0.88)); border: 1px solid rgba(79, 216, 196, 0.3); overflow: hidden;">
-      <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; background: var(--lt-b-0e1c1ef2, rgba(14, 28, 30, 0.95)); border-bottom: 1px solid var(--kb-line-8); font-size: var(--kb-fs-xs); color: var(--kb-text-muted); font-family: monospace;">
-        <span style="font-weight: 700; color: var(--lt-t-93e6d9ff, #93e6d9);">${escapeHtml(item.lang)}</span>
-        <div class="aimd-row">
-          ${deployBtnHtml}
-          <button type="button" class="btn-copy-code aimd-xs-soft-box" data-action="copy-code">${t('catalog.copy', 'Copy')}</button>
-        </div>
-      </div>
-      <pre class="aimd-xs-mono"><code>${escapedCode}</code></pre>
-    </div>`;
-  });
-
-  const formatted = escaped
+  const formatted = withPlaceholders
     .replace(
       /^####\s+(.+)$/gm,
       '<div style="font-size:var(--kb-fs-xs); font-weight:800; color:var(--lt-t-93e6d9ff, #93e6d9); margin:8px 0 3px;">$1</div>'
@@ -2857,14 +2859,6 @@ export function _formatChatMarkdown(rawText, sources = null) {
       '<div class="aimd-row-2"><span class="aimd-xs-bold">$1.</span><div class="aimd-grow">$2</div></div>'
     )
     .replace(/\*\*(.+?)\*\*/g, '<strong class="aimd-strong">$1</strong>')
-    .replace(
-      /`([^`]+)`/g,
-      '<code style="background:var(--lt-b-00000061, rgba(0,0,0,0.38)); padding:1px 5px; border-radius:4px; color:var(--lt-t-c8f3ecff, #c8f3ec); font-family:monospace; font-size:var(--kb-fs-xs);">$1</code>'
-    )
-    .replace(
-      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-      '<a class="aimd-accent" href="$2" target="_blank" rel="noopener noreferrer">$1 ↗</a>'
-    )
     .replace(/\[\^(\d+):\s*([^#\]]+)(?:#L?(\d+))?\]/g, (match, idx, path, line) => {
       const escP = escapeHtml(path.trim());
       const escN = escapeHtml(path.trim().split('/').pop() || 'File');
@@ -2873,7 +2867,36 @@ export function _formatChatMarkdown(rawText, sources = null) {
     })
     .replace(/\[(\d+)\](?!\()/g, (m, n) => _citationChip(Number(n), sources))
     .replace(/\n\n+/g, '<div class="aimd-size"></div>')
-    .replace(/\n/g, '<br/>');
+    .replace(/\n/g, '<br/>')
+    .replace(/\u0000MDLINK(\d+)\u0000/g, (_m, i) => mdLinks[parseInt(i, 10)] || '')
+    .replace(/\u0000INLINECODE(\d+)\u0000/g, (_m, i) => inlineCodes[parseInt(i, 10)] || '')
+    .replace(/\u0000CODEBLOCK(\d+)\u0000/g, (match, idxStr) => {
+      const item = codeBlocks[parseInt(idxStr, 10)];
+      if (!item) return match;
+      const escapedCode = escapeHtml(item.code);
+      const isComposeYaml =
+        item.lang === 'yaml' ||
+        item.lang === 'yml' ||
+        item.lang === 'compose' ||
+        item.lang === 'docker-compose' ||
+        (item.code.includes('services:') &&
+          (item.code.includes('image:') || item.code.includes('build:') || item.code.includes('ports:')));
+
+      const deployBtnHtml = isComposeYaml
+        ? `<button type="button" class="btn-deploy-stack-code" data-action="deploy-compose-code" style="background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 4px; color: var(--lt-t-6ee7b7ff, #6ee7b7); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; margin-right: 6px;">🚀 ${t('aiq.deploy', 'Deploy stack')}</button>`
+        : '';
+
+      return `<div class="ai-chat-code-block" style="margin: 8px 0; border-radius: 8px; background: var(--lt-b-050b0ce0, rgba(5, 11, 12, 0.88)); border: 1px solid rgba(79, 216, 196, 0.3); overflow: hidden;">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; background: var(--lt-b-0e1c1ef2, rgba(14, 28, 30, 0.95)); border-bottom: 1px solid var(--kb-line-8); font-size: var(--kb-fs-xs); color: var(--kb-text-muted); font-family: monospace;">
+        <span style="font-weight: 700; color: var(--lt-t-93e6d9ff, #93e6d9);">${escapeHtml(item.lang)}</span>
+        <div class="aimd-row">
+          ${deployBtnHtml}
+          <button type="button" class="btn-copy-code aimd-xs-soft-box" data-action="copy-code" title="${escapeHtml(t('kibc.copy_code', 'Copy code'))}" aria-label="${escapeHtml(t('kibc.copy_code', 'Copy code'))}">${escapeHtml(t('catalog.copy', 'Copy'))}</button>
+        </div>
+      </div>
+      <pre class="aimd-xs-mono"><code>${escapedCode}</code></pre>
+    </div>`;
+    });
 
   return (thoughtHtml ? thoughtHtml : '') + formatted;
 }
@@ -2937,21 +2960,86 @@ export function setAiChatFocus(path, name = '') {
   (input.closest('div') || input).insertAdjacentElement('beforebegin', chip);
 }
 
-/** Opens Ask Kib with a file or folder in focus. */
-export function askKibAbout(path, name = '') {
+/** Opens Ask Kib with a file or folder in focus, optionally prefilling a prompt. */
+export function askKibAbout(path, name = '', prompt = '') {
   if (typeof window.openManagementSection === 'function')
     window.openManagementSection('mgmt-sec-ai', 'mgmt-pane-ai-chat');
   setTimeout(() => {
     document.querySelector('.mgmt-inner-tab[data-tab-target="mgmt-pane-ai-chat"]')?.click();
     setAiChatFocus(path, name);
-    const input = /** @type {HTMLInputElement} */ (document.getElementById('ai-chat-input'));
+    const input = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (
+      document.getElementById('ai-chat-input')
+    );
     if (input) {
       input.placeholder = t('ai.ask_about_file', 'Ask about {name}…', { name: _aiFocus?.name || '' });
+      if (prompt) input.value = String(prompt);
       input.focus();
     }
   }, 350);
 }
 if (typeof window !== 'undefined') window.askKibAbout = askKibAbout;
+
+/** Rebuilds `_aiChatHistory` from remaining DOM bubbles in `#ai-chat-messages-list`. */
+function _syncHistoryFromDom(listEl) {
+  if (!listEl) return;
+  const rebuilt = [];
+  for (const node of listEl.querySelectorAll(':scope > .ai-chat-msg')) {
+    if (node.classList.contains('ai-chat-msg-user')) {
+      const txt = node.querySelector('.kibc-user-text')?.textContent?.trim() || '';
+      if (txt) rebuilt.push({ role: 'user', content: txt });
+    } else if (node.classList.contains('ai-chat-msg-assistant')) {
+      const body = /** @type {HTMLElement | null} */ (node.querySelector('.ai-chat-reply-body'));
+      const txt = String(body?.innerText ?? body?.textContent ?? '').trim();
+      if (txt) rebuilt.push({ role: 'assistant', content: txt });
+    }
+  }
+  _aiChatHistory = rebuilt;
+}
+
+/** Regenerates an assistant answer by re-running its preceding user prompt. */
+export async function regenerateAiMessage(assistantMsgEl) {
+  if (!assistantMsgEl) return null;
+  if (_aiActiveAbortController) {
+    _aiActiveAbortController.abort();
+    _aiActiveAbortController = null;
+  }
+  let userEl = assistantMsgEl.previousElementSibling;
+  while (userEl && !userEl.classList.contains('ai-chat-msg-user')) userEl = userEl.previousElementSibling;
+  const prompt = userEl?.querySelector('.kibc-user-text')?.textContent?.trim() || '';
+  if (!prompt) return null;
+  const listEl = assistantMsgEl.parentElement;
+  let cur = assistantMsgEl;
+  while (cur) {
+    const next = cur.nextElementSibling;
+    cur.remove();
+    cur = next;
+  }
+  _syncHistoryFromDom(listEl);
+  if (_aiChatHistory.length && _aiChatHistory[_aiChatHistory.length - 1].role === 'user') _aiChatHistory.pop();
+  return sendAiChatMessage(prompt, { again: true });
+}
+
+/** Edits a prior user message and re-submits from that point in the conversation. */
+export async function editAndResendAiMessage(userMsgEl, newText) {
+  const prompt = String(newText || '').trim();
+  if (!userMsgEl || !prompt) return null;
+  if (_aiActiveAbortController) {
+    _aiActiveAbortController.abort();
+    _aiActiveAbortController = null;
+  }
+  const textEl = userMsgEl.querySelector('.kibc-user-text');
+  if (textEl) textEl.textContent = prompt;
+  const listEl = userMsgEl.parentElement;
+  let cur = userMsgEl.nextElementSibling;
+  while (cur) {
+    const next = cur.nextElementSibling;
+    cur.remove();
+    cur = next;
+  }
+  _syncHistoryFromDom(listEl);
+  if (_aiChatHistory.length && _aiChatHistory[_aiChatHistory.length - 1].role === 'user') _aiChatHistory.pop();
+  return sendAiChatMessage(prompt, { again: true });
+}
 
 /**
  * Kib asks before a web search whose words come from an earlier answer from the files: a card with
@@ -3031,6 +3119,13 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
     showToast(t('ai.enter_question', 'Type a question first.'), 'warn');
     return null;
   }
+
+  if (_aiActiveAbortController) {
+    _aiActiveAbortController.abort();
+    _aiActiveAbortController = null;
+  }
+  const reqId = ++_aiActiveRequestId;
+  listEl?.querySelectorAll('.ai-chat-msg-pending').forEach((n) => n.remove());
 
   if (inputEl) inputEl.value = '';
   // the chat is busy while Kib writes; the finished answer is said once (A11-UX-12), not each word
@@ -3124,13 +3219,9 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
         if (token) streamHeaders['Authorization'] = `Bearer ${token}`;
         Object.assign(streamHeaders, pageHeaders());
 
-        if (_aiActiveAbortController) {
-          _aiActiveAbortController.abort();
-          _aiActiveAbortController = null;
-        }
         _aiActiveAbortController = new AbortController();
         const currentConvId = _activeConversationId;
-        const currentReqId = ++_aiActiveRequestId;
+        const currentReqId = reqId;
 
         const streamRes = await window.fetch('/api/media/chat/stream', {
           method: 'POST',
@@ -3142,6 +3233,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
             allow_nas_tools: allowTools,
             conversation_id: currentConvId,
             new_conversation: !currentConvId,
+            focus_path: _aiFocus?.path || undefined,
             web_query: opts.webQuery || undefined,
           }),
           signal: _aiActiveAbortController.signal,
@@ -3351,9 +3443,11 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
           });
         }
       } finally {
-        if (stopBtn) stopBtn.hidden = true;
+        if (reqId === _aiActiveRequestId && stopBtn) stopBtn.hidden = true;
       }
     }
+
+    if (reqId !== _aiActiveRequestId) return null;
 
     if (listEl) {
       const pending = listEl.querySelector('.ai-chat-msg-pending');
@@ -3412,6 +3506,7 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
 
     return res;
   } catch (err) {
+    if (reqId !== _aiActiveRequestId) return null;
     if (listEl) {
       const pending = listEl.querySelector('.ai-chat-msg-pending');
       if (pending) pending.remove();
@@ -3424,12 +3519,14 @@ export async function sendAiChatMessage(rawMessage = null, opts = {}) {
     }
     return null;
   } finally {
-    listEl?.removeAttribute('aria-busy');
-    KibotoEventBus.emit('kib:busy', { busy: false });
-    if (sendBtn) {
-      sendBtn.disabled = false;
-      sendBtn.classList.remove('is-busy');
-      sendBtn.setAttribute('aria-label', t('kibc.send', 'Send'));
+    if (reqId === _aiActiveRequestId) {
+      listEl?.removeAttribute('aria-busy');
+      KibotoEventBus.emit('kib:busy', { busy: false });
+      if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.classList.remove('is-busy');
+        sendBtn.setAttribute('aria-label', t('kibc.send', 'Send'));
+      }
     }
   }
 }

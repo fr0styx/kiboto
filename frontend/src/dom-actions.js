@@ -27,14 +27,22 @@ const ACTIONS = {
   'open-drive-health': () => KibotoEventBus.emit('modal:smart:open', null),
   'open-drive-health-settings': () => KibotoEventBus.emit('modal:smart:open', { view: 'settings' }),
   'open-app': (el) => KibotoEventBus.emit('app:open', { id: el.dataset.app || '' }),
-  'open-file-preview': (el) =>
-    window.openFilePreviewModal && window.openFilePreviewModal(el.dataset.path || '', el.dataset.name || ''),
+  'open-file-preview': (el) => {
+    const path = el.dataset.path || '';
+    const name = el.dataset.name || '';
+    const rawPage = Number(el.dataset.page || 0);
+    const page = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : null;
+    KibotoEventBus.emit('open-file-preview', { path, name, page });
+    return window.openFilePreviewModal && window.openFilePreviewModal(path, name, page ? { page } : null);
+  },
   'deploy-compose-code': (el) => {
-    const code = el.closest('.ai-chat-code-block')?.querySelector('code')?.innerText;
+    const codeEl = el.closest('.ai-chat-code-block')?.querySelector('code');
+    const code = codeEl?.innerText || codeEl?.textContent || '';
     if (code && window.deployComposeStackSnippet) window.deployComposeStackSnippet(code);
   },
   'copy-code': (el) => {
-    const code = el.closest('.ai-chat-code-block')?.querySelector('code')?.innerText || '';
+    const codeEl = el.closest('.ai-chat-code-block')?.querySelector('code');
+    const code = codeEl?.innerText || codeEl?.textContent || '';
     const label = el.textContent;
     copyText(code).then(() => {
       el.textContent = '✓';

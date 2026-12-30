@@ -1243,3 +1243,17 @@
     contain: layout style;
   }
 }
+
+.mus-tp-err {
+  font-size: var(--kb-fs-xs);
+  color: var(--crit);
+  white-space: nowrap;
+}
+
+body.phone-shell .mus-mini {
+  left: 10px;
+  right: 10px;
+  width: auto;
+  bottom: calc(var(--phone-page-bottom, calc(61px + var(--sab, env(safe-area-inset-bottom, 0px)))) + 8px);
+  z-index: 10045;
+}
