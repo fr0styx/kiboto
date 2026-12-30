@@ -45,6 +45,20 @@ const VALID_CURSORS = new Set(['block', 'bar', 'underline']);
 const VALID_THEMES = new Set(['dark-console', 'match-app']);
 const VALID_TOUCH_MODES = new Set(['auto', 'on', 'off']);
 const VALID_SCOPES = new Set(['both', 'host', 'container']);
+
+/** Curated read-only diagnostic commands shown in the Snippets drawer (insert-only, never auto-run). */
+export const SAFE_DIAGNOSTIC_SNIPPETS = Object.freeze([
+  { id: 'safe-zpool', title: () => t('term.safe_zpool', 'ZFS pool status'), cmd: 'zpool status -x' },
+  { id: 'safe-df', title: () => t('term.safe_df', 'Disk space usage'), cmd: 'df -h' },
+  {
+    id: 'safe-docker',
+    title: () => t('term.safe_docker', 'Running containers'),
+    cmd: 'docker ps --format "table {{.Names}}\t{{.Status}}"',
+  },
+  { id: 'safe-ss', title: () => t('term.safe_ss', 'Listening sockets'), cmd: 'ss -tulpn' },
+  { id: 'safe-uptime', title: () => t('term.safe_uptime', 'System uptime & load'), cmd: 'uptime' },
+]);
+
 const MAX_TAB_LABEL_LEN = 32;
 const COPY_SELECT_DEBOUNCE_MS = 160;
 const OSC_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
@@ -2393,11 +2407,20 @@ function applyPaneLayout() {
     }
     const head = /** @type {HTMLElement | null} */ (box.querySelector('.tm-pane-head'));
     const picker = _pickers.get(id);
+    const tab = picker ? null : _tabs.find((x) => x.id === id);
+    const kind = picker ? 'picker' : tab?.kind || '';
+    if (box.dataset.tmKind !== kind) box.dataset.tmKind = kind;
     if (head) {
       head.hidden = !split;
-      const tab = picker ? null : _tabs.find((x) => x.id === id);
+      if (head.dataset.tmKind !== kind) head.dataset.tmKind = kind;
       const words = String(
-        panes.paneHeadHtml({ id, label: tab?.label || '', status: tab?.status || '', picker: Boolean(picker) })
+        panes.paneHeadHtml({
+          id,
+          label: tab?.label || '',
+          status: tab?.status || '',
+          kind,
+          picker: Boolean(picker),
+        })
       );
       if (split && head.dataset.key !== words) {
         head.dataset.key = words;
@@ -2658,7 +2681,8 @@ function renderTabs() {
         : activity
           ? t('term.tab_activity_tip', 'New output in {name}', { name: label })
           : `${label} — ${t('term.tab_rename_hint', 'Double-click to rename')}`;
-      return html`<button type="button" class="tm-tab${selected ? ' is-active' : ''}${bell ? ' has-bell' : ''}${activity ? ' has-activity' : ''}" role="tab" aria-selected="${selected ? 'true' : 'false'}" aria-current="${selected ? 'page' : 'false'}" tabindex="${selected ? '0' : '-1'}" data-tm-tab="${gid}" title="${tip}">
+      const kind = tab?.kind || 'picker';
+      return html`<button type="button" class="tm-tab${selected ? ' is-active' : ''}${bell ? ' has-bell' : ''}${activity ? ' has-activity' : ''}" role="tab" aria-selected="${selected ? 'true' : 'false'}" aria-current="${selected ? 'page' : 'false'}" tabindex="${selected ? '0' : '-1'}" data-tm-tab="${gid}" data-tm-kind="${kind}" title="${tip}">
         <span class="tm-status-dot${dotCls}" aria-hidden="true"></span>
         <span class="tm-tab-name">${label}</span>
         ${panes.countBadgeHtml(count)}
@@ -3009,7 +3033,33 @@ function renderSnippetsBody(ready) {
       </select>
     </div>
     ${formHtml}
-    <div class="tm-snippet-list">${raw(listHtml)}</div>`;
+    <div class="tm-snippet-list">${raw(listHtml)}</div>
+    <section class="tm-safe-pack" aria-label="${t('term.safe_pack_title', 'Safe diagnostics (read-only)')}">
+      <div class="tm-safe-pack-head">
+        <span class="tm-safe-pack-title">${t('term.safe_pack_title', 'Safe diagnostics (read-only)')}</span>
+        <span class="tm-safe-pack-sub">${t('term.safe_pack_sub', 'Inserts without running')}</span>
+      </div>
+      <div class="tm-snippet-list">
+        ${SAFE_DIAGNOSTIC_SNIPPETS.map(
+          (s) => html`<div class="tm-snippet-card tm-safe-card" data-tm-safe-id="${s.id}">
+            <div class="tm-snippet-head">
+              <span class="tm-snippet-title">${s.title()}</span>
+              <span class="tm-snippet-scope">${t('term.safe_readonly_badge', 'Read-only')}</span>
+            </div>
+            <pre class="tm-snippet-cmd">${s.cmd}</pre>
+            <div class="tm-snippet-actions">
+              <button
+                type="button"
+                class="tm-btn is-sm"
+                data-tm-safe-insert="${s.id}"
+                title="${ready ? t('term.snippet_insert', 'Insert') : disTitle}"
+                ${ready ? raw('') : raw('disabled')}
+              >${t('term.snippet_insert', 'Insert')}</button>
+            </div>
+          </div>`
+        )}
+      </div>
+    </section>`;
 }
 
 function renderQuickDrawer() {
@@ -3624,6 +3674,15 @@ function wireEvents(win) {
       const cmd = cmdBtn.getAttribute('data-tm-cmd') || '';
       if (tab && cmd && sendTabInput(tab, `${cmd}\r`)) {
         tab.view?.focus?.();
+      }
+      return;
+    }
+    const safeInsert = target.closest('[data-tm-safe-insert]');
+    if (safeInsert) {
+      const tab = activeTab();
+      const item = SAFE_DIAGNOSTIC_SNIPPETS.find((s) => s.id === safeInsert.getAttribute('data-tm-safe-insert'));
+      if (tab && item) {
+        requestPasteOrSend(tab, item.cmd, { appendReturn: false });
       }
       return;
     }

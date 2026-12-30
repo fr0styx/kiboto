@@ -420,3 +420,15 @@ body.theme-oled:not(.theme-light).phone-shell #containers-manager-window .cw-car
   background: var(--card);
   border-color: var(--kb-line-14);
 }
+
+/* Wave 1: OOMKill / Exit 137 memory-limit suggestion */
+.ci-why-oom-hint {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 48%, transparent);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--kb-text-strong);
+  font-size: var(--kb-fs-xs);
+  line-height: 1.45;
+}

@@ -1826,3 +1826,65 @@ body.theme-oled:not(.theme-light) .monitor-window .mon-top {
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+/* Wave 1: Right Now narrative strip & inline fan mode quick-switcher */
+.mon-narrative {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-surface, var(--kb-glaze-5));
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+
+.mon-fan-modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line-12);
+  background: var(--kb-glaze-5);
+}
+
+.mon-fan-mode-btn {
+  min-height: 26px;
+  min-width: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--kb-text-muted);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mon-fan-mode-btn:hover:not(:disabled) {
+  color: var(--kb-text-strong);
+  background: var(--kb-glaze-8);
+}
+
+.mon-fan-mode-btn.is-active {
+  background: color-mix(in srgb, var(--brand) 20%, transparent);
+  color: var(--kb-text-strong);
+  box-shadow: var(--kb-sel-mark);
+}
+
+.mon-fan-mode-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+body.theme-light .monitor-window .mon-narrative {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .monitor-window .mon-narrative {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}
