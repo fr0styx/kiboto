@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import contextvars
 import datetime as dt
+import json
+import os
 import re
 import sqlite3
+from pathlib import Path
 from typing import Any
 
 from backend.ignored_errors import ignored
@@ -27,6 +30,10 @@ _MENTION_PREFIX_RE = re.compile(
     r"^\s*@(files|notes|papers|calendar|contacts)\b[:,\s-]*",
     re.IGNORECASE,
 )
+
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+_FORBIDDEN_ROLES = frozenset({"guest", "auditor", "helper"})
 
 _QUERY_STOPWORDS = frozenset(
     {
@@ -108,6 +115,17 @@ _QUERY_STOPWORDS = frozenset(
 )
 
 
+def _clean_field(val: Any, max_len: int = 160) -> str:
+    """Strips control characters and caps untrusted user-authored field lengths."""
+    s = _CTRL_CHARS_RE.sub("", str(val or "")).strip()
+    return s[:max_len]
+
+
+def _escape_like(term: str) -> str:
+    """Escapes SQLite LIKE metacharacters (`\\`, `%`, `_`) for use with `ESCAPE '\'`."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def parse_scope_from_message(message: str, explicit_scope: str | None = None) -> tuple[str | None, str]:
     """Resolves active `@Scope` from explicit request parameter or leading `@Scope` mention.
 
@@ -132,29 +150,69 @@ def parse_scope_from_message(message: str, explicit_scope: str | None = None) ->
     return (scope_val or None), raw_msg
 
 
-def _who_or_refuse(principal: Any, tool_name: str) -> tuple[Any | None, dict[str, Any] | None]:
-    if principal is None:
-        return None, {
-            "tool": tool_name,
-            "status": "forbidden",
-            "error": "Sign in is required to search personal app data.",
-        }
+def _is_real_person_session(principal: Any) -> bool:
+    """Mirrors `chat_nas_tools._notes_citations_for_query`: requires a real signed-in person session."""
+    from backend import helper_access
+    from backend.auth import NON_SESSION_FLAGS, AuthenticatedPrincipal, is_person_session
+
+    auth_type = str(getattr(principal, "auth_type", "") or "").strip().lower()
+    if auth_type and auth_type != "session":
+        return False
+    if getattr(principal, "is_system", False):
+        return False
+    if isinstance(principal, (AuthenticatedPrincipal, dict)):
+        if not is_person_session(principal):
+            return False
+    else:
+        raw = getattr(principal, "raw_data", None)
+        if isinstance(raw, dict):
+            if not is_person_session(raw):
+                return False
+        elif any(getattr(principal, f, False) for f in NON_SESSION_FLAGS):
+            return False
+    return not helper_access.is_helper(principal)
+
+
+def _who_or_refuse(principal: Any, tool_name: str) -> tuple[Any | None, str, dict[str, Any] | None]:
+    """Enforces strict signed-in person-session RBAC across all personal-app tools.
+
+    Rejects None principals, API keys/non-person tokens, helpers, guests, and auditors.
+    """
+    if principal is None or not _is_real_person_session(principal):
+        return (
+            None,
+            "",
+            {
+                "tool": tool_name,
+                "status": "forbidden",
+                "error": "A signed-in household person session is required to search personal app data.",
+            },
+        )
+    raw_role = str(getattr(principal, "role_id", "") or "").strip().lower()
+    if raw_role in _FORBIDDEN_ROLES:
+        return (
+            None,
+            raw_role,
+            {
+                "tool": tool_name,
+                "status": "forbidden",
+                "error": "Personal app search is not available for guest, auditor, or helper accounts.",
+            },
+        )
     from backend.services.calendar_store import who_of
 
     who = who_of(principal)
     if not who.uid:
-        return None, {
-            "tool": tool_name,
-            "status": "forbidden",
-            "error": "Sign in is required to search personal app data.",
-        }
-    if str(who.kind or "").lower() in ("guest", "auditor"):
-        return None, {
-            "tool": tool_name,
-            "status": "forbidden",
-            "error": "Personal app search is not available for guest or auditor accounts.",
-        }
-    return who, None
+        return (
+            None,
+            raw_role,
+            {
+                "tool": tool_name,
+                "status": "forbidden",
+                "error": "Sign in is required to search personal app data.",
+            },
+        )
+    return who, raw_role, None
 
 
 def _meaningful_terms(query: str) -> list[str]:
@@ -178,7 +236,7 @@ def tool_search_calendar(
     today: dt.date | None = None,
 ) -> dict[str, Any]:
     """Read-only, user-scoped search of the signed-in person's readable/shared calendar events."""
-    who, denied = _who_or_refuse(principal, "search_calendar")
+    who, _raw_role, denied = _who_or_refuse(principal, "search_calendar")
     if denied is not None or who is None:
         return denied or {"tool": "search_calendar", "status": "forbidden"}
 
@@ -205,7 +263,7 @@ def tool_search_calendar(
 
     readable_cals = cs.readable(store, who)
     readable_ids = {str(c.get("id") or "") for c in readable_cals}
-    cal_names = {str(c.get("id") or ""): str(c.get("name") or "") for c in readable_cals}
+    cal_names = {str(c.get("id") or ""): _clean_field(c.get("name"), 80) for c in readable_cals}
     terms = _meaningful_terms(query)
 
     items: list[dict[str, Any]] = []
@@ -219,14 +277,14 @@ def tool_search_calendar(
         for occ in occs:
             items.append(
                 {
-                    "id": str(ev.get("id") or ""),
-                    "title": str(occ.get("title") or ev.get("title") or ""),
-                    "date": str(occ.get("date") or ""),
-                    "end_date": str(occ.get("end_date") or occ.get("date") or ""),
-                    "time": str(occ.get("time") or ""),
-                    "end_time": str(occ.get("end_time") or ""),
+                    "id": _clean_field(ev.get("id"), 64),
+                    "title": _clean_field(occ.get("title") or ev.get("title"), 160),
+                    "date": _clean_field(occ.get("date"), 16),
+                    "end_date": _clean_field(occ.get("end_date") or occ.get("date"), 16),
+                    "time": _clean_field(occ.get("time"), 16),
+                    "end_time": _clean_field(occ.get("end_time"), 16),
                     "all_day": not bool(occ.get("time")),
-                    "location": str(occ.get("location") or ev.get("location") or ""),
+                    "location": _clean_field(occ.get("location") or ev.get("location"), 120),
                     "calendar": cal_names.get(str(ev.get("calendar") or ""), ""),
                 }
             )
@@ -265,7 +323,7 @@ def tool_search_notes(
 
     Uses `notes_store.notes_for_rag`, which NEVER reads `locked_notes` (AES-GCM encrypted notebooks).
     """
-    who, denied = _who_or_refuse(principal, "search_notes")
+    who, raw_role, denied = _who_or_refuse(principal, "search_notes")
     if denied is not None or who is None:
         return denied or {"tool": "search_notes", "status": "forbidden"}
 
@@ -281,7 +339,7 @@ def tool_search_notes(
             query=clean_q,
             limit=safe_limit,
             include_household=True,
-            role=who.kind,
+            role=raw_role,
         )
     except (OSError, sqlite3.Error, ValueError, RuntimeError):
         ignored("backend.services.chat_personal_tools.notes_search")
@@ -289,12 +347,12 @@ def tool_search_notes(
 
     notes_out = [
         {
-            "id": r.get("id", ""),
-            "title": r.get("title", ""),
-            "notebook": r.get("notebook", ""),
-            "scope": r.get("scope", "personal"),
-            "excerpt": r.get("excerpt", ""),
-            "tags": r.get("tags") or [],
+            "id": _clean_field(r.get("id"), 64),
+            "title": _clean_field(r.get("title"), 160),
+            "notebook": _clean_field(r.get("notebook"), 80),
+            "scope": _clean_field(r.get("scope") or "personal", 24),
+            "excerpt": _clean_field(r.get("excerpt"), 240),
+            "tags": [_clean_field(tg, 40) for tg in (r.get("tags") or [])[:10]],
             "updated_at": r.get("updated_at"),
         }
         for r in rows
@@ -324,7 +382,7 @@ def tool_search_contacts(
     principal: Any = None,
 ) -> dict[str, Any]:
     """Read-only, user-scoped search of the signed-in person's personal and household contacts."""
-    who, denied = _who_or_refuse(principal, "search_contacts")
+    who, _raw_role, denied = _who_or_refuse(principal, "search_contacts")
     if denied is not None or who is None:
         return denied or {"tool": "search_contacts", "status": "forbidden"}
 
@@ -359,17 +417,17 @@ def tool_search_contacts(
 
     out = []
     for c in cards[:safe_limit]:
-        phones = [str(p.get("value") or "") for p in (c.get("phones") or []) if p.get("value")]
-        emails = [str(em.get("value") or "") for em in (c.get("emails") or []) if em.get("value")]
+        phones = [_clean_field(p.get("value"), 48) for p in (c.get("phones") or []) if p.get("value")][:4]
+        emails = [_clean_field(em.get("value"), 120) for em in (c.get("emails") or []) if em.get("value")][:4]
         out.append(
             {
-                "name": str(c.get("fn") or ""),
-                "nickname": str(c.get("nickname") or ""),
-                "org": str(c.get("org") or ""),
+                "name": _clean_field(c.get("fn"), 120),
+                "nickname": _clean_field(c.get("nickname"), 64),
+                "org": _clean_field(c.get("org"), 100),
                 "phones": phones,
                 "emails": emails,
-                "birthday": str(c.get("birthday") or ""),
-                "book": str(c.get("book") or ""),
+                "birthday": _clean_field(c.get("birthday"), 24),
+                "book": _clean_field(c.get("book"), 32),
             }
         )
 
@@ -398,8 +456,6 @@ def tool_search_contacts(
 
 
 def _papers_db_path() -> str:
-    import os
-
     from backend import config
 
     return os.path.join(config.DATA_DIR, "papers.db")
@@ -414,10 +470,7 @@ def tool_search_papers(
     principal: Any = None,
 ) -> dict[str, Any]:
     """Read-only, user-scoped SQLite search of accessible Papers (metadata/expiries/OCR, zero-wake)."""
-    import json
-    import os
-
-    who, denied = _who_or_refuse(principal, "search_papers")
+    who, _raw_role, denied = _who_or_refuse(principal, "search_papers")
     if denied is not None or who is None:
         return denied or {"tool": "search_papers", "status": "forbidden"}
 
@@ -435,10 +488,11 @@ def tool_search_papers(
             clauses.append("expiry_date != '' AND expiry_date <= ?")
             params.append(cutoff)
         for term in terms:
-            like = f"%{term}%"
+            like = f"%{_escape_like(term)}%"
             clauses.append(
-                "(LOWER(title) LIKE ? OR LOWER(sender) LIKE ? OR LOWER(category) LIKE ? "
-                "OR LOWER(tags) LIKE ? OR LOWER(ocr_text) LIKE ? OR LOWER(notes) LIKE ?)"
+                "(LOWER(title) LIKE ? ESCAPE '\\' OR LOWER(sender) LIKE ? ESCAPE '\\' "
+                "OR LOWER(category) LIKE ? ESCAPE '\\' OR LOWER(tags) LIKE ? ESCAPE '\\' "
+                "OR LOWER(ocr_text) LIKE ? ESCAPE '\\' OR LOWER(notes) LIKE ? ESCAPE '\\')"
             )
             params.extend([like] * 6)
         order_sql = "expiry_date ASC, updated_at DESC" if expiring_only else "updated_at DESC"
@@ -449,7 +503,8 @@ def tool_search_papers(
         )
         params.append(safe_limit)
         try:
-            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
+            ro_uri = f"{Path(db_path).resolve().as_uri()}?mode=ro"
+            conn = sqlite3.connect(ro_uri, uri=True, timeout=2.0)
             conn.row_factory = sqlite3.Row
             try:
                 rows = conn.execute(sql, params).fetchall()
@@ -466,16 +521,16 @@ def tool_search_papers(
                 tags = []
             out.append(
                 {
-                    "id": str(r["id"] or ""),
-                    "title": str(r["title"] or r["original_filename"] or ""),
-                    "sender": str(r["sender"] or ""),
-                    "category": str(r["category"] or ""),
-                    "doc_date": str(r["doc_date"] or ""),
-                    "expiry_date": str(r["expiry_date"] or ""),
+                    "id": _clean_field(r["id"], 64),
+                    "title": _clean_field(r["title"] or r["original_filename"], 160),
+                    "sender": _clean_field(r["sender"], 100),
+                    "category": _clean_field(r["category"], 64),
+                    "doc_date": _clean_field(r["doc_date"], 16),
+                    "expiry_date": _clean_field(r["expiry_date"], 16),
                     "amount": r["amount"],
-                    "currency": str(r["currency"] or ""),
-                    "tags": [str(t) for t in tags] if isinstance(tags, list) else [],
-                    "scope": str(r["scope"] or "personal"),
+                    "currency": _clean_field(r["currency"], 16),
+                    "tags": [_clean_field(tg, 40) for tg in tags[:10]] if isinstance(tags, list) else [],
+                    "scope": _clean_field(r["scope"] or "personal", 24),
                 }
             )
 

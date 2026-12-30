@@ -246,9 +246,11 @@ function block(p) {
   const pos = html`data-top="${p.top}" data-h="${p.height}" data-col="${p.col}" data-cols="${p.cols}"`;
   if (e.kind !== 'event')
     return html`<div class="calx-ev is-ro ${colourClass(e.colour)}" ${pos} title="${label}">${body}</div>`;
-  const resizeHandle = e.busy
-    ? ''
-    : html`<span class="calx-ev-resize" data-calx-resize="${e.id}" aria-hidden="true"></span>`;
+  const isMultiDay = Boolean(e.end_date && e.date && e.end_date !== e.date);
+  const resizeHandle =
+    e.busy || isMultiDay
+      ? ''
+      : html`<span class="calx-ev-resize" data-calx-resize="${e.id}" aria-hidden="true"></span>`;
   return html`<button type="button" class="calx-ev ${colourClass(e.colour)}${asked(e) ? ' is-asked' : ''}" data-calx-ev="${e.id}" data-occ="${e.occ || ''}" data-day="${e.date || ''}" data-start-min="${startMin}" data-end-min="${endMin}" ${pos} aria-label="${label}" title="${label}">${body}${resizeHandle}</button>`;
 }
 

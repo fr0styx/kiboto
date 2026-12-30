@@ -555,9 +555,6 @@ async function openAlertLevels() {
 function closeAlertLevels(refocus = false) {
   if (!_alertsOpen) return;
   _alertsOpen = false;
-  _driveWakes = null;
-  _loadingWakes = false;
-  _wakeLogOpen = false;
   const host = document.getElementById('mon-alerts-root');
   const panel = document.getElementById('mon-panel-root');
   if (host) {
@@ -4069,6 +4066,10 @@ export function closeMonitorApp() {
   _levels = null;
   _levelsTried = false;
   _alertsOpen = false;
+  _wakeSeq += 1;
+  _driveWakes = null;
+  _loadingWakes = false;
+  _wakeLogOpen = false;
   const win = document.getElementById(WIN_ID);
   if (win) win.remove();
   dm()?.unregister?.(DOCK_ID);
@@ -4226,4 +4227,11 @@ setStateHooks(DOCK_ID, {
       }
     }
   },
+});
+
+KibotoEventBus.on?.('auth:logout', () => {
+  _wakeSeq += 1;
+  _driveWakes = null;
+  _loadingWakes = false;
+  _wakeLogOpen = false;
 });

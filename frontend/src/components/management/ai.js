@@ -2183,6 +2183,11 @@ KibotoEventBus.on?.('auth:logout', () => {
   _activeConversationId = null;
   _activeConversationTitle = 'New Conversation';
   _aiConversations = [];
+  _aiScope = null;
+  _syncAiScopeUi();
+  setAiChatFocus(null);
+  const mentionMenu = document.getElementById('ai-chat-mention-menu');
+  if (mentionMenu) mentionMenu.hidden = true;
   clearAiChatHistory();
 });
 if (typeof document !== 'undefined') {
@@ -3058,10 +3063,15 @@ function _initAiScopeAndDrop() {
       dropZone.classList.remove('is-drop-target');
       const dt = e.dataTransfer;
       if (!dt) return;
-      const rawPath =
-        dt.getData('application/x-kiboto-path') || dt.getData('text/x-kiboto-path') || dt.getData('text/plain') || '';
-      const cleaned = rawPath.trim();
-      if (cleaned && (cleaned.startsWith('/') || cleaned.includes('/'))) {
+      const explicitPath = (dt.getData('application/x-kiboto-path') || dt.getData('text/x-kiboto-path') || '').trim();
+      const plainText = (dt.getData('text/plain') || '').trim();
+      let cleaned = '';
+      if (explicitPath && !/[\r\n]/.test(explicitPath) && !explicitPath.includes('://')) {
+        cleaned = explicitPath;
+      } else if (plainText && plainText.startsWith('/') && !/[\r\n]/.test(plainText) && !plainText.includes('://')) {
+        cleaned = plainText;
+      }
+      if (cleaned) {
         const name = cleaned.split('/').filter(Boolean).pop() || cleaned;
         setAiChatFocus(cleaned, name);
         input?.focus();

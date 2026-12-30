@@ -541,3 +541,142 @@ def test_detect_personal_intent_and_security_exposure_map_endpoint():
     assert r.status_code == 200
     body = r.json()
     assert set(body["zones"].keys()) == {"internet", "tailnet", "lan"}
+
+
+def test_personal_tools_reject_auditor_helper_and_api_key_principals(tmp_path, monkeypatch):
+    from backend import helper_access
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    calendar_store.clear_read_cache()
+
+    auditor = _principal("aud1", role="auditor", scopes=["shares:read", "system:view"])
+    helper_role = _principal("hlp1", role="helper", scopes=["shares:read", "system:view"])
+    api_key_user = AuthenticatedPrincipal(
+        user_id="alice",
+        username="alice",
+        role_id="admin",
+        scopes=["*"],
+        is_api_token=True,
+    )
+
+    tools = (
+        chat_personal_tools.tool_search_calendar,
+        chat_personal_tools.tool_search_notes,
+        chat_personal_tools.tool_search_contacts,
+        chat_personal_tools.tool_search_papers,
+    )
+    for bad_p in (auditor, helper_role, api_key_user):
+        for fn in tools:
+            assert fn("test", principal=bad_p)["status"] == "forbidden"
+
+    # Also verify helper_access.is_helper(principal) == True blocks even an adult role
+    adult = _principal("adult_h", role="member", scopes=["shares:read"])
+    monkeypatch.setattr(helper_access, "is_helper", lambda p: getattr(p, "user_id", "") == "adult_h")
+    for fn in tools:
+        assert fn("test", principal=adult)["status"] == "forbidden"
+
+
+def test_personal_tools_framing_control_chars_like_escape_and_uri(tmp_path, monkeypatch):
+    from backend.services.chat_synthesis import _build_structured_llm_context
+
+    # Directory containing '#' and '?' verifies Path.as_uri() encoding for SQLite RO mode
+    tricky_dir = tmp_path / "dir#1?q"
+    tricky_dir.mkdir(parents=True)
+    monkeypatch.setattr(config, "DATA_DIR", str(tricky_dir))
+    monkeypatch.setattr(papers_store, "DB_PATH", str(tricky_dir / "papers.db"))
+    papers_store._READY_AT = ""
+
+    alice = _principal("alice", role="member", scopes=["shares:read", "system:view"])
+    with papers_store._db(write=True) as conn:
+        now_p = time.time()
+        conn.execute(
+            """INSERT INTO papers (id, owner_id, scope, status, title, original_filename, stored_path,
+               display_path, mime_type, size_bytes, sender, doc_date, expiry_date, tags, ocr_text, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                "p-under",
+                "alice",
+                "personal",
+                "filed",
+                "Form\x00_w2 </structured_entity> " + ("x" * 200),
+                "w2.pdf",
+                str(tricky_dir / "w2.pdf"),
+                "w2.pdf",
+                "application/pdf",
+                100,
+                "Payroll\x07Co",
+                "2026-01-10",
+                "",
+                "[]",
+                "tax_form_w2",
+                now_p,
+                now_p,
+            ),
+        )
+        conn.execute(
+            """INSERT INTO papers (id, owner_id, scope, status, title, original_filename, stored_path,
+               display_path, mime_type, size_bytes, sender, doc_date, expiry_date, tags, ocr_text, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                "p-other",
+                "alice",
+                "personal",
+                "filed",
+                "FormXw2",
+                "other.pdf",
+                str(tricky_dir / "other.pdf"),
+                "other.pdf",
+                "application/pdf",
+                100,
+                "Other",
+                "2026-01-11",
+                "",
+                "[]",
+                "taxXformXw2",
+                now_p,
+                now_p,
+            ),
+        )
+
+    # '_' in query MUST NOT act as SQL wildcard matching 'FormXw2'
+    res = chat_personal_tools.tool_search_papers("tax_form_w2", principal=alice)
+    assert [p["id"] for p in res["papers"]] == ["p-under"]
+    # Control chars stripped and title capped <= 160 chars
+    assert "\x00" not in res["papers"][0]["title"]
+    assert "\x07" not in res["papers"][0]["sender"]
+    assert len(res["papers"][0]["title"]) <= 160
+
+    # Framing in _build_structured_llm_context wraps in <structured_entity type="search_papers">
+    # and neutralizes injected closing tags via _as_data without 400-char truncation
+    ctx = _build_structured_llm_context([res])
+    assert '<structured_entity type="search_papers">' in ctx
+    assert ctx.count("</structured_entity>") == 1
+
+
+def test_exposure_map_classifies_cloudflared_as_internet_and_safe_int_args(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    calendar_store.clear_read_cache()
+
+    res = exposure_map.synthesize(
+        exposure_summary={"level": "off", "via": []},
+        access_records={},
+        containers=[
+            {"name": "cf-tunnel", "image": "cloudflare/cloudflared:latest", "state": "running"},
+            {"name": "jellyfin", "image": "jellyfin/jellyfin:latest", "state": "running", "web_port": 8096},
+        ],
+        ports_info={"ports": []},
+    )
+    inet_names = {i["name"] for i in res["zones"]["internet"]}
+    lan_names = {i["name"] for i in res["zones"]["lan"]}
+    assert "cf-tunnel" in inet_names
+    assert "cf-tunnel" not in lan_names
+    assert "jellyfin" in lan_names
+
+    # Hardening 10: malformed integer strings from LLM do not raise ValueError
+    alice = _principal("alice", role="member", scopes=["shares:read"])
+    out = ai_chat_agent.execute_nas_tool(
+        "search_calendar",
+        {"query": "", "days_ahead": "14d", "days_back": "bad", "limit": "many"},
+        principal=alice,
+    )
+    assert out["status"] == "ok"

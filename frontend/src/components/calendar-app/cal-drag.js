@@ -6,6 +6,8 @@
  *
  * Touch-scroll safe: ignores touch pointers on empty slots and event bodies so native
  * vertical scrolling is never hijacked; touch drag is only active on explicit resize handles.
+ * Attaches window move/up/cancel/blur listeners ONLY while a drag session is active so
+ * releasing outside the window never leaves a stuck ghost or leaked listener.
  */
 import { HOUR_PX, minutesOf } from './cal-model.js';
 
@@ -47,6 +49,7 @@ function columnAtX(scrollEl, clientX, fallbackCol) {
 
 /**
  * Attaches pointer drag handlers to the Calendar window root.
+ * Returns a cleanup callback that cancels any active drag session and detaches window listeners.
  *
  * @param {HTMLElement} win
  * @param {{
@@ -61,10 +64,25 @@ export function bindGridDrag(win, callbacks) {
   let session = null;
   let suppressClickUntil = 0;
 
+  function detachWindowListeners() {
+    window.removeEventListener('pointermove', onWindowMove);
+    window.removeEventListener('pointerup', onWindowUp);
+    window.removeEventListener('pointercancel', onWindowCancel);
+    window.removeEventListener('blur', onWindowBlur);
+  }
+
   function clearGhost() {
+    detachWindowListeners();
     if (session?.ghost) session.ghost.remove();
     if (session?.evEl) session.evEl.classList.remove('is-dragging');
     session = null;
+  }
+
+  function attachWindowListeners() {
+    window.addEventListener('pointermove', onWindowMove);
+    window.addEventListener('pointerup', onWindowUp);
+    window.addEventListener('pointercancel', onWindowCancel);
+    window.addEventListener('blur', onWindowBlur);
   }
 
   function makeGhost(col, startMin, endMin, label = '') {
@@ -86,126 +104,7 @@ export function bindGridDrag(win, callbacks) {
     ghost.textContent = label ? `${label} · ${range}` : range;
   }
 
-  win.addEventListener(
-    'click',
-    (e) => {
-      if (Date.now() < suppressClickUntil) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    },
-    true
-  );
-
-  win.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    const target = /** @type {HTMLElement | null} */ (e.target);
-    if (!target) return;
-    const scrollEl = /** @type {HTMLElement | null} */ (target.closest('[data-calx-scroll]'));
-    if (!scrollEl) return;
-
-    const resizeHandle = /** @type {HTMLElement | null} */ (target.closest('[data-calx-resize]'));
-    const evEl = /** @type {HTMLElement | null} */ (target.closest('.calx-ev[data-calx-ev]'));
-    const colEl = /** @type {HTMLElement | null} */ (target.closest('.calx-col[data-calx-slot]'));
-    if (!colEl) return;
-
-    // 1. Drag-to-resize (explicit handle: supports mouse, pen, and touch cleanly)
-    if (resizeHandle && evEl) {
-      const evId = evEl.dataset.calxEv || '';
-      if (!evId || !callbacks.isEditable(evId)) return;
-      const startMin = Number(evEl.dataset.startMin ?? minutesOf('09:00'));
-      const endMin = Number(evEl.dataset.endMin ?? startMin + 60);
-      const day = evEl.dataset.day || colEl.dataset.calxSlot || '';
-      if (!day) return;
-      e.preventDefault();
-      try {
-        resizeHandle.setPointerCapture?.(e.pointerId);
-      } catch {
-        /* pointer capture optional in synthetic tests */
-      }
-      session = {
-        mode: 'resize',
-        pointerId: e.pointerId,
-        scrollEl,
-        colEl,
-        evEl,
-        evId,
-        occ: evEl.dataset.occ || '',
-        day,
-        startX: e.clientX,
-        startY: e.clientY,
-        origStart: startMin,
-        origEnd: endMin,
-        curStart: startMin,
-        curEnd: endMin,
-        moved: false,
-        ghost: null,
-        label: evEl.querySelector('.calx-ev-name')?.textContent?.trim() || '',
-      };
-      return;
-    }
-
-    // Preserve native touch scrolling on empty slots and event bodies
-    if (e.pointerType === 'touch') return;
-
-    // 2. Drag-to-move existing timed event
-    if (evEl) {
-      const evId = evEl.dataset.calxEv || '';
-      if (!evId || !callbacks.isEditable(evId)) return;
-      const startMin = Number(evEl.dataset.startMin ?? NaN);
-      const endMin = Number(evEl.dataset.endMin ?? NaN);
-      const day = evEl.dataset.day || colEl.dataset.calxSlot || '';
-      if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || !day) return;
-      const pointerMin = yToMinutes(colEl, e.clientY);
-      session = {
-        mode: 'move',
-        pointerId: e.pointerId,
-        scrollEl,
-        colEl,
-        targetCol: colEl,
-        evEl,
-        evId,
-        occ: evEl.dataset.occ || '',
-        day,
-        targetDay: day,
-        startX: e.clientX,
-        startY: e.clientY,
-        offsetMin: Math.max(0, pointerMin - startMin),
-        duration: Math.max(MIN_DURATION_MIN, endMin - startMin),
-        origStart: startMin,
-        origEnd: endMin,
-        curStart: startMin,
-        curEnd: endMin,
-        moved: false,
-        ghost: null,
-        label: evEl.querySelector('.calx-ev-name')?.textContent?.trim() || '',
-      };
-      return;
-    }
-
-    // 3. Drag-to-create on empty slot
-    if (target === colEl) {
-      const day = colEl.dataset.calxSlot || '';
-      if (!day) return;
-      const anchorMin = yToMinutes(colEl, e.clientY);
-      session = {
-        mode: 'create',
-        pointerId: e.pointerId,
-        scrollEl,
-        colEl,
-        day,
-        startX: e.clientX,
-        startY: e.clientY,
-        anchorMin,
-        curStart: anchorMin,
-        curEnd: Math.min(DAY_END_MIN, anchorMin + 30),
-        moved: false,
-        ghost: null,
-      };
-    }
-  });
-
-  win.addEventListener('pointermove', (e) => {
+  function onWindowMove(e) {
     if (!session || e.pointerId !== session.pointerId) return;
     const dx = Math.abs(e.clientX - session.startX);
     const dy = Math.abs(e.clientY - session.startY);
@@ -245,7 +144,7 @@ export function bindGridDrag(win, callbacks) {
       session.curEnd = Math.min(DAY_END_MIN, Math.max(session.origStart + MIN_DURATION_MIN, nowMin));
       updateGhost(session.ghost, session.colEl, session.origStart, session.curEnd, session.label);
     }
-  });
+  }
 
   async function finishPointer(e, cancelled = false) {
     if (!session || e.pointerId !== session.pointerId) return;
@@ -269,10 +168,135 @@ export function bindGridDrag(win, callbacks) {
     }
   }
 
-  win.addEventListener('pointerup', (e) => {
+  function onWindowUp(e) {
     void finishPointer(e, false);
-  });
-  win.addEventListener('pointercancel', (e) => {
+  }
+
+  function onWindowCancel(e) {
     void finishPointer(e, true);
+  }
+
+  function onWindowBlur() {
+    if (session) clearGhost();
+  }
+
+  win.addEventListener(
+    'click',
+    (e) => {
+      if (Date.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    },
+    true
+  );
+
+  win.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const target = /** @type {HTMLElement | null} */ (e.target);
+    if (!target) return;
+    const scrollEl = /** @type {HTMLElement | null} */ (target.closest('[data-calx-scroll]'));
+    if (!scrollEl) return;
+
+    const resizeHandle = /** @type {HTMLElement | null} */ (target.closest('[data-calx-resize]'));
+    const evEl = /** @type {HTMLElement | null} */ (target.closest('.calx-ev[data-calx-ev]'));
+    const colEl = /** @type {HTMLElement | null} */ (target.closest('.calx-col[data-calx-slot]'));
+    if (!colEl) return;
+
+    if (resizeHandle && evEl) {
+      const evId = evEl.dataset.calxEv || '';
+      if (!evId || !callbacks.isEditable(evId)) return;
+      const startMin = Number(evEl.dataset.startMin ?? minutesOf('09:00'));
+      const endMin = Number(evEl.dataset.endMin ?? startMin + 60);
+      const day = evEl.dataset.day || colEl.dataset.calxSlot || '';
+      if (!day) return;
+      e.preventDefault();
+      try {
+        resizeHandle.setPointerCapture?.(e.pointerId);
+      } catch {
+        /* pointer capture optional in synthetic tests */
+      }
+      session = {
+        mode: 'resize',
+        pointerId: e.pointerId,
+        scrollEl,
+        colEl,
+        evEl,
+        evId,
+        occ: evEl.dataset.occ || '',
+        day,
+        startX: e.clientX,
+        startY: e.clientY,
+        origStart: startMin,
+        origEnd: endMin,
+        curStart: startMin,
+        curEnd: endMin,
+        moved: false,
+        ghost: null,
+        label: evEl.querySelector('.calx-ev-name')?.textContent?.trim() || '',
+      };
+      attachWindowListeners();
+      return;
+    }
+
+    if (e.pointerType === 'touch') return;
+
+    if (evEl) {
+      const evId = evEl.dataset.calxEv || '';
+      if (!evId || !callbacks.isEditable(evId)) return;
+      const startMin = Number(evEl.dataset.startMin ?? NaN);
+      const endMin = Number(evEl.dataset.endMin ?? NaN);
+      const day = evEl.dataset.day || colEl.dataset.calxSlot || '';
+      if (!Number.isFinite(startMin) || !Number.isFinite(endMin) || !day) return;
+      const pointerMin = yToMinutes(colEl, e.clientY);
+      session = {
+        mode: 'move',
+        pointerId: e.pointerId,
+        scrollEl,
+        colEl,
+        targetCol: colEl,
+        evEl,
+        evId,
+        occ: evEl.dataset.occ || '',
+        day,
+        targetDay: day,
+        startX: e.clientX,
+        startY: e.clientY,
+        offsetMin: Math.max(0, pointerMin - startMin),
+        duration: Math.max(MIN_DURATION_MIN, endMin - startMin),
+        origStart: startMin,
+        origEnd: endMin,
+        curStart: startMin,
+        curEnd: endMin,
+        moved: false,
+        ghost: null,
+        label: evEl.querySelector('.calx-ev-name')?.textContent?.trim() || '',
+      };
+      attachWindowListeners();
+      return;
+    }
+
+    if (target === colEl) {
+      const day = colEl.dataset.calxSlot || '';
+      if (!day) return;
+      const anchorMin = yToMinutes(colEl, e.clientY);
+      session = {
+        mode: 'create',
+        pointerId: e.pointerId,
+        scrollEl,
+        colEl,
+        day,
+        startX: e.clientX,
+        startY: e.clientY,
+        anchorMin,
+        curStart: anchorMin,
+        curEnd: Math.min(DAY_END_MIN, anchorMin + 30),
+        moved: false,
+        ghost: null,
+      };
+      attachWindowListeners();
+    }
   });
+
+  return clearGhost;
 }

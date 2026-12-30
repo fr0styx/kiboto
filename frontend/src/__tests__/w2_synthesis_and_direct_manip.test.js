@@ -242,3 +242,91 @@ describe('Ask Kib @Scope picker and Drop-a-File-to-Chat', () => {
     expect(document.querySelector('[data-ai-scope="calendar"]')?.getAttribute('aria-pressed')).toBe('false');
   });
 });
+
+describe('Wave 2 adversarial review regression tests (Blockers 5, 6, 7 & Hardening 9)', () => {
+  const ref = new Date(2026, 4, 6);
+
+  it('rejects impossible calendar dates instead of silently rolling them over (Blocker 7)', () => {
+    const isoBad = parseQuickEvent('Meeting 2026-02-30 3pm', ref);
+    expect(isoBad.date).toBe('2026-05-06'); // falls back to ref date, NOT 2026-03-02
+
+    const feb30 = parseQuickEvent('Dentist Feb 30 2pm', ref);
+    expect(feb30.date).toBe('2026-05-06');
+
+    const apr31 = parseQuickEvent('Tax Apr 31', ref);
+    expect(apr31.date).toBe('2026-05-06');
+
+    const nonLeap = parseQuickEvent('Leap check Feb 29, 2026', ref);
+    expect(nonLeap.date).toBe('2026-05-06');
+
+    const validLeap = parseQuickEvent('Leap party Feb 29, 2028', ref);
+    expect(validLeap.date).toBe('2028-02-29');
+  });
+
+  it('cleans up drag ghost on outside window release and window blur (Blocker 6)', () => {
+    document.body.innerHTML = `
+      <div id="cal-win-2">
+        <div class="calx-scroll" data-calx-scroll>
+          <div class="calx-col" data-calx-slot="2026-05-06"></div>
+        </div>
+      </div>`;
+    const win = /** @type {HTMLElement} */ (document.getElementById('cal-win-2'));
+    const col = /** @type {HTMLElement} */ (win.querySelector('.calx-col'));
+    col.getBoundingClientRect = () =>
+      /** @type {any} */ ({ left: 0, right: 100, top: 0, bottom: HOUR_PX * 24, width: 100, height: HOUR_PX * 24 });
+
+    const onCreateRange = vi.fn();
+    bindGridDrag(win, {
+      isEditable: () => true,
+      onCreateRange,
+      onMoveEvent: vi.fn(),
+      onResizeEvent: vi.fn(),
+    });
+
+    const mk = (type, props = {}) => {
+      const ev = new Event(type, { bubbles: true, cancelable: true });
+      Object.assign(ev, { button: 0, pointerId: 7, pointerType: 'mouse', clientX: 50, clientY: 0, ...props });
+      return ev;
+    };
+
+    // Start drag inside col, release on window outside col
+    col.dispatchEvent(mk('pointerdown', { clientY: 9 * HOUR_PX }));
+    window.dispatchEvent(mk('pointermove', { clientY: 10 * HOUR_PX }));
+    expect(win.querySelector('.calx-ghost')).not.toBeNull();
+    window.dispatchEvent(mk('pointerup', { clientY: 10 * HOUR_PX }));
+    expect(win.querySelector('.calx-ghost')).toBeNull();
+    expect(onCreateRange).toHaveBeenCalledWith('2026-05-06', '09:00', '10:00');
+
+    // Start another drag and trigger window blur -> ghost removed without creating event
+    onCreateRange.mockClear();
+    col.dispatchEvent(mk('pointerdown', { clientY: 11 * HOUR_PX }));
+    window.dispatchEvent(mk('pointermove', { clientY: 12 * HOUR_PX }));
+    expect(win.querySelector('.calx-ghost')).not.toBeNull();
+    window.dispatchEvent(new Event('blur'));
+    expect(win.querySelector('.calx-ghost')).toBeNull();
+    expect(onCreateRange).not.toHaveBeenCalled();
+  });
+
+  it('clears Ask Kib scope and focus chip on auth:logout and rejects URL/multiline drops (Blocker 5 & Hardening 9)', async () => {
+    document.body.innerHTML = `
+      <div id="ai-chat-scope-bar">
+        <button type="button" class="kibc-scope-chip" data-ai-scope="notes" aria-pressed="false">@Notes</button>
+      </div>
+      <div id="ai-chat-mention-menu"></div>
+      <div id="ai-chat-composer-drop" class="kibc-composer">
+        <textarea id="ai-chat-input"></textarea>
+      </div>`;
+    const ai = await import('../components/management/ai.js');
+    const { KibotoEventBus } = await import('../event-bus.js');
+
+    ai.setAiChatScope('notes');
+    ai.setAiChatFocus('/Documents/plan.pdf', 'plan.pdf');
+    expect(ai.getAiChatScope()).toBe('notes');
+    expect(ai.aiChatFocus()?.path).toBe('/Documents/plan.pdf');
+
+    KibotoEventBus.emit('auth:logout');
+    expect(ai.getAiChatScope()).toBeNull();
+    expect(ai.aiChatFocus()).toBeNull();
+    expect(document.getElementById('ai-chat-mention-menu')?.hidden).toBe(true);
+  });
+});

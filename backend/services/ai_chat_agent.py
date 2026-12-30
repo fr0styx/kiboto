@@ -773,6 +773,15 @@ _SAFE_FUNCTIONS = {
 }
 
 
+def _safe_int(val: Any, default: int) -> int:
+    if val is None or isinstance(val, bool):
+        return default
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        return default
+
+
 # Handlers look the tool functions up when called, so tests can patch them here.
 _TOOL_HANDLERS: dict[str, Any] = {
     "get_system_telemetry": lambda a, p: tool_get_system_telemetry(),
@@ -806,26 +815,26 @@ _TOOL_HANDLERS: dict[str, Any] = {
     "get_weather": lambda a, p: tool_get_weather(_arg(a, "location", "city", "query")),
     "search_calendar": lambda a, p: tool_search_calendar(
         _arg(a, "query", "q"),
-        days_ahead=int(a.get("days_ahead")) if a.get("days_ahead") is not None else 14,
-        days_back=int(a.get("days_back")) if a.get("days_back") is not None else 0,
-        limit=int(a.get("limit") or 20),
+        days_ahead=_safe_int(a.get("days_ahead"), 14),
+        days_back=_safe_int(a.get("days_back"), 0),
+        limit=_safe_int(a.get("limit"), 20),
         principal=p,
     ),
     "search_notes": lambda a, p: tool_search_notes(
         _arg(a, "query", "q"),
-        limit=int(a.get("limit") or 10),
+        limit=_safe_int(a.get("limit"), 10),
         principal=p,
     ),
     "search_contacts": lambda a, p: tool_search_contacts(
         _arg(a, "query", "q", "name"),
-        limit=int(a.get("limit") or 10),
+        limit=_safe_int(a.get("limit"), 10),
         principal=p,
     ),
     "search_papers": lambda a, p: tool_search_papers(
         _arg(a, "query", "q"),
         expiring_only=bool(a.get("expiring_only")),
-        expiring_days=int(a.get("expiring_days") or 90),
-        limit=int(a.get("limit") or 10),
+        expiring_days=_safe_int(a.get("expiring_days"), 90),
+        limit=_safe_int(a.get("limit"), 10),
         principal=p,
     ),
 }

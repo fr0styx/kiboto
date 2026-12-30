@@ -290,6 +290,8 @@ export async function load({ fromSwr = null } = {}) {
 /** While phones sync, how often the open window looks for changes made elsewhere (ADR 0026). */
 export const LIVE_MS = 20000;
 let liveTimer = 0;
+/** @type {(() => void) | null} */
+let _cleanupDrag = null;
 
 /** Something is being looked at or typed: a drawer, a menu, Settings or a field. */
 function busy() {
@@ -1511,6 +1513,11 @@ export function closeCalendarApp() {
   state.menu = null;
   state.page = 'main';
   state.q = '';
+  state.nlp = '';
+  if (_cleanupDrag) {
+    _cleanupDrag();
+    _cleanupDrag = null;
+  }
   state.hidden = new Set();
   state.feedList = [];
   state.settingsTab = 'me';
@@ -1570,10 +1577,11 @@ function ensureWindow() {
       showToast(err?.message || t('calx.not_saved', 'That could not be saved.'), 'error');
     }
   };
-  bindGridDrag(w, {
+  _cleanupDrag = bindGridDrag(w, {
     isEditable: (evId) => {
       const evObj = (state.data?.events || []).find((e) => e.id === evId);
       if (!evObj || evObj.busy) return false;
+      if (evObj.end_date && evObj.date && evObj.end_date !== evObj.date) return false;
       const cal = (state.data?.calendars || []).find((c) => c.id === evObj.calendar);
       return Boolean(cal?.can_change);
     },

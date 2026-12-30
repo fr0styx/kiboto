@@ -71,6 +71,15 @@ function isoDate(d) {
 }
 
 /** @param {Date} d @param {number} days */
+/** Builds a local Date only if (y, mo, dy) is an exact valid calendar date (no rollover). */
+function validLocalDate(y, mo, dy) {
+  if (!Number.isInteger(y) || !Number.isInteger(mo) || !Number.isInteger(dy)) return null;
+  if (mo < 1 || mo > 12 || dy < 1 || dy > 31) return null;
+  const d = new Date(y, mo - 1, dy);
+  if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== dy) return null;
+  return d;
+}
+
 function addDaysDate(d, days) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
 }
@@ -269,14 +278,12 @@ export function parseQuickEvent(rawInput, refDate = new Date()) {
     }
   }
 
-  // 6. Extract date: ISO YYYY-MM-DD
+  // 6. Extract date: ISO YYYY-MM-DD (reject impossible dates like 2026-02-30)
   const isoMatch = work.match(/\b(?:on\s+)?(\d{4})-(\d{2})-(\d{2})\b/i);
   if (isoMatch) {
-    const y = Number(isoMatch[1]);
-    const mo = Number(isoMatch[2]);
-    const dy = Number(isoMatch[3]);
-    if (mo >= 1 && mo <= 12 && dy >= 1 && dy <= 31) {
-      targetDate = new Date(y, mo - 1, dy);
+    const d = validLocalDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
+    if (d) {
+      targetDate = d;
       work = `${work.slice(0, isoMatch.index)} ${work.slice(isoMatch.index + isoMatch[0].length)}`.trim();
     }
   }
@@ -307,11 +314,15 @@ export function parseQuickEvent(rawInput, refDate = new Date()) {
       const dayNum = Number(mdMatch ? m[2] : m[1]);
       const yearNum = m[3] ? Number(m[3]) : base.getFullYear();
       const mo = MONTHS[monthName];
-      if (mo && dayNum >= 1 && dayNum <= 31) {
-        let d = new Date(yearNum, mo - 1, dayNum);
-        if (!m[3] && d < base) d = new Date(yearNum + 1, mo - 1, dayNum);
-        targetDate = d;
-        work = `${work.slice(0, m.index)} ${work.slice(m.index + m[0].length)}`.trim();
+      if (mo) {
+        let d = validLocalDate(yearNum, mo, dayNum);
+        if (d && !m[3] && d < base) {
+          d = validLocalDate(yearNum + 1, mo, dayNum);
+        }
+        if (d) {
+          targetDate = d;
+          work = `${work.slice(0, m.index)} ${work.slice(m.index + m[0].length)}`.trim();
+        }
       }
     }
   }

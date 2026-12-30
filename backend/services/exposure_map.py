@@ -254,6 +254,22 @@ def _place_apps(
         if state and "running" not in state and state != "up":
             continue
         cname = str(ctr.get("name") or "").strip().lstrip("/")
+        img = str(ctr.get("image") or "").lower()
+        if "cloudflared" in low or "cloudflared" in img:
+            zones["internet"].append(
+                _item(
+                    f"tunnel:{cname}",
+                    cname,
+                    "service",
+                    "internet",
+                    "public",
+                    can_manage_access=False,
+                    action_target="settings:network",
+                    detail="Cloudflare Tunnel active",
+                    port=None,
+                )
+            )
+            continue
         port = _container_port(ctr)
         if port:
             known_ports.add(port)

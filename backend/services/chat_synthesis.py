@@ -1131,6 +1131,11 @@ def _build_structured_llm_context(tool_results: list[dict[str, Any]]) -> str:
                 f"## Calculation Result:\n- Mathematical Expression: `{expr}`\n- Exact Calculated Value: **`{res_val}`**"
             )
 
+        elif tname in ("search_calendar", "search_notes", "search_contacts", "search_papers"):
+            clean_tr = {k: v for k, v in tr.items() if k not in ("raw", "debug", "summary") and v is not None}
+            framed = json.dumps(clean_tr, default=str)[:2400]
+            blocks.append(f'<structured_entity type="{_attr(tname)}">\n{_as_data(framed)}\n</structured_entity>')
+
         else:
             clean_tr = {k: v for k, v in tr.items() if k not in ("raw", "debug") and v is not None}
             blocks.append(f"## Tool Result ({tname}):\n" + json.dumps(clean_tr, default=str)[:400])
