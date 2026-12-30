@@ -913,6 +913,23 @@
    "deps": [
     "require_scope"
    ],
+   "endpoint": "preview_archive_list",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "no_wake",
+    "path",
+    "principal"
+   ],
+   "path": "/preview/archive-list",
+   "response_model": "ArchiveListOut",
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_subtitles",
    "methods": [
     "GET"

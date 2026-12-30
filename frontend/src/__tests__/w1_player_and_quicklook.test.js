@@ -31,7 +31,7 @@ describe('Cinema / Player Wave 1 controls', () => {
 
   it('clamps audio delay and wires WebAudio DelayNode alongside Night mode', () => {
     expect(clampAudioDelayMs(1500)).toBe(1000);
-    expect(clampAudioDelayMs(-900)).toBe(-500);
+    expect(clampAudioDelayMs(-900)).toBe(0);
     expect(clampAudioDelayMs(150)).toBe(150);
 
     const delayNode = { delayTime: { value: 0 }, connect: vi.fn() };
@@ -126,15 +126,23 @@ describe('Cinema / Player Wave 1 controls', () => {
     aspectBtn.click();
     expect(root.classList.contains('is-fill')).toBe(false);
 
-    // Audio sync inside audio menu
+    // Audio sync inside audio menu (honest non-negative 0..1000 ms; earlier disabled with title at 0 ms)
     const audioBtn = /** @type {HTMLButtonElement} */ (root.querySelector('#kbp-audio-btn'));
     audioBtn.click();
+    const earlier0 = /** @type {HTMLButtonElement | null} */ (root.querySelector('[data-key="async-earlier"]'));
+    expect(earlier0?.disabled).toBe(true);
+    expect(earlier0?.getAttribute('title')).toContain('0 ms');
     const later = /** @type {HTMLElement | null} */ (root.querySelector('[data-key="async-later"]'));
     expect(later).not.toBeNull();
     later?.click();
+    const earlier50 = /** @type {HTMLButtonElement | null} */ (root.querySelector('[data-key="async-earlier"]'));
+    expect(earlier50?.disabled).toBe(false);
     expect(root.querySelector('[data-key="async-zero"]')).not.toBeNull();
     /** @type {HTMLElement | null} */ (root.querySelector('[data-key="async-zero"]'))?.click();
     expect(root.querySelector('[data-key="async-zero"]')).toBeNull();
+    expect(/** @type {HTMLButtonElement | null} */ (root.querySelector('[data-key="async-earlier"]'))?.disabled).toBe(
+      true
+    );
 
     // Touch double-tap right third seeks +10s with right-side pill, left third seeks -10s with left-side pill
     video.getBoundingClientRect = () =>

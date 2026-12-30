@@ -297,3 +297,5 @@ body.phone-shell .kbp-audio-main {
 .kbp-seek-pill.visible { opacity: 1; }
 .kbp-seek-pill[data-side="left"] { left: 16%; }
 .kbp-seek-pill[data-side="right"] { right: 16%; }
+
+.kbp-menu-item:disabled { opacity: 0.45; cursor: not-allowed; }

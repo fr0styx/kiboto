@@ -211,8 +211,14 @@ describe('Cameras Wave 1: camera filter, zones, duration, and event detail modal
     // Video error shows fallback note
     modal?.querySelector('video.cams-ev-video')?.dispatchEvent(new Event('error'));
     expect(modal?.querySelector('[data-cams-ev-noclip]')?.hasAttribute('hidden')).toBe(false);
-    // Escape closes modal
+    // Escape closes modal and pauses/unloads <video>
+    const vid = /** @type {HTMLVideoElement} */ (modal?.querySelector('video.cams-ev-video'));
+    const pauseSpy = vi.spyOn(vid, 'pause').mockImplementation(() => {});
+    const loadSpy = vi.spyOn(vid, 'load').mockImplementation(() => {});
     win.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(pauseSpy).toHaveBeenCalled();
+    expect(loadSpy).toHaveBeenCalled();
+    expect(vid.getAttribute('src')).toBeNull();
     expect(win.querySelector('.cams-ev-modal')).toBeNull();
 
     // Camera select dropdown filters events

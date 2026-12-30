@@ -521,10 +521,18 @@ describe('in-browser slideshow', () => {
       expect(api?.isSlideshow()).toBe(true);
       vw().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
       expect(api?.isSlideshow()).toBe(false);
+      // Hidden tab pauses slideshow automatically
+      btn('slideshow')?.click();
+      expect(api?.isSlideshow()).toBe(true);
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(api?.isSlideshow()).toBe(false);
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
       // Second Escape closes viewer
       key('Escape');
       expect(vw()).toBeNull();
     } finally {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
       vi.useRealTimers();
     }
   });

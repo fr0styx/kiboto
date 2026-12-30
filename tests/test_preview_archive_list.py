@@ -122,3 +122,74 @@ def test_archive_list_security_traversal_symlink_bad_and_asleep(client, auth_hea
         headers=auth_headers,
     )
     assert r_sleep.status_code == 409
+
+
+def test_archive_list_blocks_intermediate_dir_symlink_non_regular_and_bounds_tar_scan(
+    client, auth_headers, arch_root, tmp_path, monkeypatch
+):
+    # 1. Intermediate directory symlink bypass blocked with 403
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret_zip = outside / "secret.zip"
+    _make_zip(secret_zip, count=1)
+    dir_link = arch_root / "sub_link"
+    os.symlink(outside, dir_link)
+    r_inter = client.get(
+        "/api/preview/archive-list",
+        params={"path": str(dir_link / "secret.zip")},
+        headers=auth_headers,
+    )
+    assert r_inter.status_code == 403
+
+    # Also block intermediate symlink pointing inside arch_root
+    real_dir = arch_root / "real_dir"
+    real_dir.mkdir()
+    inside_zip = real_dir / "in.zip"
+    _make_zip(inside_zip, count=1)
+    in_link = arch_root / "in_link"
+    os.symlink(real_dir, in_link)
+    r_in = client.get(
+        "/api/preview/archive-list",
+        params={"path": str(in_link / "in.zip")},
+        headers=auth_headers,
+    )
+    assert r_in.status_code == 403
+
+    # 2. Non-regular file (FIFO) refused with 400 without hanging
+    fifo = arch_root / "pipe.zip"
+    os.mkfifo(fifo)
+    r_fifo = client.get("/api/preview/archive-list", params={"path": str(fifo)}, headers=auth_headers)
+    assert r_fifo.status_code == 400
+
+    # 3. Tar scan stops early at ARCHIVE_LIST_MAX + bounded decompression cap prevents gzip bomb
+    big_tar = arch_root / "many.tar.gz"
+    with tarfile.open(big_tar, "w:gz") as tf:
+        for i in range(510):
+            data = f"item-{i}".encode()
+            ti = tarfile.TarInfo(f"f_{i}.txt")
+            ti.size = len(data)
+            tf.addfile(ti, io.BytesIO(data))
+    r_cap = client.get("/api/preview/archive-list", params={"path": str(big_tar)}, headers=auth_headers)
+    assert r_cap.status_code == 200, r_cap.text
+    b = r_cap.json()
+    assert len(b["entries"]) == 500
+    assert b["truncated"] is True
+
+    # 4. Decompressed byte cap aborts huge tar.gz scan cleanly (returns partial truncated list or 422)
+    bomb = arch_root / "huge_member.tar.gz"
+    payload = b"A" * (128 * 1024)
+    with tarfile.open(bomb, "w:gz") as tf:
+        for i in range(3):
+            ti = tarfile.TarInfo(f"big_{i}.bin")
+            ti.size = len(payload)
+            tf.addfile(ti, io.BytesIO(payload))
+    monkeypatch.setattr(preview_mod, "ARCHIVE_MAX_SCAN_BYTES", 64 * 1024)
+    r_bomb = client.get("/api/preview/archive-list", params={"path": str(bomb)}, headers=auth_headers)
+    assert r_bomb.status_code == 200
+    assert r_bomb.json()["truncated"] is True
+    assert len(r_bomb.json()["entries"]) >= 1
+
+    # Zero entries before scan cap -> 422
+    monkeypatch.setattr(preview_mod, "ARCHIVE_MAX_SCAN_BYTES", 100)
+    r_bomb_0 = client.get("/api/preview/archive-list", params={"path": str(bomb)}, headers=auth_headers)
+    assert r_bomb_0.status_code == 422

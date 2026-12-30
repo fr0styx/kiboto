@@ -5,13 +5,17 @@ Part of backend/api/fs.py, split out by ARC-5."""
 import asyncio
 import calendar
 import errno
+import gzip
 import hashlib
+import io
 import json
 import mimetypes
 import os
+import stat
 import tarfile
 import time
 import zipfile
+import zlib
 from email.utils import formatdate
 from typing import IO, Any, cast
 from urllib.parse import parse_qs
@@ -27,7 +31,7 @@ from backend.api.files.common import _contained, _user_file_headers
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.errors import ApiError, said
-from backend.fsutil import prune_download, resolve_within
+from backend.fsutil import no_link_below, prune_download, resolve_within
 from backend.logging_config import one_line, sanitize_string
 from backend.services import media_info, photo_formats, remote_guard, thumb_prefetch, thumbs, video_compat
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, refuse_private_inside
@@ -848,6 +852,37 @@ media_types = _MEDIA_TYPES
 
 
 ARCHIVE_LIST_MAX = 500
+ARCHIVE_MAX_SCAN_BYTES = 64 * 1024 * 1024
+
+
+class _ScanLimitExceeded(Exception):
+    """Raised when archive scanning exceeds ARCHIVE_MAX_SCAN_BYTES of stream data."""
+
+
+class _BoundedStream(io.RawIOBase):
+    """Wraps a readable binary stream and aborts once more than `limit` bytes are read."""
+
+    def __init__(self, inner: Any, limit: int) -> None:
+        self._inner = inner
+        self._limit = limit
+        self.seen = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def read(self, size: int = -1) -> bytes:
+        data = self._inner.read(size)
+        if data:
+            self.seen += len(data)
+            if self.seen > self._limit:
+                raise _ScanLimitExceeded()
+        return data
+
+    def readinto(self, b: Any) -> int:
+        data = self.read(len(b))
+        n = len(data)
+        b[:n] = data
+        return n
 
 
 class ArchiveEntryOut(BaseModel):
@@ -898,32 +933,51 @@ def _list_archive_entries(path: str, no_wake: bool, principal: AuthenticatedPrin
     remote_guard.require_reachable(path)
     if no_wake and _drive_asleep(path):
         raise_drive_asleep(path)
+
+    norm_path = os.path.normpath(str(path or "").strip())
     target = _contained(path, must_exist=True)
-    if os.path.islink(os.path.normpath(str(path or ""))):
+    matched_root = next((r for r in ALLOWED_BROWSE_ROOTS if resolve_within(norm_path, [r]) == target), None)
+    if not matched_root or not no_link_below(matched_root, norm_path):
         raise HTTPException(status_code=403, detail="Symlinks are not allowed.")
-    if os.path.isdir(target):
+    if os.path.isdir(norm_path):
         raise HTTPException(status_code=400, detail="Cannot list a directory as an archive.")
-    kind = _archive_kind(target)
+    kind = _archive_kind(norm_path)
     if not kind:
         raise HTTPException(status_code=400, detail="Unsupported archive format.")
 
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
-        fd = os.open(target, flags)
+        fd = os.open(norm_path, flags)
     except OSError as e:
         if e.errno == errno.ELOOP:
             raise HTTPException(status_code=403, detail="Symlinks are not allowed.") from e
         raise HTTPException(status_code=404, detail="Path does not exist.") from e
 
+    try:
+        st = os.fstat(fd)
+        if stat.S_ISDIR(st.st_mode):
+            raise HTTPException(status_code=400, detail="Cannot list a directory as an archive.")
+        if not stat.S_ISREG(st.st_mode):
+            raise HTTPException(status_code=400, detail="Only regular archive files can be listed.")
+    except HTTPException:
+        os.close(fd)
+        raise
+    except OSError as e:
+        os.close(fd)
+        raise HTTPException(status_code=404, detail="Path does not exist.") from e
+
     entries: list[dict[str, Any]] = []
     total_entries = 0
     total_size = 0
+    truncated = False
     try:
         with os.fdopen(fd, "rb") as fh:
             if kind == "zip":
                 with zipfile.ZipFile(fh, "r") as zf:
-                    for info in zf.infolist():
-                        total_entries += 1
+                    infos = zf.infolist()
+                    total_entries = len(infos)
+                    truncated = total_entries > ARCHIVE_LIST_MAX
+                    for info in infos:
                         size = max(0, int(info.file_size))
                         total_size += size
                         if len(entries) < ARCHIVE_LIST_MAX:
@@ -937,13 +991,18 @@ def _list_archive_entries(path: str, no_wake: bool, principal: AuthenticatedPrin
                                 }
                             )
             else:
-                mode = "r:gz" if kind == "tgz" else "r:"
-                with tarfile.open(fileobj=fh, mode=mode) as tf:
-                    for member in tf:
-                        total_entries += 1
-                        size = max(0, int(member.size))
-                        total_size += size
-                        if len(entries) < ARCHIVE_LIST_MAX:
+                raw_stream: Any = gzip.GzipFile(fileobj=fh, mode="rb") if kind == "tgz" else fh
+                bounded = _BoundedStream(raw_stream, ARCHIVE_MAX_SCAN_BYTES)
+                try:
+                    with tarfile.open(fileobj=bounded, mode="r|") as tf:
+                        for member in tf:
+                            if len(entries) >= ARCHIVE_LIST_MAX:
+                                truncated = True
+                                total_entries += 1
+                                break
+                            size = max(0, int(member.size))
+                            total_entries += 1
+                            total_size += size
                             entries.append(
                                 {
                                     "name": _clean_archive_name(member.name),
@@ -953,7 +1012,17 @@ def _list_archive_entries(path: str, no_wake: bool, principal: AuthenticatedPrin
                                     "mtime": float(member.mtime) if member.mtime else None,
                                 }
                             )
-    except (zipfile.BadZipFile, tarfile.TarError, EOFError, OSError, ValueError) as e:
+                except _ScanLimitExceeded as e:
+                    if entries:
+                        truncated = True
+                    else:
+                        raise HTTPException(status_code=422, detail="Archive exceeds preview scan limit.") from e
+                finally:
+                    if kind == "tgz":
+                        raw_stream.close()
+    except HTTPException:
+        raise
+    except (zipfile.BadZipFile, tarfile.TarError, zlib.error, EOFError, OSError, ValueError) as e:
         raise HTTPException(status_code=422, detail="Archive could not be read.") from e
 
     return {
@@ -964,7 +1033,7 @@ def _list_archive_entries(path: str, no_wake: bool, principal: AuthenticatedPrin
         "entries": entries,
         "total_entries": total_entries,
         "total_size": total_size,
-        "truncated": total_entries > ARCHIVE_LIST_MAX,
+        "truncated": truncated,
     }
 
 

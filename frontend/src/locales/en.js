@@ -23757,4 +23757,6 @@ export default {
   "ql.archive_empty": "This archive is empty.",
   "ql.json_items": "{count, plural, one {# item} other {# items}}",
   "ql.json_keys": "{count, plural, one {# key} other {# keys}}",
+  "player.audio_sync_min": "Audio delay is already at 0 ms",
+  "player.audio_sync_max": "Audio delay is at the 1000 ms maximum",
 };

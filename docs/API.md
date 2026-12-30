@@ -300,7 +300,7 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/cameras` | any of `shares:read`, `storage:read`, `system:view` | Whether Frigate is installed and running, and its cameras |
 | `GET` | `/api/v1/cameras/events` | any of `shares:read`, `storage:read`, `system:view` | What Frigate saw lately, newest first: all tracked labels or one of them, on every camera or one |
-| `GET` | `/api/v1/cameras/events/{event_id}/clip.mp4` | any of `shares:read`, `storage:read`, `system:view` | Stream an event's MP4 clip, verified against per-camera access rules |
+| `GET` | `/api/v1/cameras/events/{event_id}/clip.mp4` | any of `shares:read`, `storage:read`, `system:view` | Stream an event's MP4 clip (with byte-range support), verified against per-camera access rules |
 | `GET` | `/api/v1/cameras/events/{event_id}/snapshot.jpg` | any of `shares:read`, `storage:read`, `system:view` | An event's HD snapshot, verified against per-camera access rules |
 | `GET` | `/api/v1/cameras/events/{event_id}/thumbnail` | any of `shares:read`, `storage:read`, `system:view` | An event's immutable small picture, cached privately for 24h with ETag / 304 support |
 | `GET` | `/api/v1/cameras/live/{camera}` | any of `shares:read`, `storage:read`, `system:view` | The camera's newest picture, for the live view (the window asks again every few seconds) |

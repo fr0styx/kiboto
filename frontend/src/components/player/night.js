@@ -26,7 +26,7 @@ function audioContextClass() {
  * The browser's night mode for one media element: set(on) routes it through the compressor or
  * straight on; destroy() closes the audio context. Returns null when this browser has no Web Audio.
  */
-export const AUDIO_DELAY_MIN_MS = -500;
+export const AUDIO_DELAY_MIN_MS = 0;
 export const AUDIO_DELAY_MAX_MS = 1000;
 
 export function clampAudioDelayMs(ms) {

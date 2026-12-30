@@ -327,6 +327,16 @@ function closeEventModal(win = document.getElementById(WIN_ID)) {
   if (!win) return false;
   const back = win.querySelector('[data-cams-ev-back]');
   if (!back) return false;
+  const video = /** @type {HTMLVideoElement | null} */ (back.querySelector('video'));
+  if (video) {
+    try {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    } catch {
+      // jsdom or detached media element
+    }
+  }
   back.remove();
   const ret = _evReturnFocus;
   _evReturnFocus = null;

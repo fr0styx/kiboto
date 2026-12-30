@@ -23757,4 +23757,6 @@ export default {
   "ql.archive_empty": "此压缩包为空。",
   "ql.json_items": "{count} 项",
   "ql.json_keys": "{count} 个键",
+  "player.audio_sync_min": "音频延迟已为 0 毫秒",
+  "player.audio_sync_max": "音频延迟已达到 1000 毫秒上限",
 };

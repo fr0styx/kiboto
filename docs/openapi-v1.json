@@ -106172,7 +106172,7 @@
   },
   "/api/v1/cameras/events/{event_id}/clip.mp4": {
    "get": {
-    "description": "Stream an event's MP4 clip, verified against per-camera access rules.",
+    "description": "Stream an event's MP4 clip (with byte-range support), verified against per-camera access rules.",
     "operationId": "camera_event_clip_api_v1_cameras_events__event_id__clip_mp4_get",
     "parameters": [
      {
@@ -106191,6 +106191,12 @@
        "video/mp4": {}
       },
       "description": "Successful Response"
+     },
+     "206": {
+      "content": {
+       "video/mp4": {}
+      },
+      "description": "Partial Content"
      },
      "401": {
       "$ref": "#/components/responses/Unauthorized"

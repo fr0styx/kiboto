@@ -56,6 +56,7 @@ MAX_ANSWER = 8_000_000
 FOUND_FOR_S = 60.0  # how long "Frigate is installed" is kept for Start's list (/api/auth/me)
 BASE_TTL_S = 45.0  # cache Frigate's internal URL across thumbnail/event bursts
 _EVENT = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._\-]{1,120}$")
+_RANGE_RE = re.compile(r"^bytes=\d*-\d*$")
 _FOUND: dict[str, float] = {"at": -1e9, "yes": 0.0}
 _BASE_CACHE: dict[str, Any] = {"at": -1e9, "url": ""}
 # tests put an httpx.MockTransport here: Frigate is never reached for real in tests
@@ -318,35 +319,62 @@ def snapshot(event_id: str, cams: set[str] | None = None) -> tuple[bytes, str]:
     return _picture(f"/api/events/{event_id}/snapshot.jpg")
 
 
-def open_clip(event_id: str, cams: set[str] | None = None) -> tuple[Iterator[bytes], str]:
-    """Stream an event's MP4 clip (bounded at MAX_CLIP) after verifying camera access."""
+def open_clip(
+    event_id: str, cams: set[str] | None = None, range_header: str | None = None
+) -> tuple[Iterator[bytes], str, int, dict[str, str]]:
+    """Stream an event's MP4 clip (bounded at MAX_CLIP, relaying single-range requests) after verifying access."""
     _require_event_access(event_id, cams)
+    base = _base()
+    req_headers: dict[str, str] = {}
+    raw_range = str(range_header or "").strip()
+    if raw_range and _RANGE_RE.match(raw_range):
+        req_headers["Range"] = raw_range
+
     client = httpx.Client(timeout=CLIP_TIMEOUT_S, transport=TRANSPORT, follow_redirects=False)
     try:
-        cm = client.stream("GET", _base() + f"/api/events/{event_id}/clip.mp4")
+        cm = client.stream("GET", base + f"/api/events/{event_id}/clip.mp4", headers=req_headers)
         r = cm.__enter__()
     except httpx.HTTPError as e:
         client.close()
         clear_base_cache()
         raise CamerasError("Frigate does not answer. Is it running?") from e
+    except Exception:
+        client.close()
+        raise
+
     if r.status_code == 404:
         cm.__exit__(None, None, None)
         client.close()
         raise NotFound("Frigate has no such camera or event.")
+    if r.status_code == 416:
+        relay_416: dict[str, str] = {"Accept-Ranges": "bytes"}
+        if r.headers.get("content-range"):
+            relay_416["Content-Range"] = str(r.headers["content-range"])
+        cm.__exit__(None, None, None)
+        client.close()
+        return iter(()), "video/mp4", 416, relay_416
+
     kind = str(r.headers.get("content-type") or "").split(";")[0].strip().lower()
     clen_raw = str(r.headers.get("content-length") or "").strip()
     clen = int(clen_raw) if clen_raw.isdigit() else None
     if (
-        r.status_code != 200
+        r.status_code not in (200, 206)
         or (clen is not None and clen > MAX_CLIP)
         or kind not in ("video/mp4", "application/octet-stream")
     ):
         code = r.status_code
         cm.__exit__(None, None, None)
         client.close()
-        if code != 200:
+        if code not in (200, 206):
             raise CamerasError(f"Frigate answered {code}.")
         raise CamerasError("Frigate's answer was not a video clip.")
+
+    status_code = r.status_code
+    relay_headers: dict[str, str] = {"Accept-Ranges": "bytes"}
+    if r.headers.get("content-range"):
+        relay_headers["Content-Range"] = str(r.headers["content-range"])
+    if clen is not None:
+        relay_headers["Content-Length"] = str(clen)
 
     def _chunks() -> Iterator[bytes]:
         sent = 0
@@ -365,4 +393,4 @@ def open_clip(event_id: str, cams: set[str] | None = None) -> tuple[Iterator[byt
             cm.__exit__(None, None, None)
             client.close()
 
-    return _chunks(), "video/mp4"
+    return _chunks(), "video/mp4", status_code, relay_headers

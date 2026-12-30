@@ -117,6 +117,10 @@ describe('viewer kit', () => {
     expect(tree).toContain('ql-json-bool');
     expect(tree).toContain('ql-json-null');
     expect(renderJsonTree('{broken')).toBeNull();
+    let deepObj = { leaf: 1 };
+    for (let i = 0; i < 65; i += 1) deepObj = { nested: deepObj };
+    const deepHtml = renderJsonTree(JSON.stringify(deepObj));
+    expect(deepHtml).toContain('…');
     expect(isListableArchiveName('a.tar.gz')).toBe(true);
     expect(isListableArchiveName('a.rar')).toBe(false);
     expect(isPreviewableName('data.csv')).toBe(true);

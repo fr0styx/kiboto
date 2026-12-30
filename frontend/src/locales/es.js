@@ -23757,4 +23757,6 @@ export default {
   "ql.archive_empty": "Este archivo comprimido está vacío.",
   "ql.json_items": "{count, plural, one {# elemento} other {# elementos}}",
   "ql.json_keys": "{count, plural, one {# clave} other {# claves}}",
+  "player.audio_sync_min": "El retraso de audio ya está en 0 ms",
+  "player.audio_sync_max": "El retraso de audio alcanzó el máximo de 1000 ms",
 };

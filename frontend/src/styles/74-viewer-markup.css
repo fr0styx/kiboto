@@ -33,7 +33,7 @@
 .quicklook-modal-overlay .ql-json-key { color: var(--kb-text-accent); font-weight: 600; }
 .quicklook-modal-overlay .ql-json-str { color: var(--kb-text-ok); }
 .quicklook-modal-overlay .ql-json-num { color: var(--kb-text-warn); }
-.quicklook-modal-overlay .ql-json-bool { color: var(--brand); font-weight: 600; }
+.quicklook-modal-overlay .ql-json-bool { color: var(--lt-ink-brand, var(--brand)); font-weight: 600; }
 .quicklook-modal-overlay .ql-json-null,
 .quicklook-modal-overlay .ql-json-meta,
 .quicklook-modal-overlay .ql-json-punct { color: var(--muted); }

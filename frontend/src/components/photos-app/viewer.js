@@ -673,9 +673,14 @@ function createViewer(host, list, start) {
   });
   const resize = new ResizeObserver(() => setView(S.view));
   resize.observe(stage);
+  const onVis = () => {
+    if (document.hidden) stopSlideshow();
+  };
+  document.addEventListener('visibilitychange', onVis);
 
   /** Back to the view behind; `redraw` false when another viewer takes over at once. */
   function close(redraw = true) {
+    document.removeEventListener('visibilitychange', onVis);
     stopSlideshow();
     flushTurn();
     ungesture();

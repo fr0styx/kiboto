@@ -23757,4 +23757,6 @@ export default {
   "ql.archive_empty": "Dieses Archiv ist leer.",
   "ql.json_items": "{count, plural, one {# Element} other {# Elemente}}",
   "ql.json_keys": "{count, plural, one {# Schlüssel} other {# Schlüssel}}",
+  "player.audio_sync_min": "Die Tonverzögerung liegt bereits bei 0 ms",
+  "player.audio_sync_max": "Die Tonverzögerung hat das Maximum von 1000 ms erreicht",
 };

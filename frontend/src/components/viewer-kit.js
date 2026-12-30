@@ -407,9 +407,11 @@ export function renderJsonTree(text, { itemsLabel = (n) => `${n} items`, keysLab
   } catch {
     return null;
   }
+  const MAX_DEPTH = 48;
   const renderVal = (val, key, depth) => {
     const keyHtml =
       key !== null ? `<span class="ql-json-key">"${esc(key)}"</span><span class="ql-json-punct">: </span>` : '';
+    if (depth > MAX_DEPTH) return `<div class="ql-json-leaf">${keyHtml}<span class="ql-json-meta">…</span></div>`;
     if (val === null) return `<div class="ql-json-leaf">${keyHtml}<span class="ql-json-null">null</span></div>`;
     const kind = typeof val;
     if (kind === 'string')

@@ -6,6 +6,7 @@ import { audioPlaysHere, codecName } from '../media-support.js';
 import { closeMenu, openMenu } from './menu.js';
 import { formatDuration } from '../media-support.js';
 import { chapterAt } from './timeline.js';
+import { AUDIO_DELAY_MAX_MS, AUDIO_DELAY_MIN_MS } from './night.js';
 import { savePrefs } from './prefs.js';
 import { audioTracks, defaultAudio } from './plan.js';
 import { langName, normLang } from './subtitles.js';
@@ -81,39 +82,47 @@ export function audioMenu(P, btn, focusKey = null) {
   }
   sections.push({ title: t('player.night_title', 'Night mode'), items: [nightItem(P)] });
   if (typeof P.nudgeAudioDelay === 'function') {
-    const ms = Number(P.audioDelayMs?.() || 0);
-    const msText = `${ms > 0 ? '+' : ms < 0 ? '−' : ''}${Math.abs(ms)}`;
+    const ms = Math.max(AUDIO_DELAY_MIN_MS, Number(P.audioDelayMs?.() || 0));
+    const msText = ms > 0 ? `+${ms} ms` : '0 ms';
     const reopen = (key, fn) => () => {
       fn();
       closeMenu();
       audioMenu(P, btn, key);
     };
+    const atMin = ms <= AUDIO_DELAY_MIN_MS;
+    const atMax = ms >= AUDIO_DELAY_MAX_MS;
     const syncItems = [
       {
         label: t('player.audio_sync_earlier', '50 ms earlier'),
-        hint: ms ? `${msText} ms` : '',
+        hint: msText,
         radio: false,
         key: 'async-earlier',
         keepOpen: true,
-        onSelect: reopen('async-earlier', () => P.nudgeAudioDelay(-50)),
+        disabled: atMin,
+        title: atMin ? t('player.audio_sync_min', 'Audio delay is already at 0 ms') : '',
+        onSelect: reopen(ms - 50 <= AUDIO_DELAY_MIN_MS ? 'async-later' : 'async-earlier', () => P.nudgeAudioDelay(-50)),
       },
       {
         label: t('player.audio_sync_later', '50 ms later'),
-        hint: ms ? `${msText} ms` : '',
+        hint: msText,
         radio: false,
         key: 'async-later',
         keepOpen: true,
-        onSelect: reopen('async-later', () => P.nudgeAudioDelay(50)),
+        disabled: atMax,
+        title: atMax ? t('player.audio_sync_max', 'Audio delay is at the 1000 ms maximum') : '',
+        onSelect: reopen(ms + 50 >= AUDIO_DELAY_MAX_MS ? 'async-earlier' : 'async-later', () => P.nudgeAudioDelay(50)),
       },
     ];
-    if (ms) {
+    if (ms > 0) {
       syncItems.push({
         label: t('player.sync_zero', 'Reset timing'),
         hint: '',
         radio: false,
         key: 'async-zero',
         keepOpen: true,
-        onSelect: reopen('async-earlier', () => P.nudgeAudioDelay(0)),
+        disabled: false,
+        title: '',
+        onSelect: reopen('async-later', () => P.nudgeAudioDelay(0)),
       });
     }
     sections.push({ title: t('player.audio_sync_title', 'Audio sync'), items: syncItems });

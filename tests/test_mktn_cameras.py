@@ -532,3 +532,57 @@ def test_event_snapshot_and_clip_proxy_enforce_rbac_validation_and_headers(clien
     assert client.get("/api/cameras/events/ev-big/clip.mp4", headers=auth_headers).status_code == 502
     bounded = client.get("/api/cameras/events/ev-stream/clip.mp4", headers=auth_headers)
     assert bounded.status_code == 200 and bounded.content == b"01234567"
+
+
+def test_event_clip_relays_byte_ranges_and_ignores_invalid_range(client, auth_headers, frigate, monkeypatch):
+    seen_ranges: list[str | None] = []
+
+    def range_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/events/1765800000.1-ab/clip.mp4":
+            rng = request.headers.get("range")
+            seen_ranges.append(rng)
+            if rng == "bytes=0-7":
+                return httpx.Response(
+                    206,
+                    content=b"01234567",
+                    headers={
+                        "content-type": "video/mp4",
+                        "content-range": "bytes 0-7/16",
+                        "content-length": "8",
+                    },
+                )
+            if rng == "bytes=999-1000":
+                return httpx.Response(416, headers={"content-range": "bytes */16"})
+            return httpx.Response(
+                200,
+                content=b"0123456789abcdef",
+                headers={"content-type": "video/mp4", "content-length": "16"},
+            )
+        return frigate["fake"].handler(request)
+
+    monkeypatch.setattr(cams, "TRANSPORT", httpx.MockTransport(range_handler))
+
+    r206 = client.get(
+        "/api/cameras/events/1765800000.1-ab/clip.mp4",
+        headers={**auth_headers, "Range": "bytes=0-7"},
+    )
+    assert r206.status_code == 206
+    assert r206.content == b"01234567"
+    assert r206.headers["accept-ranges"] == "bytes"
+    assert r206.headers["content-range"] == "bytes 0-7/16"
+    assert r206.headers["cache-control"] == "private, max-age=300"
+
+    r416 = client.get(
+        "/api/cameras/events/1765800000.1-ab/clip.mp4",
+        headers={**auth_headers, "Range": "bytes=999-1000"},
+    )
+    assert r416.status_code == 416
+    assert r416.headers["content-range"] == "bytes */16"
+
+    # Malformed or multi-range header is not forwarded
+    r_bad = client.get(
+        "/api/cameras/events/1765800000.1-ab/clip.mp4",
+        headers={**auth_headers, "Range": "bytes=0-1, 2-3"},
+    )
+    assert r_bad.status_code == 200
+    assert seen_ranges[-1] is None

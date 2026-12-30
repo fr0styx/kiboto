@@ -203,22 +203,26 @@ async def camera_event_snapshot(
     "/events/{event_id}/clip.mp4",
     dependencies=[READ],
     response_class=StreamingResponse,
-    responses={200: {"content": {"video/mp4": {}}}},
+    responses={200: {"content": {"video/mp4": {}}}, 206: {"content": {"video/mp4": {}}}},
 )
 async def camera_event_clip(
     event_id: str,
+    request: Request,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> StreamingResponse:
-    """Stream an event's MP4 clip, verified against per-camera access rules."""
+    """Stream an event's MP4 clip (with byte-range support), verified against per-camera access rules."""
     seen = _seer(principal)
     try:
-        chunks, kind = await asyncio.to_thread(cams.open_clip, event_id, seen)
+        chunks, kind, status_code, relay_headers = await asyncio.to_thread(
+            cams.open_clip, event_id, seen, request.headers.get("range")
+        )
     except cams.CamerasError as e:
         raise _refused(e) from e
     return StreamingResponse(
         iterate_in_threadpool(chunks),
+        status_code=status_code,
         media_type=kind,
-        headers={"Cache-Control": EVENT_MEDIA_CACHE, "X-Content-Type-Options": "nosniff"},
+        headers={**relay_headers, "Cache-Control": EVENT_MEDIA_CACHE, "X-Content-Type-Options": "nosniff"},
     )
 
 
