@@ -1361,7 +1361,7 @@ def _with_acks(dev_name: str, detail: dict) -> dict:
         serials = ([serial] if "standby" not in serial.lower() else []) + _drive_serials(dev_name)
         detail["drive_health"] = drive_acks.apply_acks(health, *serials)
     except (OSError, ValueError, RuntimeError):
-        logger.debug("backend.hardware.disks._with_acks: kept the stored verdict for %s", dev_name, exc_info=True)
+        logger.debug("backend.hardware.disks._with_acks: kept the stored verdict", exc_info=True)
     return detail
 
 
