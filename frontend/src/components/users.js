@@ -49,7 +49,10 @@ export function openModal(modal) {
   if (!modal) return;
   if (modal.tagName === 'DIALOG' || modal.classList.contains('kb-dialog')) {
     openCanvasDialog(/** @type {HTMLDialogElement} */ (modal));
-    const firstInput = modal.querySelector('input:not([disabled]), select:not([disabled]), button:not([disabled])');
+    const firstInput =
+      modal.querySelector(
+        'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])'
+      ) || modal.querySelector('button:not([disabled]):not(.kb-dialog-close)');
     if (firstInput) setTimeout(() => /** @type {HTMLElement} */ (firstInput).focus(), 50);
     return;
   }
@@ -197,24 +200,25 @@ function bindUserModals() {
       };
     });
 
-  // Close modals on clicking outer backdrop
+  // Non-dialog fallback overlays still get backdrop + Escape; native <dialog class="kb-dialog"> is owned by kb-dialog.js
   PERSON_DIALOGS.forEach((id) => {
     const el = document.getElementById(id);
-    if (el) {
+    if (el && el.tagName !== 'DIALOG' && !el.classList.contains('kb-dialog')) {
       el.onclick = (e) => {
         if (e.target === el) closeModal(el);
       };
     }
   });
 
-  // Escape key closes open user modals
   if (!_userEscBound) {
     _userEscBound = true;
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         PERSON_DIALOGS.forEach((id) => {
           const el = document.getElementById(id);
-          if (el && el.classList.contains('open')) closeModal(el);
+          if (el && el.tagName !== 'DIALOG' && !el.classList.contains('kb-dialog') && el.classList.contains('open')) {
+            closeModal(el);
+          }
         });
       }
     });
@@ -737,7 +741,7 @@ export async function start2FASetup() {
   const stepVerify = document.getElementById('mfa-step-verify');
   const stepSuccess = document.getElementById('mfa-step-success');
 
-  stepVerify.style.display = 'block';
+  stepVerify.style.display = '';
   stepSuccess.style.display = 'none';
   qrContainer.innerHTML =
     '<div class="udg-qr-loading">' + escapeHtml(t('users.2fa_preparing', 'Preparing the key…')) + '</div>';
@@ -780,7 +784,7 @@ export async function start2FASetup() {
           const verifyData = await verifyRes.json();
           if (verifyRes.ok) {
             stepVerify.style.display = 'none';
-            stepSuccess.style.display = 'block';
+            stepSuccess.style.display = '';
 
             const codesContainer = document.getElementById('mfa-recovery-codes-list');
             if (codesContainer && Array.isArray(verifyData.recovery_codes)) {

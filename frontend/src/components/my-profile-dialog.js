@@ -1,6 +1,4 @@
 /**
-import { addLateIcons } from '../icons/late-icons.js';
-addLateIcons();
  * My account's Edit profile dialog: the person's display name, their e-mail address (adults; a new
  * one takes the current password), their picture (an upload or one of their own photos cut to a
  * circle, one of Kiboto's ready-made pictures, or none) and the colour of their initial.
@@ -12,6 +10,8 @@ import { html, raw } from '../html.js';
 import { AVATAR_COLORS, avatarHtml } from './session.js';
 import { openCropper } from './avatar-cropper.js';
 import { openCanvasDialog, closeCanvasDialog } from './kb-dialog.js';
+import { addLateIcons } from '../icons/late-icons.js';
+addLateIcons();
 
 /** Roles whose own e-mail address is an adult's to change (backend/api/my_profile.py NO_EMAIL). */
 export const NO_EMAIL = ['kid'];

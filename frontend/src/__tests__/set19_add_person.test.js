@@ -67,7 +67,7 @@ describe('Add a person in three steps (SET-19)', () => {
     document.getElementById('opener')?.focus();
     const onDone = vi.fn();
     await ap.openAddPerson({ onDone });
-    expect(form().getAttribute('role')).toBe('dialog');
+    expect(form().closest('dialog')?.tagName).toBe('DIALOG');
     expect(form().textContent).toContain('Step 1 of 3: Who');
     await submit(); // no name yet
     expect(showToast).toHaveBeenCalledWith('Write their name first.', 'error');

@@ -2,7 +2,7 @@
    page: a header, then sections (a small heading over a card of rows: the label and its lines on the left,
    the control on the right), and a footer that stays in view. The window takes Appearance's glass. The
    parts were drawn in Cinema settings before, whose sheet does not load here. Tokens only. */
-dialog.mus-dialog:modal { max-width: min(680px, calc(100vw - 32px)); max-height: min(86vh, 820px); padding: 0; overflow: hidden; }
+dialog.mus-dialog:not(.kb-sheet--side):modal { max-width: min(680px, calc(100vw - 32px)); max-height: min(86dvh, 820px); padding: 0; overflow: hidden; }
 dialog.mus-dialog { background: rgba(var(--win-tint), var(--win-glass)); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
 .mus-dialog[open] { display: flex; flex-direction: column; }
 .mus-head { flex: none; padding: 18px 24px 12px; }

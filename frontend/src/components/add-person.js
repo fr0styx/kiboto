@@ -250,8 +250,7 @@ export async function openAddPerson({ onDone } = {}, doc = document) {
   const dlg = /** @type {HTMLDialogElement} */ (doc.createElement('dialog'));
   dlg.className = 'kb-dialog ap-modal';
   dlg.setAttribute('aria-labelledby', 'ap-title');
-  dlg.innerHTML =
-    '<form class="ap-dialog kb-dialog-form" role="dialog" aria-modal="true" aria-labelledby="ap-title" novalidate></form>';
+  dlg.innerHTML = '<form class="ap-dialog kb-dialog-form" novalidate></form>';
   doc.body.append(dlg);
   const form = /** @type {HTMLFormElement} */ (dlg.firstElementChild);
   let st = newState();

@@ -368,3 +368,84 @@ describe('PR 3 — Music Settings, Docker Hygiene & AI / Kib Settings', () => {
     expect(wrap.querySelectorAll('input.sth-switch[role="switch"]').length).toBe(2);
   });
 });
+
+describe('PR 3 — Review regression guards (timezone dismiss, 2FA flex step, self-contained switches, late icons)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+    localStorage.clear();
+  });
+
+  it('resets unsaved timezone selection when #tz-picker-dialog is dismissed without saving', async () => {
+    document.body.innerHTML = mgmtHtml;
+    const widgets = await import('../components/widgets.js');
+    widgets.initTimezoneControls();
+
+    const pill = document.getElementById('modal-tz-active-pill');
+    const initialPill = pill?.textContent;
+
+    const sheet = /** @type {HTMLDialogElement} */ (document.getElementById('tz-picker-dialog'));
+    document.getElementById('btn-tz-change').click();
+    await flush();
+    expect(sheet.hasAttribute('open') || sheet.open).toBe(true);
+
+    // Select a different timezone without saving
+    const altRow = document.querySelector('#tz-items-list [data-tz-id="UTC"]');
+    expect(altRow).not.toBeNull();
+    /** @type {HTMLElement} */ (altRow).click();
+    expect(pill?.textContent).toContain('UTC');
+
+    // Dismiss via native Escape / cancel event without clicking Save
+    sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await flush();
+    expect(sheet.hasAttribute('open')).toBe(false);
+    expect(pill?.textContent).toBe(initialPill);
+    widgets.closeTimezoneModal();
+  });
+
+  it('keeps .kb-dialog-step flex layout (never style.display = block) across 2FA setup steps and loads addLateIcons in my-profile-dialog', async () => {
+    const mpSrc = readFileSync(resolve(ROOT, 'frontend/src/components/my-profile-dialog.js'), 'utf8');
+    // addLateIcons must be top-level executable code, not inside JSDoc comment
+    expect(mpSrc).toMatch(/^import \{ addLateIcons \} from '\.\.\/icons\/late-icons\.js';\naddLateIcons\(\);/m);
+
+    const sheetCss = readFileSync(resolve(ROOT, 'frontend/src/styles/sheet-lazy.css'), 'utf8');
+    expect(sheetCss).toContain(':is(dialog.kb-dialog, dialog.kb-sheet) .sth-switch');
+
+    const musicCss = readFileSync(resolve(ROOT, 'frontend/src/styles/music-settings-lazy.css'), 'utf8');
+    expect(musicCss).not.toContain('dialog.mus-dialog:modal { max-width:');
+    expect(musicCss).toContain('dialog.mus-dialog:not(.kb-sheet--side):modal');
+
+    document.body.innerHTML = userDialogsHtml;
+    const { apiFetch } = await import('../api.js');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      /** @type {any} */ ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          qr_svg: '<svg viewBox="0 0 33 33"></svg>',
+          secret: 'TESTSECRET',
+          recovery_codes: ['CODE-1', 'CODE-2'],
+        }),
+      })
+    );
+    expect(typeof apiFetch).toBe('function');
+
+    const users = await import('../components/users.js');
+    await users.start2FASetup();
+    const stepVerify = document.getElementById('mfa-step-verify');
+    const stepSuccess = document.getElementById('mfa-step-success');
+    expect(stepVerify?.style.display).toBe('');
+    expect(stepSuccess?.style.display).toBe('none');
+
+    // Submit verification code -> transitions to stepSuccess with style.display = '' (preserves flex sticky footer)
+    /** @type {HTMLInputElement} */ (document.getElementById('mfa-current-password')).value = 'SecretPass123!';
+    /** @type {HTMLInputElement} */ (document.getElementById('mfa-verify-code')).value = '123456';
+    document.getElementById('form-verify-2fa')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    await flush();
+    expect(stepVerify?.style.display).toBe('none');
+    expect(stepSuccess?.style.display).toBe('');
+    expect(document.querySelectorAll('#mfa-recovery-codes-list .udg-recovery-code').length).toBe(2);
+    users.closeModal(document.getElementById('modal-setup-2fa'));
+  });
+});

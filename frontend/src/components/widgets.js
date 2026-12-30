@@ -3061,9 +3061,24 @@ import('./session.js') // signed in before this module loaded
   })
   .catch(() => {});
 
+let _tzPickerSaved = false;
+
+function openTzPickerSheet(sheet) {
+  if (!sheet || sheet.open) return;
+  _tzPickerSaved = false;
+  const handleDismiss = () => {
+    clearTzSearchTimer();
+    if (!_tzPickerSaved) resetTimezoneChoice();
+    _tzPickerSaved = false;
+  };
+  import('./kb-dialog.js')
+    .then((m) => m.openCanvasDialog(sheet, { onClose: handleDismiss }))
+    .catch(() => sheet.setAttribute('open', ''));
+}
+
 export async function openTimezoneModal() {
   if (typeof window.openManagementWindow === 'function') {
-    window.openManagementWindow('mgmt-sec-system-group', 'mgmt-pane-language'); // Settings since APP-C
+    await window.openManagementWindow('mgmt-sec-system-group', 'mgmt-pane-language'); // Settings since APP-C
   }
   // The pop-up is part of Mission Control's markup, inserted when first needed (FE-04)
   let modal = document.getElementById('modal-clock-timezone');
@@ -3082,9 +3097,7 @@ export async function openTimezoneModal() {
   _tzActiveRegion = 'all';
 
   const sheet = /** @type {HTMLDialogElement | null} */ (document.getElementById('tz-picker-dialog'));
-  if (sheet && !sheet.open) {
-    import('./kb-dialog.js').then((m) => m.openCanvasDialog(sheet)).catch(() => sheet.setAttribute('open', ''));
-  }
+  openTzPickerSheet(sheet);
 
   const searchInput = /** @type {HTMLInputElement} */ (document.getElementById('tz-search-input'));
   if (searchInput) searchInput.value = '';
@@ -3128,6 +3141,10 @@ window.initTimezoneControls = initTimezoneControls;
 
 export function closeTimezoneModal() {
   clearTzSearchTimer();
+  if (_tzPreviewTimer) {
+    clearInterval(_tzPreviewTimer);
+    _tzPreviewTimer = null;
+  }
   const sheet = /** @type {HTMLDialogElement | null} */ (document.getElementById('tz-picker-dialog'));
   if (sheet && (sheet.open || sheet.hasAttribute('open'))) {
     import('./kb-dialog.js')
@@ -3148,7 +3165,13 @@ export function updateTzModalPreview() {
   const ampmEl = document.getElementById('modal-tz-preview-ampm');
   const dateEl = document.getElementById('modal-tz-preview-date');
   const activePill = document.getElementById('modal-tz-active-pill');
-  if (!timeEl) return;
+  if (!timeEl || !timeEl.isConnected) {
+    if (_tzPreviewTimer) {
+      clearInterval(_tzPreviewTimer);
+      _tzPreviewTimer = null;
+    }
+    return;
+  }
 
   const now = new Date();
   const tz = _tempSelectedTz;
@@ -3393,7 +3416,8 @@ export function setupTimezoneModalEvents() {
         .forEach((p) => p.classList.toggle('active', /** @type {HTMLElement} */ (p).dataset.region === 'all'));
       updateTzModalPreview();
       renderTimezoneList();
-      import('./kb-dialog.js').then((m) => m.openCanvasDialog(sheet)).catch(() => sheet.setAttribute('open', ''));
+      openTzPickerSheet(sheet);
+      if (!_tzPreviewTimer) _tzPreviewTimer = setInterval(updateTzModalPreview, 1000);
       setTimeout(() => searchInput?.focus(), 40);
     });
   }
@@ -3504,6 +3528,7 @@ export function setupTimezoneModalEvents() {
 
   if (saveBtn) {
     saveBtn.addEventListener('click', () => {
+      _tzPickerSaved = true;
       saveWidgetConfig({
         clockTimezone: _tempSelectedTz,
         clockFormat: _tempSelectedFormat,
