@@ -351,7 +351,11 @@ export const WIDE_LAYOUT_PAGES = new Set([
   'storage/drives',
   'apps/apps',
   'away/away',
+  'backup/restore',
+  'security/keys',
+  'hardware/power',
   'system/about',
+  'system/services',
   'system/diagnostics',
   'network/home',
 ]);
@@ -647,11 +651,13 @@ const FRONT = {
  * stands for all three, so their tabs keep it current.
  * @param {{lcd?: boolean, led?: boolean, copy?: boolean}} has what the machine has (hw-overview.js)
  */
-export function syncFrontEntry(has, root = document) {
+export function syncFrontEntry(has, root = document, opensApp = false) {
   const entry = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-settings-page="hardware/front"]`));
   if (!entry) return null;
   const found = Object.keys(FRONT).filter((k) => has?.[/** @type {'lcd' | 'led' | 'copy'} */ (k)]);
   mark(entry, NOT_HERE, !found.length);
+  const ext = /** @type {HTMLElement | null} */ (entry.querySelector('.mgmt-sidebar-ext'));
+  if (ext) ext.hidden = !opensApp;
   if (!found.length) return entry;
   entry.dataset.mgmtPane = FRONT[/** @type {'lcd' | 'led' | 'copy'} */ (found[0])][0];
   entry.dataset.mgmtAlso = found.flatMap((k) => FRONT[/** @type {'lcd' | 'led' | 'copy'} */ (k)]).join(' ');

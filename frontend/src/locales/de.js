@@ -8444,6 +8444,7 @@ export default {
   "tm.step2": "Wählen Sie „Backup-Volume hinzufügen“ und dann den Ordner auf diesem Kiboto.",
   "tm.step3": "Melden Sie sich mit Ihrem Kiboto-Namen und Passwort an, wenn der Mac fragt.",
   "tm.host": "{host} legt die Ordner an, in die Macs sichern. Danach:",
+  "tm.this_host": "Ihr NAS-Host",
   "tm.none": "Noch kein Ordner nimmt Mac-Sicherungen auf.",
   "tm.make": "Ordner für Mac-Sicherungen anlegen",
   "tm.limit": "bis zu {gb} GB",

@@ -8444,6 +8444,7 @@ export default {
   "tm.step2": "Choose \"Add Backup Disk\" and pick the folder from this Kiboto.",
   "tm.step3": "Sign in with your Kiboto name and password when the Mac asks.",
   "tm.host": "{host} makes the folders Macs back up to. Then:",
+  "tm.this_host": "Your NAS host",
   "tm.none": "No folder takes Mac backups yet.",
   "tm.make": "Make a folder for Mac backups",
   "tm.limit": "up to {gb} GB",

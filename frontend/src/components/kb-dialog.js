@@ -8,6 +8,7 @@ import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
 import { attachSheetSwipe } from '../mobile-sheet.js';
 
+let _seq = 0;
 const _openers = new WeakMap();
 const _cleanups = new WeakMap();
 
@@ -33,7 +34,7 @@ export function closeCanvasDialog(dlg, returnValue) {
   const cleanup = _cleanups.get(dlg);
   if (cleanup) {
     _cleanups.delete(dlg);
-    cleanup();
+    cleanup(false);
   }
   const wasOpen = Boolean(dlg.open || dlg.hasAttribute('open'));
   if (typeof dlg.close === 'function' && dlg.open) {
@@ -55,6 +56,11 @@ export function closeCanvasDialog(dlg, returnValue) {
  * @returns {{ dialog: HTMLDialogElement, close: (returnValue?: string) => void }}
  */
 export function openCanvasDialog(dlg, opts = {}) {
+  const prevCleanup = _cleanups.get(dlg);
+  if (prevCleanup) {
+    _cleanups.delete(dlg);
+    prevCleanup(true);
+  }
   const { closeOnBackdrop = true, onClose } = opts;
   const opener =
     document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -105,11 +111,15 @@ export function openCanvasDialog(dlg, opts = {}) {
   dlg.addEventListener('cancel', onCancel);
   dlg.addEventListener('close', onNativeClose, { once: true });
 
-  const detachSwipe = dlg.classList.contains('kb-sheet') ? attachSheetSwipe(dlg, () => close('swipe')) : null;
+  const isPhoneViewport = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(max-width: 640px)').matches);
+  const allowSwipe =
+    dlg.classList.contains('kb-sheet') && (!dlg.classList.contains('kb-sheet--side') || isPhoneViewport);
+  const detachSwipe = allowSwipe ? attachSheetSwipe(dlg, () => close('swipe')) : null;
 
-  _cleanups.set(dlg, () => {
+  _cleanups.set(dlg, (removeClose = true) => {
     dlg.removeEventListener('click', onClick);
     dlg.removeEventListener('cancel', onCancel);
+    if (removeClose) dlg.removeEventListener('close', onNativeClose);
     detachSwipe?.();
   });
 
@@ -158,7 +168,7 @@ export function createCanvasDialog(opts) {
     closeOnBackdrop = true,
     onClose,
   } = opts;
-  const uid = id || `kb-dlg-${Math.random().toString(36).slice(2, 8)}`;
+  const uid = id || `kb-dlg-${++_seq}`;
   const titleId = `${uid}-title`;
   const subId = subtitle ? `${uid}-sub` : '';
   const isSheet = variant === 'sheet';

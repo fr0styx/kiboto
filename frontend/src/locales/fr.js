@@ -8444,6 +8444,7 @@ export default {
   "tm.step2": "Choisissez « Ajouter un disque de sauvegarde » puis le dossier de ce Kiboto.",
   "tm.step3": "Connectez-vous avec votre nom et votre mot de passe Kiboto quand le Mac le demande.",
   "tm.host": "{host} crée les dossiers où les Mac sauvegardent. Ensuite :",
+  "tm.this_host": "Votre hôte NAS",
   "tm.none": "Aucun dossier ne reçoit encore de sauvegardes de Mac.",
   "tm.make": "Créer un dossier pour les sauvegardes de Mac",
   "tm.limit": "jusqu’à {gb} Go",

@@ -665,7 +665,7 @@ export function updateManagementTelemetry(stats) {
       document.getElementById('mgmt-pane-hardware-lcd')?.classList.toggle('hw-absent', !has.lcd);
       const inApp = frontScreenHere(stats);
       showHardwareTabs(inApp ? { ...has, lcd: false, led: false, copy: false } : has);
-      syncFrontEntry(has); // Hardware & power › Front panel, where the machine has one (setcv-e)
+      syncFrontEntry(has, document, inApp); // Hardware & power › Front panel, where the machine has one (setcv-e)
       for (const id of ['lcd', 'led', 'copy']) {
         // still found by Settings search, which opens them in the app
         const tab = document.getElementById(`mgmt-tab-hw-${id}`);
@@ -1279,7 +1279,16 @@ export function initManagement() {
     if (contentPane) {
       contentPane.classList.toggle('ai-active', isAi);
       const activeCard = document.getElementById(targetId);
-      const hasSubnav = activeCard ? !!activeCard.querySelector('.mgmt-sticky-subnav') : false;
+      const subnav = /** @type {HTMLElement | null} */ (activeCard?.querySelector('.mgmt-sticky-subnav') || null);
+      const subnavHidden =
+        !subnav ||
+        subnav.hidden ||
+        targetId === 'mgmt-sec-wallpaper' ||
+        (targetId === 'mgmt-sec-hardware' &&
+          (!desiredSubPane ||
+            desiredSubPane === 'mgmt-pane-hardware-overview' ||
+            desiredSubPane === 'mgmt-pane-unraid'));
+      const hasSubnav = !subnavHidden;
       contentPane.classList.toggle('has-subnav', hasSubnav);
       watchSubnavScroll(contentPane);
     }

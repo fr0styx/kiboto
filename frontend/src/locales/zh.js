@@ -8444,6 +8444,7 @@ export default {
   "tm.step2": "选择“添加备份磁盘”，然后选择这台 Kiboto 上的文件夹。",
   "tm.step3": "Mac 询问时，用你的 Kiboto 用户名和密码登录。",
   "tm.host": "Mac 备份所用的文件夹由 {host} 创建。然后：",
+  "tm.this_host": "你的 NAS 主机",
   "tm.none": "还没有文件夹接收 Mac 备份。",
   "tm.make": "创建用于 Mac 备份的文件夹",
   "tm.limit": "最多 {gb} GB",

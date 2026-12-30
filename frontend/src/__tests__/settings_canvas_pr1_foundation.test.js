@@ -10,9 +10,14 @@ import {
   pagesOf,
   syncSettingsNav,
   syncPageHead,
+  syncFrontEntry,
   drawPageOf,
   WIDE_LAYOUT_PAGES,
 } from '../components/management/settings-nav.js';
+import { timeMachineHtml } from '../components/share-time-machine.js';
+import { loadBackupPane } from '../components/management/backup.js';
+import { KibotoEventBus } from '../event-bus.js';
+import { api } from '../api.js';
 import { entryFor } from '../components/management/sidebar-current.js';
 import { ALL_TRANSLATIONS } from '../locales/all.js';
 
@@ -20,6 +25,8 @@ const MW = readFileSync(resolve(__dirname, '../windows/management-window.html'),
 const SHEET_CSS = readFileSync(resolve(__dirname, '../styles/sheet-lazy.css'), 'utf8');
 const MGMT_CSS = readFileSync(resolve(__dirname, '../styles/19-management-window.css'), 'utf8');
 const LAZY_CSS = readFileSync(resolve(__dirname, '../styles/management-lazy.css'), 'utf8');
+const WIN_CSS = readFileSync(resolve(__dirname, '../styles/60-mgmt-window.css'), 'utf8');
+const KB_DIALOG_SRC = readFileSync(resolve(__dirname, '../components/kb-dialog.js'), 'utf8');
 
 function mountRealWindow() {
   const doc = new DOMParser().parseFromString(MW, 'text/html');
@@ -29,6 +36,8 @@ function mountRealWindow() {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  KibotoEventBus.emit('auth:logout', null);
+  delete (/** @type {any} */ (window).matchMedia);
   document.body.innerHTML = '';
 });
 
@@ -305,5 +314,88 @@ describe('PR 1: Stale copy audit fixed across all 5 locales', () => {
       expect(dict['bk.devices_title'], lang).toBeTruthy();
       expect(dict['bk.i_apps_out'], lang).not.toMatch(/under Offsite backup/i);
     }
+  });
+});
+
+describe('PR 1 review regressions: monotonic IDs, swipe guard, RBAC, Companion Time Machine & layout polish', () => {
+  it('uses monotonic kb-dlg-<n> IDs with zero Math.random in kb-dialog.js', () => {
+    expect(KB_DIALOG_SRC).not.toContain('Math.random');
+    const first = createCanvasDialog({ title: 'One', bodyHtml: '<p>1</p>' });
+    const second = createCanvasDialog({ title: 'Two', bodyHtml: '<p>2</p>' });
+    const m1 = /^kb-dlg-(\d+)$/.exec(first.dialog.id);
+    const m2 = /^kb-dlg-(\d+)$/.exec(second.dialog.id);
+    expect(m1).not.toBeNull();
+    expect(m2).not.toBeNull();
+    expect(Number(m2?.[1])).toBe(Number(m1?.[1]) + 1);
+    first.close();
+    second.close();
+  });
+
+  it('guards desktop .kb-sheet--side against vertical swipe-to-dismiss and cleans listeners on double open', () => {
+    /** @type {any} */ (window).matchMedia = vi.fn(() => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const dlg = document.createElement('dialog');
+    dlg.className = 'kb-sheet kb-sheet--side';
+    dlg.innerHTML = '<button type="button" data-dialog-close>×</button>';
+    document.body.appendChild(dlg);
+
+    const firstClose = vi.fn();
+    const secondClose = vi.fn();
+    openCanvasDialog(dlg, { onClose: firstClose });
+    // Calling openCanvasDialog a second time on the same dialog must clean up prior listeners
+    openCanvasDialog(dlg, { onClose: secondClose });
+    /** @type {HTMLElement} */ (dlg.querySelector('[data-dialog-close]')).click();
+    expect(firstClose).not.toHaveBeenCalled();
+    expect(secondClose).toHaveBeenCalledTimes(1);
+    expect(secondClose).toHaveBeenCalledWith('dismiss');
+  });
+
+  it('gates #shr-mac and #bkp-computers for non-admins and renders Companion managed:false Time Machine without Make button', async () => {
+    const htmlStr = timeMachineHtml({ managed: false, folders: [] }, '');
+    expect(htmlStr).toContain('makes the folders Macs back up to');
+    expect(htmlStr).not.toContain('data-tm-make');
+
+    const get = vi.spyOn(api, 'get').mockResolvedValue({});
+    KibotoEventBus.emit('session:user', { id: 9, username: 'viewer', role_id: 'adult', scopes: ['backup:read'] });
+    document.body.innerHTML = `
+      <div id="mgmt-pane-backups">
+        <div class="set-part" id="bkp-devices">
+          <div id="shr-mac" data-route="shares"></div>
+          <div id="bkp-computers" data-route="backup/computers"><section id="pc-backup-mount"></section></div>
+        </div>
+      </div>`;
+    loadBackupPane(document);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(/** @type {HTMLElement} */ (document.getElementById('shr-mac')).hidden).toBe(true);
+    expect(/** @type {HTMLElement} */ (document.getElementById('bkp-computers')).hidden).toBe(true);
+    const urls = get.mock.calls.map((c) => String(c[0]));
+    expect(urls).not.toContain('/api/storage/time-machine');
+    expect(urls).not.toContain('/api/storage/shares');
+    expect(urls).not.toContain('/api/backup/computers');
+  });
+
+  it('keeps multi-column/wide panes out of 840px rail, toggles hardware/front ↗ conditionally, and suppresses double headings', () => {
+    mountRealWindow();
+    for (const p of ['system/services', 'security/keys', 'hardware/power', 'backup/restore']) {
+      expect(WIDE_LAYOUT_PAGES.has(p)).toBe(true);
+      drawPageOf(p);
+      expect(document.getElementById('management-window')?.dataset.settingsLayout).toBe('wide');
+    }
+
+    const frontExt = /** @type {HTMLElement | null} */ (
+      document.querySelector('[data-settings-page="hardware/front"] .mgmt-sidebar-ext')
+    );
+    expect(frontExt?.hidden).toBe(true);
+    syncFrontEntry({ lcd: false, led: true, copy: false }, document, false);
+    expect(frontExt?.hidden).toBe(true);
+    syncFrontEntry({ lcd: true, led: true, copy: false }, document, true);
+    expect(frontExt?.hidden).toBe(false);
+
+    expect(WIN_CSS).toContain('#bk-devices-title');
+    expect(WIN_CSS).toContain('#hh-title');
+    expect(WIN_CSS).toContain('#ef-title');
   });
 });

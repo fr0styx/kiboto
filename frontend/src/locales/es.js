@@ -8444,6 +8444,7 @@ export default {
   "tm.step2": "Elige «Añadir disco de copia de seguridad» y la carpeta de este Kiboto.",
   "tm.step3": "Inicia sesión con tu nombre y contraseña de Kiboto cuando el Mac lo pida.",
   "tm.host": "{host} crea las carpetas donde los Mac hacen copias. Después:",
+  "tm.this_host": "Tu host NAS",
   "tm.none": "Aún no hay ninguna carpeta para copias de Mac.",
   "tm.make": "Crear una carpeta para copias de Mac",
   "tm.limit": "hasta {gb} GB",

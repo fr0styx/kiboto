@@ -446,6 +446,16 @@ body.phone-shell .mgmt-page-head.is-own > :not(.mgmt-phone-bar):not(.mgmt-phone-
    and drops its big name, and a pane's first intro drops its title */
 body.phone-shell #management-window .sth-head .sth-title,
 body.phone-shell #management-window .mgmt-tab-pane > .mgmt-card-intro:first-child > .mgmt-card-intro-title { display: none; }
+/* Desktop unified .sth-head renders the page title: suppress duplicate pane intro titles while keeping status pills, descriptions & action buttons */
+body:not(.phone-shell) #management-window:not([data-settings-at="you/desktop"]):not([data-settings-at="storage/drives"]):has(#mgmt-page-head:not([hidden]):not(.is-own)) :is(
+  .mgmt-detail-card > .mgmt-card-intro:first-child .mgmt-card-intro-title,
+  .mgmt-tab-pane:not(#mgmt-pane-hardware-fans) > .mgmt-card-intro:first-child .mgmt-card-intro-title,
+  .set-part > .mgmt-card-intro:first-child .mgmt-card-intro-title,
+  #bk-devices-title,
+  #hh-title,
+  #ef-title,
+  #links-card-title
+) { display: none; }
 .mgmt-phone-back { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 0; border: 0; background: none; color: var(--kb-text-accent); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
 .mgmt-phone-find { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--kb-text-strong); cursor: pointer; }
 .mgmt-phone-bar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

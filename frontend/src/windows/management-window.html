@@ -157,7 +157,7 @@
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/hardware" data-mgmt-target="mgmt-sec-hardware" data-route="hardware">
               <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_hardware">Hardware</span>
             </button>
-            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/front" data-mgmt-target="mgmt-sec-hardware" data-mgmt-pane="mgmt-pane-hardware-lcd" data-route="hardware" data-not-here hidden><span class="mgmt-sidebar-text" data-i18n="front.title">Front Panel</span><span class="mgmt-sidebar-ext" aria-hidden="true">↗</span></button>
+            <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/front" data-mgmt-target="mgmt-sec-hardware" data-mgmt-pane="mgmt-pane-hardware-lcd" data-route="hardware" data-not-here hidden><span class="mgmt-sidebar-text" data-i18n="front.title">Front Panel</span><span class="mgmt-sidebar-ext" aria-hidden="true" hidden>↗</span></button>
             <button class="mgmt-sidebar-item mgmt-sidebar-page" data-settings-page="hardware/power" data-mgmt-target="mgmt-sec-ups" data-route="power">
               <span class="mgmt-sidebar-text" data-i18n="setb.page_power">UPS and power use</span>
               <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ups-badge" data-sample style="display: none;">Power</span>
@@ -2963,9 +2963,9 @@
               <p class="bk-desc"><span data-i18n="bk.devices_pc">A Mac backs up with Time Machine and a PC with File History to a shared folder here.</span> <a class="net-link" href="#/shares" data-i18n="bk.devices_pc_link">Shared folders</a></p>
             </section>
             <!-- Time Machine's folders (share-time-machine.js draws them here) -->
-            <div id="shr-mac" class="bk-devices-sub"></div>
+            <div id="shr-mac" class="bk-devices-sub" data-route="shares"></div>
             <!-- Whole-PC backups via UrBackup (pc-backup.js draws them here) -->
-            <div id="bkp-computers" class="bk-devices-sub"><section id="pc-backup-mount"></section></div>
+            <div id="bkp-computers" class="bk-devices-sub" data-route="backup/computers"><section id="pc-backup-mount"></section></div>
               </div>
               <div class="set-part" id="bkp-settings">
               <section id="pool-copy-card" class="bk-verdict" aria-labelledby="pcopy-title" data-admin-only hidden></section>

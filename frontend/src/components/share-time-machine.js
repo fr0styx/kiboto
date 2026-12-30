@@ -17,6 +17,8 @@ export function timeMachineHtml(data, host = '') {
   let body;
   if (host) {
     body = `<p class="kb-muted">${escapeHtml(t('tm.host', '{host} makes the folders Macs back up to. Then:', { host }))}</p>`;
+  } else if (data?.managed === false) {
+    body = `<p class="kb-muted">${escapeHtml(t('tm.host', '{host} makes the folders Macs back up to. Then:', { host: t('tm.this_host', 'Your NAS host') }))}</p>`;
   } else if (!folders.length) {
     body = `<p class="kb-muted">${escapeHtml(t('tm.none', 'No folder takes Mac backups yet.'))}</p>
       <button type="button" class="btn-pill-toggle is-primary" data-tm-make>${escapeHtml(t('tm.make', 'Make a folder for Mac backups'))}</button>`;
