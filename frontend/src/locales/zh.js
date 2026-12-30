@@ -1563,7 +1563,7 @@ export default {
   "mgmt.ups_emergency_title": "监测到市电输入中断",
   "mgmt.ups_emergency_desc": "系统当前正依靠电池储备供电，自动安全关机策略已激活。",
   "mgmt.ups_perm_title": "需要 USB 设备访问权限",
-  "mgmt.ups_perm_desc": "已检测到直连 USB UPS 设备，但容器缺乏打开 HID 字符设备节点的权限。请在 Docker 配置中添加 hidraw 的 device_cgroup_rules (c 240:*..245:* rwm) 或开启 privileged: true。",
+  "mgmt.ups_perm_desc": "Kiboto 检测到一台 USB UPS，但尚无权限打开该设备。请将 USB hidraw 设备透传给容器，或检查 USB 权限。",
   "mgmt.ups_twin_grid": "市电电网",
   "mgmt.ups_twin_battery": "电池储能子系统",
   "mgmt.ups_twin_host": "主机与存储负载",

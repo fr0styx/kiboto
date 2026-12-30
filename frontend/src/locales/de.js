@@ -1563,7 +1563,7 @@ export default {
   "mgmt.ups_emergency_title": "Der Strom ist ausgefallen",
   "mgmt.ups_emergency_desc": "System läuft auf Batteriereserve. Automatische Notabschaltung ist aktiv.",
   "mgmt.ups_perm_title": "Die USV braucht Zugriff auf USB",
-  "mgmt.ups_perm_desc": "Ein direktes USB-USV-Gerät wurde erkannt, aber dem Container fehlen die Berechtigungen zum Öffnen des HID-Geräteknotens. Bitte fügen Sie device_cgroup_rules für hidraw (c 240:*..245:* rwm) hinzu oder aktivieren Sie privileged: true.",
+  "mgmt.ups_perm_desc": "Kiboto hat eine USB-USV gefunden, hat aber noch keine Berechtigung, das Gerät zu öffnen. Geben Sie das USB-hidraw-Gerät an den Container weiter oder prüfen Sie die USB-Berechtigungen.",
   "mgmt.ups_twin_grid": "Stromnetz",
   "mgmt.ups_twin_battery": "Akkusystem",
   "mgmt.ups_twin_host": "Host- & Speicherlast",

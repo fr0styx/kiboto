@@ -1563,7 +1563,7 @@ export default {
   "mgmt.ups_emergency_title": "Le courant est coupé",
   "mgmt.ups_emergency_desc": "Système sur batterie de secours. La politique d'arrêt automatique est active.",
   "mgmt.ups_perm_title": "L’onduleur a besoin d’un accès USB",
-  "mgmt.ups_perm_desc": "Un onduleur USB direct a été détecté, mais le conteneur ne dispose pas des autorisations nécessaires pour ouvrir le nœud HID. Veuillez ajouter device_cgroup_rules pour hidraw (c 240:*..245:* rwm) ou activer privileged: true.",
+  "mgmt.ups_perm_desc": "Kiboto a détecté un onduleur USB, mais n’a pas encore l’autorisation d’ouvrir l’appareil. Transmettez le périphérique USB hidraw au conteneur ou vérifiez les autorisations USB.",
   "mgmt.ups_twin_grid": "Réseau secteur",
   "mgmt.ups_twin_battery": "Sous-système batterie",
   "mgmt.ups_twin_host": "Charge hôte & stockage",

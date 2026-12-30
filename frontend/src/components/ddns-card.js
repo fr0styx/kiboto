@@ -48,7 +48,7 @@ function html(st) {
   return `
     <div class="nsv-row-3">
       <div class="nsv-row-4">
-        <span class="nsv-fs18" aria-hidden="true">🏷️</span>
+        <svg class="ic nsv-ic" aria-hidden="true"><use href="#i-globe"/></svg>
         <div>
           <div class="nsv-fs13-bold-strong" id="ddns-title">${escapeHtml(t('ddns.title', 'A name for your home address (Dynamic DNS)'))}</div>
           <div class="nsv-xs-muted" id="ddns-status" aria-live="polite">${escapeHtml(ddnsStatus(st))}</div>
@@ -141,7 +141,7 @@ export async function renderDdnsCard(mount = document.getElementById('ddns-card'
     try {
       const after = await api.post('/api/network/ddns/update', {});
       $('ddns-status').textContent = ddnsStatus({ ...after, enabled: true });
-      foldLine({ ...after, enabled: true });
+      foldLine({ ...after, enabled: true }, mount.ownerDocument);
       if (after.last_error) say(after.last_error);
     } catch (e) {
       say(e instanceof Error ? e.message : String(e));

@@ -414,7 +414,7 @@ body.theme-light .media-online-actions .btn-pill-toggle.is-danger-soft {
 body.theme-light #mgmt-pane-security .sec-advisor-action-pill.is-primary {
   background: var(--role-primary);
   border-color: transparent;
-  color: var(--role-n0);
+  color: var(--role-on-primary);
 }
 body.theme-light #diagnostics-preview-modal-overlay .dgp-status-banner.kb-note--ok {
   background: var(--role-success-soft, color-mix(in srgb, var(--role-success) 12%, transparent));

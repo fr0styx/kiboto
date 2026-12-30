@@ -1563,7 +1563,7 @@ export default {
   "mgmt.ups_emergency_title": "The power is out",
   "mgmt.ups_emergency_desc": "System running on battery reserve. Automated powerdown policy is active.",
   "mgmt.ups_perm_title": "The UPS needs USB access",
-  "mgmt.ups_perm_desc": "A direct USB UPS device was detected, but the container lacks permissions to open the HID character device. Please add device_cgroup_rules for hidraw (c 240:*..245:* rwm) or set privileged: true in your Docker configuration.",
+  "mgmt.ups_perm_desc": "Kiboto found a USB UPS, but does not have permission to open the device yet. Pass the USB hidraw device to the container or check USB permissions.",
   "mgmt.ups_twin_grid": "Utility grid",
   "mgmt.ups_twin_battery": "Battery",
   "mgmt.ups_twin_host": "This Kiboto's load",

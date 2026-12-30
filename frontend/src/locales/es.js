@@ -1563,7 +1563,7 @@ export default {
   "mgmt.ups_emergency_title": "Se ha cortado la luz",
   "mgmt.ups_emergency_desc": "Sistema funcionando con batería de reserva. La política de apagado seguro está activa.",
   "mgmt.ups_perm_title": "El SAI necesita acceso USB",
-  "mgmt.ups_perm_desc": "Se detectó un dispositivo SAI/UPS USB directo, pero el contenedor no tiene permisos para abrir el nodo de caracteres HID. Añade device_cgroup_rules para hidraw (c 240:*..245:* rwm) o activa privileged: true.",
+  "mgmt.ups_perm_desc": "Kiboto encontró un UPS USB, pero todavía no tiene permiso para abrir el dispositivo. Pasa el dispositivo USB hidraw al contenedor o revisa los permisos de USB.",
   "mgmt.ups_twin_grid": "Red eléctrica",
   "mgmt.ups_twin_battery": "Subsistema de batería",
   "mgmt.ups_twin_host": "Carga de host y discos",

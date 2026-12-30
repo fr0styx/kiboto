@@ -3934,11 +3934,7 @@ body:not(.phone-shell) #mgmt-sec-wallpaper > .look-head .sth-crumb {
 }
 #health-signal-card .hs-switch-desc {
   font-size: var(--kb-fs-xs);
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  line-height: 1.45;
 }
 #health-signal-card .hs-details {
   margin-top: 6px;

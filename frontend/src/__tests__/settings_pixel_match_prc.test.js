@@ -117,6 +117,8 @@ describe('PR C Pixel-Match — Screens 17..26 + 17b (Cinema, Network, Away, Secu
     const { renderDdnsCard } = await import('../components/ddns-card.js');
     await renderDdnsCard(ddnsWrap.querySelector('#ddns-card'));
     expect(/** @type {HTMLDetailsElement} */ (ddnsWrap.querySelector('#ddns-fold')).open).toBe(true);
+    expect(ddnsWrap.textContent).not.toContain('🏷️');
+    expect(ddnsWrap.querySelector('#ddns-card use[href="#i-globe"]')).not.toBeNull();
 
     // #pl-card uses crisp inline globe SVG instead of raw emoji
     const doc = new DOMParser().parseFromString(mgmtHtml, 'text/html');
@@ -196,7 +198,7 @@ describe('PR C Pixel-Match — Screens 17..26 + 17b (Cinema, Network, Away, Secu
     }
   });
 
-  it('22: removes UPS double outer box, moves Needs-a-look chevrons to right, and cleans fallback permission copy', () => {
+  it('22: removes UPS double outer box, moves Needs-a-look chevrons to right, and cleans permission copy across all 5 locales', async () => {
     expect(mgmtCss).toMatch(
       /#mgmt-sec-ups\s+\.ups-power-flow-container\s*\{[^}]*background:\s*transparent;[^}]*border:\s*0;/
     );
@@ -209,6 +211,14 @@ describe('PR C Pixel-Match — Screens 17..26 + 17b (Cinema, Network, Away, Secu
     const permText = doc.getElementById('ups-permission-msg')?.textContent || '';
     expect(permText).not.toContain('device_cgroup_rules');
     expect(permText).not.toContain('privileged: true');
+
+    for (const lang of ['en', 'de', 'fr', 'es', 'zh']) {
+      const mod = await import(`../locales/${lang}.js`);
+      const locText = mod.default['mgmt.ups_perm_desc'] || '';
+      expect(locText).toBeTruthy();
+      expect(locText).not.toContain('device_cgroup_rules');
+      expect(locText).not.toContain('privileged: true');
+    }
   });
 
   it('23: right-aligns Help improve Kiboto switches via .kb-switch-inline, fixes About icon, and adds green dot + teal Updates ›', async () => {
@@ -233,6 +243,10 @@ describe('PR C Pixel-Match — Screens 17..26 + 17b (Cinema, Network, Away, Secu
 
     expect(mgmtCss).toMatch(/#mgmt-pane-about\s+\.about-upd-dot\s*\{[^}]*background:\s*var\(--kb-text-ok\);/);
     expect(mgmtCss).toMatch(/#mgmt-pane-about\s+\.about-upd-go\s*\{\s*color:\s*var\(--kb-text-accent\);\s*\}/);
+    expect(mgmtCss).not.toMatch(/#health-signal-card\s+\.hs-switch-desc\s*\{[^}]*-webkit-line-clamp/);
+    expect(lightCss).toMatch(
+      /body\.theme-light\s+#mgmt-pane-security\s+\.sec-advisor-action-pill\.is-primary\s*\{[^}]*color:\s*var\(--role-on-primary\);/
+    );
   });
 
   it('24: places Restart & Shut down side-by-side, structures Setup & guides as 2 .kb-group-row items, and ellipsizes sidebar items', async () => {
