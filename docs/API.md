@@ -1033,7 +1033,7 @@ request and response schemas.
 | `GET` | `/api/v1/music/track/{track_id}/lyrics` | any of `shares:read`, `storage:read`, `system:view` | Synced LRC and plain lyrics from LRCLIB (when online extras are enabled for this user) |
 | `POST` | `/api/v1/music/track/{track_id}/scrobble` | any of `shares:read`, `storage:read`, `system:view` | Record a track play or now-playing state |
 | `POST` | `/api/v1/music/track/{track_id}/star` | any of `shares:read`, `storage:read`, `system:view` | Star or unstar a track (or toggle when body.starred is omitted) |
-| `GET` | `/api/v1/music/track/{track_id}/stream` | any of `shares:read`, `storage:read`, `system:view` | RBAC-checked audio stream with HTTP Range/206 support and optional transcoding |
+| `GET` | `/api/v1/music/track/{track_id}/stream` | any of `shares:read`, `storage:read`, `system:view` ⏱ | RBAC-checked audio stream with HTTP Range/206 support and optional transcoding |
 | `GET` | `/api/v1/music/tracks` | any of `shares:read`, `storage:read`, `system:view` | Paginated tracks by filter (all, starred, recent, genre, random) |
 
 ### Network

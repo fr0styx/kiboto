@@ -138468,12 +138468,18 @@
      },
      "422": {
       "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
      }
     },
     "summary": "Music Stream Track",
     "tags": [
      "Music"
     ],
+    "x-rate-limit": {
+     "description": "At most four tracks stream at once per person (music_stream.MAX_STREAMS)."
+    },
     "x-required-scopes": [
      "shares:read",
      "storage:read",
