@@ -26,7 +26,6 @@ function openMonitorFromWidget(tab) {
 
 export const ifaceWord = (iface) => (iface === 'combined' ? t('w.net_all_ports', 'All ports') : iface);
 import { api } from '../api.js';
-import { makeDraggable } from './dock.js';
 import { resolveZone, savePersonZone } from '../time-zone-prefs.js';
 
 import { currentLocale, formatDate, formatNumber, setClockPrefs } from '../format.js';
@@ -3082,9 +3081,9 @@ export async function openTimezoneModal() {
   _tzSearchQuery = '';
   _tzActiveRegion = 'all';
 
-  modal.classList.add('open');
-  if (modal.classList.contains('smart-modal-backdrop') || modal.style.display === 'none') {
-    modal.style.display = 'flex';
+  const sheet = /** @type {HTMLDialogElement | null} */ (document.getElementById('tz-picker-dialog'));
+  if (sheet && !sheet.open) {
+    import('./kb-dialog.js').then((m) => m.openCanvasDialog(sheet)).catch(() => sheet.setAttribute('open', ''));
   }
 
   const searchInput = /** @type {HTMLInputElement} */ (document.getElementById('tz-search-input'));
@@ -3129,17 +3128,17 @@ window.initTimezoneControls = initTimezoneControls;
 
 export function closeTimezoneModal() {
   clearTzSearchTimer();
+  const sheet = /** @type {HTMLDialogElement | null} */ (document.getElementById('tz-picker-dialog'));
+  if (sheet && (sheet.open || sheet.hasAttribute('open'))) {
+    import('./kb-dialog.js')
+      .then((m) => m.closeCanvasDialog(sheet))
+      .catch(() => {
+        if (typeof sheet.close === 'function' && sheet.open) sheet.close();
+        else sheet.removeAttribute('open');
+      });
+  }
   const modal = document.getElementById('modal-clock-timezone');
-  if (modal) {
-    modal.classList.remove('open');
-    if (modal.classList.contains('smart-modal-backdrop')) {
-      modal.style.display = 'none';
-    }
-  }
-  if (_tzPreviewTimer) {
-    clearInterval(_tzPreviewTimer);
-    _tzPreviewTimer = null;
-  }
+  if (modal) modal.classList.remove('open');
 }
 window.closeTimezoneModal = closeTimezoneModal;
 
@@ -3262,7 +3261,7 @@ export function renderTimezoneList() {
   html += `
     <div class="tz-item-row ${isAutoSelected ? 'selected' : ''}" data-tz-id="auto" role="option" id="tz-opt-auto" aria-selected="${isAutoSelected}">
       <div class="tzl-main">
-        <span class="tzl-icon">📍</span>
+        <span class="tzl-icon" aria-hidden="true"><svg class="ic ic-14"><use href="#i-clock"/></svg></span>
         <div>
           <div class="tzl-name">${escapeHtml(t('tz.auto', "This device's time zone (automatic)"))}</div>
           <div class="tzl-sub">${escapeHtml(localIana)}</div>
@@ -3295,7 +3294,7 @@ export function renderTimezoneList() {
     html += `
       <div class="tz-item-row ${isSelected ? 'selected' : ''}" data-tz-id="${escapeHtml(tz.id)}" role="option" id="tz-opt-${escapeHtml(tz.id.replace(/[^A-Za-z0-9_-]/g, '-'))}" aria-selected="${isSelected}">
         <div class="tzl-main">
-          <span class="tzl-icon">🌐</span>
+          <span class="tzl-icon" aria-hidden="true"><svg class="ic ic-14"><use href="#i-globe"/></svg></span>
           <div>
             <div class="tzl-name">${escapeHtml(tz.name)}</div>
             <div class="tzl-sub">${escapeHtml(tz.id)} • ${escapeHtml(tz.country)}</div>
@@ -3303,7 +3302,7 @@ export function renderTimezoneList() {
         </div>
         <div class="tzl-main">
           <span class="tzl-offset">${escapeHtml(tzAbbr)}</span>
-          <span style="font-size: var(--kb-fs-xs); font-weight: 700; font-family: var(--font-mono, monospace); color: ${isSelected ? 'var(--lt-ink-brand, var(--brand, #33cdb8))' : 'var(--kb-text)'};">${escapeHtml(timeStr)}</span>
+          <span class="tzl-row-time${isSelected ? ' is-selected' : ''}">${escapeHtml(timeStr)}</span>
           <span class="tzl-check">${isSelected ? '✓' : ''}</span>
         </div>
       </div>
@@ -3368,53 +3367,60 @@ export function setupTimezoneModalEvents() {
   if (!modal || modal.dataset.eventsBound) return;
   modal.dataset.eventsBound = '1';
 
-  const win = modal.querySelector('.smart-modal-window');
-  const hdr = modal.querySelector('.smart-modal-header');
-  if (win && hdr && typeof makeDraggable === 'function') {
-    try {
-      makeDraggable(win, hdr);
-    } catch (e) {}
-  }
-
+  const changeBtn = document.getElementById('btn-tz-change');
+  const sheet = /** @type {HTMLDialogElement | null} */ (document.getElementById('tz-picker-dialog'));
   const closeBtn = document.getElementById('modal-clock-tz-close-btn');
   const cancelBtn = document.getElementById('modal-clock-tz-cancel-btn');
   const saveBtn = document.getElementById('modal-clock-tz-save-btn');
   const useBrowserBtn = document.getElementById('btn-tz-use-browser');
-  const searchInput = document.getElementById('tz-search-input');
+  const searchInput = /** @type {HTMLInputElement | null} */ (document.getElementById('tz-search-input'));
   const customInput = /** @type {HTMLInputElement} */ (document.getElementById('tz-custom-input'));
   const applyCustomBtn = document.getElementById('btn-tz-apply-custom');
   const btn12 = document.getElementById('btn-tz-fmt-12');
   const btn24 = document.getElementById('btn-tz-fmt-24');
   const listContainer = document.getElementById('tz-items-list');
 
-  if (closeBtn) closeBtn.addEventListener('click', closeTimezoneModal);
-  if (cancelBtn) cancelBtn.addEventListener('click', resetTimezoneChoice);
-
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) closeTimezoneModal();
-  });
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (modal.classList.contains('open') || modal.style.display === 'flex')) {
-      closeTimezoneModal();
-    }
-  });
-
-  if (btn12) {
-    btn12.addEventListener('click', () => {
-      clearTzSearchTimer();
-      _tempSelectedFormat = '12';
+  if (changeBtn && sheet) {
+    changeBtn.addEventListener('click', () => {
+      const cfg = _config || loadWidgetConfig();
+      _tempSelectedTz = cfg.clockTimezone || 'auto';
+      _tempSelectedFormat = cfg.clockFormat || state.clockFormat || '24';
+      _tzSearchQuery = '';
+      _tzActiveRegion = 'all';
+      if (searchInput) searchInput.value = '';
+      document
+        .querySelectorAll('.tz-region-pill')
+        .forEach((p) => p.classList.toggle('active', /** @type {HTMLElement} */ (p).dataset.region === 'all'));
       updateTzModalPreview();
       renderTimezoneList();
+      import('./kb-dialog.js').then((m) => m.openCanvasDialog(sheet)).catch(() => sheet.setAttribute('open', ''));
+      setTimeout(() => searchInput?.focus(), 40);
     });
   }
-  if (btn24) {
-    btn24.addEventListener('click', () => {
-      clearTzSearchTimer();
-      _tempSelectedFormat = '24';
-      updateTzModalPreview();
-      renderTimezoneList();
+
+  if (closeBtn) closeBtn.addEventListener('click', closeTimezoneModal);
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', () => {
+      resetTimezoneChoice();
+      closeTimezoneModal();
     });
+  }
+
+  const saveClockFormat = (fmt) => {
+    clearTzSearchTimer();
+    _tempSelectedFormat = fmt;
+    saveWidgetConfig({ clockFormat: fmt });
+    updateClock();
+    applyClockEverywhere(_tempSelectedTz, fmt);
+    updateTzModalPreview();
+    renderTimezoneList();
+  };
+
+  if (btn12) {
+    btn12.addEventListener('click', () => saveClockFormat('12'));
+  }
+  if (btn24) {
+    btn24.addEventListener('click', () => saveClockFormat('24'));
   }
 
   if (useBrowserBtn) {

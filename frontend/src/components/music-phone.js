@@ -257,7 +257,7 @@ export function myMusicHtml(me) {
   // a missing app has no switch: the line says how to get it (ui-account-missing-app-switch)
   const sw =
     me.installed || me.on
-      ? html`<input type="checkbox" role="switch" class="jtv-sw" data-mph-me aria-label="${label}" ${me.on ? 'checked' : ''} ${wait && !me.on ? 'disabled' : ''}>`
+      ? html`<input type="checkbox" role="switch" class="sth-switch jtv-sw" data-mph-me aria-label="${label}" ${me.on ? 'checked' : ''} ${wait && !me.on ? 'disabled' : ''}>`
       : '';
   let password = html``;
   if (me.linked && me.own_admin)

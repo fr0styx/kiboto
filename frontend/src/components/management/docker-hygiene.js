@@ -59,7 +59,7 @@ export function renderHygieneHtml(report) {
                   const label = img.tags?.length ? img.tags.join(', ') : t('dkh.dangling_tag', 'Untagged layer');
                   return html`<li class="dkh-item">
                     <label class="dkh-row">
-                      <input type="checkbox" data-dkh-image="${img.id}" data-dkh-bytes="${img.size_bytes || 0}" />
+                      <input type="checkbox" role="switch" class="sth-switch" data-dkh-image="${img.id}" data-dkh-bytes="${img.size_bytes || 0}" />
                       <span class="dkh-main">
                         <strong class="dkh-name">${label}</strong>
                         <span class="dkh-meta">${img.short_id}${img.dangling ? ` · ${t('dkh.dangling', 'dangling')}` : ''}${img.created ? ` · ${shortDate(img.created)}` : ''}</span>
@@ -85,7 +85,7 @@ export function renderHygieneHtml(report) {
                 ${volumes.map(
                   (vol) => html`<li class="dkh-item">
                     <label class="dkh-row">
-                      <input type="checkbox" data-dkh-volume="${vol.name}" data-dkh-bytes="${vol.size_bytes || 0}" ${volLocked ? html`disabled title="${volLockTitle}"` : ''} />
+                      <input type="checkbox" role="switch" class="sth-switch" data-dkh-volume="${vol.name}" data-dkh-bytes="${vol.size_bytes || 0}" ${volLocked ? html`disabled title="${volLockTitle}"` : ''} />
                       <span class="dkh-main">
                         <strong class="dkh-name">${vol.name}</strong>
                         <span class="dkh-meta">${vol.driver || 'local'}${vol.anonymous ? ` · ${t('dkh.anonymous', 'anonymous')}` : ''}${vol.created_at ? ` · ${shortDate(vol.created_at)}` : ''}</span>
@@ -107,7 +107,7 @@ export function renderHygieneHtml(report) {
         ${
           bc.reclaimable_count > 0 || bc.reclaimable_bytes > 0
             ? html`<label class="dkh-row dkh-bc-row">
-                <input type="checkbox" data-dkh-build-cache="1" data-dkh-bytes="${bc.reclaimable_bytes || 0}" />
+                <input type="checkbox" role="switch" class="sth-switch" data-dkh-build-cache="1" data-dkh-bytes="${bc.reclaimable_bytes || 0}" />
                 <span class="dkh-main">
                   <strong class="dkh-name">${t('dkh.prune_bc', 'Clear unused build cache')}</strong>
                   <span class="dkh-meta">${t('dkh.bc_entries', '{count} reclaimable entries', { count: bc.reclaimable_count || 0 })}</span>

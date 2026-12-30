@@ -37,7 +37,7 @@ export function ownCardHtml(o) {
   const label = t('mown.title', 'Kiboto’s own music server');
   const off = t('mown.off', 'Off: Kiboto gives phone players no answer.');
   const sw = o.admin
-    ? html`<input type="checkbox" role="switch" class="jtv-sw" data-mown-switch aria-label="${label}" ${o.on ? 'checked' : ''}>`
+    ? html`<input type="checkbox" role="switch" class="sth-switch jtv-sw" data-mown-switch aria-label="${label}" ${o.on ? 'checked' : ''}>`
     : '';
   const note = o.admin
     ? t(

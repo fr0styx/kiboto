@@ -11,7 +11,7 @@ import { isAdministrator } from '../admin-only.js';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showToast, showConfirmToast } from '../toast.js';
-import { setIconLabel } from '../ui/primitives.js';
+import { html } from '../html.js';
 
 /**
  * Adds the listener once per element; true when it was added now.
@@ -172,7 +172,9 @@ function bindPasswordForm(doc) {
     } catch (err) {
       showToast(err.message || 'Failed to update settings', 'error');
     }
-    setIconLabel(secSaveBtn, '💾', t('mgmt.sec_save', 'Save'));
+    secSaveBtn.innerHTML = String(
+      html`<svg class="ic ic-14" aria-hidden="true"><use href="#i-save" /></svg> <span>${t('mgmt.sec_save', 'Save')}</span>`
+    );
   });
 }
 

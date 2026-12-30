@@ -12,6 +12,7 @@ import { html } from '../html.js';
 import { loadTexts, t } from '../i18n.js';
 import { copyText } from '../utils.js';
 import { bindMusic, musicCardHtml } from './music-phone.js';
+import { openCanvasDialog, closeCanvasDialog } from './kb-dialog.js';
 import '../styles/music-settings-lazy.css';
 
 await loadTexts('musset');
@@ -34,17 +35,17 @@ export function connectHtml(o, loc = window.location) {
       <div class="mus-group"><div class="mus-row"><span class="mus-row-text">
         <span class="mus-row-l">${t('musset.https_title', 'Needs an https:// address')}</span>
         <span class="mus-row-n">${t('musset.https_need', 'Phone players need Kiboto’s https:// address. This page is open at a plain http:// address, and the music server never answers players that way: their passwords would travel unencrypted. Set up HTTPS, or open Kiboto at its Tailscale https:// address, then connect phones from there.')}</span></span>
-        <button type="button" class="vset-btn" data-mus="away">${t('musset.https_link', 'Set up HTTPS: Settings › Away from home')}</button></div></div>
+        <button type="button" class="btn-pill-toggle" data-mus="away">${t('musset.https_link', 'Set up HTTPS: Settings › Away from home')}</button></div></div>
     </section>`;
   const step = (n, words) => html`<li><span class="mus-stepn" aria-hidden="true">${n}</span><span>${words}</span></li>`;
   const isPhone = typeof document !== 'undefined' && document.body?.classList?.contains('phone-shell');
   const qrBox = html`<div class="mus-qrbox"><span class="mus-qr" role="img" aria-label="${t('musset.qr', 'QR code with the music server’s address')}" data-i18n-aria-label="musset.qr" data-mus-qr="${address}"></span></div>`;
   const phoneCopy = isPhone
     ? html`<div class="mus-phone-connect">
-        <button type="button" class="vset-btn is-primary mus-copy-btn" data-mus-copy="${address}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-clipboard-list" /></svg><span>${t('mph.copy_url', 'Copy server URL')}</span></button>
+        <button type="button" class="btn-pill-toggle is-primary mus-copy-btn" data-mus-copy="${address}"><svg class="zi" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-clipboard-list" /></svg><span>${t('mph.copy_url', 'Copy server URL')}</span></button>
         <p class="vset-said" role="status" aria-live="polite" data-mus-copy-status></p>
         <details class="mus-qr-details">
-          <summary class="vset-btn mus-qr-toggle">${t('fmshare.show_qr', 'Show the QR code')}</summary>
+          <summary class="btn-pill-toggle mus-qr-toggle">${t('fmshare.show_qr', 'Show the QR code')}</summary>
           ${qrBox}
         </details>
       </div>`
@@ -62,7 +63,7 @@ export function connectHtml(o, loc = window.location) {
       </div>
       <div class="mus-row"><span class="mus-row-text"><span class="mus-row-l">${t('musset.make', 'Make a music phone password')}</span>
         <span class="mus-row-n">${t('musset.where', 'Music phone passwords and music keys are made and removed in My account › Music.')}</span></span>
-        <button type="button" class="vset-btn is-primary" data-mus="passwords">${t('musset.open_account', 'Open My account')}</button></div>
+        <button type="button" class="btn-pill-toggle is-primary" data-mus="passwords">${t('musset.open_account', 'Open My account')}</button></div>
     </div>
   </section>`;
 }
@@ -105,18 +106,22 @@ export async function openMusicSettings(http = api, after = () => {}) {
   ]);
   const dlg = document.createElement('dialog');
   dlg.id = ID;
-  dlg.className = 'drive-guide mus-dialog';
+  dlg.className = 'kb-sheet kb-sheet--side mus-dialog';
+  dlg.dataset.sheet = 'side';
   dlg.setAttribute('closedby', 'any');
   dlg.setAttribute('aria-labelledby', `${ID}-title`);
   // the title takes the focus when it opens (not the first switch, nor the scrolling body)
-  dlg.innerHTML = String(html`<header class="mus-head sth-head-text">
-      <button type="button" class="mus-back" data-mus-close><span aria-hidden="true">‹</span>${t('setx.apps', 'Apps')}</button>
-      <span class="sth-crumb">${t('mgmt.title', 'Settings')} › ${t('setx.apps', 'Apps')}</span>
-      <h2 id="${ID}-title" class="sth-title" tabindex="-1" autofocus>${t('catalog.sf_music', 'Music')}</h2>
-      <p class="sth-line">${t('musset.intro', 'Phone and computer players play the household’s music from Kiboto. These settings were in Cinema settings before.')}</p>
+  dlg.innerHTML = String(html`<header class="kb-dialog-head kb-sheet-head mus-head sth-head-text">
+      <div class="kb-dialog-titles">
+        <button type="button" class="mus-back" data-mus-close><span aria-hidden="true">‹</span>${t('setx.apps', 'Apps')}</button>
+        <span class="sth-crumb">${t('mgmt.title', 'Settings')} › ${t('setx.apps', 'Apps')}</span>
+        <h2 id="${ID}-title" class="sth-title" tabindex="-1" autofocus>${t('catalog.sf_music', 'Music')}</h2>
+        <p class="sth-line">${t('musset.intro', 'Phone and computer players play the household’s music from Kiboto. These settings were in Cinema settings before.')}</p>
+      </div>
+      <button type="button" class="kb-dialog-close" data-mus-close aria-label="${t('common.close', 'Close')}" data-i18n-aria-label="common.close">×</button>
     </header>
-    <div class="mus-body">${bodyHtml(own, phone)}</div>
-    <div class="mus-foot"><button type="button" class="vset-btn" data-mus-close>${t('dg.close', 'Close')}</button></div>`);
+    <div class="kb-dialog-body kb-sheet-body mus-body">${bodyHtml(own, phone)}</div>
+    <footer class="kb-dialog-foot kb-sheet-foot mus-foot"><button type="button" class="btn-pill-toggle" data-mus-close>${t('dg.close', 'Close')}</button></footer>`);
   document.body.appendChild(dlg);
   const body = /** @type {HTMLElement} */ (dlg.querySelector('.mus-body'));
   const connect = () => /** @type {HTMLElement | null} */ (body.querySelector('[data-mus-connect-mount]'));
@@ -132,15 +137,18 @@ export async function openMusicSettings(http = api, after = () => {}) {
       fillConnectQr(mount);
     },
   });
-  const close = () => {
-    if (dlg.open && typeof dlg.close === 'function') dlg.close(); // its close event tidies up
-    else dlg.dispatchEvent(new Event('close'));
-  };
-  dlg.addEventListener('close', () => {
+  let closed = false;
+  const finish = () => {
+    if (closed) return;
+    closed = true;
     bound.destroy();
     dlg.remove();
     after();
-  });
+  };
+  const close = () => {
+    closeCanvasDialog(dlg);
+    finish();
+  };
   dlg.addEventListener('click', (e) => {
     const el = /** @type {HTMLElement} */ (e.target).closest?.('[data-mus],[data-mus-close],[data-mus-copy]');
     if (!el) return;
@@ -165,8 +173,7 @@ export async function openMusicSettings(http = api, after = () => {}) {
     e.stopPropagation();
     close();
   });
-  if (typeof dlg.showModal === 'function') dlg.showModal();
-  else dlg.setAttribute('open', '');
+  openCanvasDialog(dlg, { onClose: finish });
   await fillConnectQr(body);
   return dlg;
 }

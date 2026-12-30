@@ -2,8 +2,8 @@
    page: a header, then sections (a small heading over a card of rows: the label and its lines on the left,
    the control on the right), and a footer that stays in view. The window takes Appearance's glass. The
    parts were drawn in Cinema settings before, whose sheet does not load here. Tokens only. */
-dialog.drive-guide.mus-dialog:modal { max-width: min(680px, calc(100vw - 32px)); max-height: min(86vh, 820px); padding: 0; overflow: hidden; }
-dialog.drive-guide.mus-dialog { background: rgba(var(--win-tint), var(--win-glass)); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
+dialog.mus-dialog:modal { max-width: min(680px, calc(100vw - 32px)); max-height: min(86vh, 820px); padding: 0; overflow: hidden; }
+dialog.mus-dialog { background: rgba(var(--win-tint), var(--win-glass)); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%); backdrop-filter: blur(var(--glass-blur)) saturate(140%); }
 .mus-dialog[open] { display: flex; flex-direction: column; }
 .mus-head { flex: none; padding: 18px 24px 12px; }
 .mus-back { display: none; }
@@ -48,12 +48,12 @@ body.phone-shell .mus-back { display: inline-flex; align-items: center; gap: 6px
 .mus-dialog .vonl-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
 .mus-dialog .vonl-input { min-height: 36px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  dialog.drive-guide.mus-dialog { background: rgb(var(--win-tint)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  dialog.mus-dialog { background: rgb(var(--win-tint)); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
-[data-performance-mode="eco"] dialog.drive-guide.mus-dialog { -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-performance-mode="eco"] dialog.mus-dialog { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* a phone: the page fills the screen, as the boards' phone pages do; the label sits above a wide control */
 @media (max-width: 600px) {
-  dialog.drive-guide.mus-dialog:modal { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
+  dialog.mus-dialog:modal { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; border-radius: 0; }
   .mus-head { padding: 16px 16px 10px; }
   .mus-body { padding: 2px 16px 16px; }
   .mus-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
@@ -111,8 +111,8 @@ body.phone-shell .mus-back { display: inline-flex; align-items: center; gap: 6px
 .mus-qr-toggle::-webkit-details-marker {
   display: none;
 }
-body.phone-shell dialog.drive-guide.mus-dialog,
-body.phone-shell dialog.drive-guide.mus-dialog:modal {
+body.phone-shell dialog.mus-dialog,
+body.phone-shell dialog.mus-dialog:modal {
   width: 100%;
   max-width: none;
   height: var(--kb-vvh, 100dvh);
@@ -125,7 +125,7 @@ body.phone-shell dialog.drive-guide.mus-dialog:modal {
   backdrop-filter: none;
   box-shadow: none;
 }
-body.phone-shell dialog.drive-guide.mus-dialog::backdrop {
+body.phone-shell dialog.mus-dialog::backdrop {
   background: var(--bg);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -147,8 +147,8 @@ body.phone-shell .mus-phone-connect .mus-qr-toggle {
 }
 
 /* Light Mode 2.0 parity */
-body.theme-light dialog.drive-guide.mus-dialog,
-body.theme-light dialog.drive-guide.mus-dialog:modal {
+body.theme-light dialog.mus-dialog,
+body.theme-light dialog.mus-dialog:modal {
   background: var(--role-n1);
   color: var(--role-n11);
 }
@@ -176,8 +176,8 @@ body.theme-light .mus-back {
 }
 
 /* OLED pure-black parity */
-body.theme-oled:not(.theme-light) dialog.drive-guide.mus-dialog,
-body.theme-oled:not(.theme-light) dialog.drive-guide.mus-dialog:modal {
+body.theme-oled:not(.theme-light) dialog.mus-dialog,
+body.theme-oled:not(.theme-light) dialog.mus-dialog:modal {
   background: var(--c-bg);
 }
 body.theme-oled:not(.theme-light) .mus-group {
@@ -190,3 +190,6 @@ body.theme-oled:not(.theme-light) .mus-dialog .vonl-input {
   background: var(--c-bg);
   border-color: var(--kb-line-14);
 }
+
+dialog.kb-sheet.kb-sheet--side.mus-dialog { --kb-sheet-w: 580px; }
+.mus-dialog .mus-head { align-items: flex-start; }

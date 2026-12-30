@@ -12,6 +12,7 @@
 @import './60-mgmt-window.css';
 @import './sheet-lazy.css';
 @import './64-mgmt-panes.css';
+@import './themes/swatch-tokens.css';
 @import './77-mc-lists.css';
 @import './34-desktop-twin-preview.css'; /* the desktop preview, shown only in Appearance (first-load budget) */
 @import './43-security-advisor.css';
@@ -334,7 +335,6 @@ body:not(.phone-shell) .effects-style-swatch.is-soft::after {
 /* SET-19: My account */
 .account-body { display: flex; flex-direction: column; gap: 18px; }
 .account-section { display: flex; flex-direction: column; gap: 10px; }
-.media-online-service { border: 0; padding: 0; margin: 0 0 var(--kb-space-3); min-width: 0; }
 /* Network as one page: titled sections (SET-24) */
 .net-page-section { margin-top: 26px; }
 .net-page-section:first-child { margin-top: 0; }
@@ -2509,3 +2509,22 @@ body.theme-oled:not(.theme-light) .mgmt-phone-subpill.active {
   max-width: 840px;
 }
 .bk-devices-sub { margin-top: 16px; }
+
+/* Settings Canvas PR 3: Look, Desktop, Widgets & AI strip token classes (moved off inline styles) */
+.dt-mock-line--lg { width: 75%; }
+.dt-mock-line--md { width: 45%; }
+.dck-val { font-size: var(--kb-fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wallpaper-upload-shared { display: inline-flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); cursor: pointer; }
+#mgmt-pane-widgets .wdg-icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--kb-glaze-6); color: var(--kb-text-accent); flex: none; }
+#mgmt-pane-widgets .wdg-icon svg { width: 15px; height: 15px; }
+.ai-reindex-strip { margin: 0 0 12px 0; padding: 10px 14px; box-sizing: border-box; width: 100%; z-index: 10; }
+.ai-reindex-strip-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: var(--kb-fs-xs); flex-wrap: wrap; gap: 8px; }
+.ai-reindex-strip-left { display: flex; align-items: center; gap: 8px; }
+.ai-reindex-strip-right { display: flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
+.ai-reindex-strip-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.ai-reindex-strip-title { color: var(--kb-text-strong); }
+.ai-reindex-strip-meta { font-size: var(--kb-fs-xs); }
+.ai-reindex-strip-eta { font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-warn); }
+.ai-reindex-strip-pct { font-weight: 800; font-size: var(--kb-fs-xs); }
+.ai-reindex-strip-track { height: 5px; overflow: hidden; border-radius: 999px; background: var(--kb-line-10); }
+.ai-reindex-strip-bar { height: 100%; width: 0%; background: var(--brand); transition: width 0.3s ease; }

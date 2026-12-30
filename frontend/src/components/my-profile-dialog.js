@@ -1,4 +1,6 @@
 /**
+import { addLateIcons } from '../icons/late-icons.js';
+addLateIcons();
  * My account's Edit profile dialog: the person's display name, their e-mail address (adults; a new
  * one takes the current password), their picture (an upload or one of their own photos cut to a
  * circle, one of Kiboto's ready-made pictures, or none) and the colour of their initial.
@@ -9,6 +11,7 @@ import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
 import { AVATAR_COLORS, avatarHtml } from './session.js';
 import { openCropper } from './avatar-cropper.js';
+import { openCanvasDialog, closeCanvasDialog } from './kb-dialog.js';
 
 /** Roles whose own e-mail address is an adult's to change (backend/api/my_profile.py NO_EMAIL). */
 export const NO_EMAIL = ['kid'];
@@ -65,34 +68,42 @@ export function dialogHtml(user) {
           ><span>${t('myac.current_password', 'Current password (for a new e-mail address)')}</span
           ><input id="myac-pwd" class="myac-input" type="password" autocomplete="current-password"
         /></label>`;
-  return html`<form method="dialog" class="myac-form" novalidate>
-    <h2 id="myac-title">${t('myac.edit', 'Edit profile')}</h2>
-    <div class="myac-pic">
-      <span id="myac-preview" class="myac-preview" aria-hidden="true"></span>
-      <div class="myac-pic-actions" role="group" aria-label="${t('myac.picture', 'Picture')}" data-i18n-aria-label="myac.picture">
-        <button type="button" class="btn-pill-toggle" data-pick="upload">${t('myac.upload', 'Upload')}</button>
-        <button type="button" class="btn-pill-toggle" data-pick="photos">${t('myac.from_photos', 'From Photos')}</button>
-        <button type="button" class="btn-pill-toggle" data-pick="presets">${t('myac.ready_made', 'Ready-made')}</button>
-        <button type="button" class="btn-pill-toggle" data-pick="remove">${t('myac.remove', 'Remove')}</button>
-        <input type="file" id="myac-file" accept="image/*" hidden />
+  return html`<header class="kb-dialog-head">
+      <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg></span>
+      <div class="kb-dialog-titles">
+        <h2 class="kb-dialog-title" id="myac-title">${t('myac.edit', 'Edit profile')}</h2>
       </div>
-    </div>
-    <div id="myac-panel" class="myac-panel" aria-live="polite" hidden></div>
-    <fieldset class="myac-colors">
-      <legend>${t('myac.initial_color', 'Colour of your initial, without a picture')}</legend>
-      <div class="myac-swatches">${swatches}</div>
-    </fieldset>
-    <label class="myac-field"
-      ><span>${t('myac.display_name', 'Display name')}</span
-      ><input id="myac-name" class="myac-input" type="text" maxlength="${NAME_MAX}" autocomplete="nickname" required value="${user?.display_name || ''}"
-    /></label>
-    ${email}
-    <p class="myac-error" id="myac-error" role="alert" hidden></p>
-    <div class="myac-buttons">
-      <button type="button" class="btn-pill-toggle" id="myac-cancel">${t('common.cancel', 'Cancel')}</button>
-      <button type="submit" class="btn-save-preset" id="myac-save">${t('common.save', 'Save')}</button>
-    </div>
-  </form>`;
+      <button type="button" class="kb-dialog-close" data-dialog-close aria-label="${t('common.close', 'Close')}" data-i18n-aria-label="common.close">×</button>
+    </header>
+    <form method="dialog" class="kb-dialog-form myac-form" novalidate>
+      <div class="kb-dialog-body myac-body">
+        <div class="myac-pic">
+          <span id="myac-preview" class="myac-preview" aria-hidden="true"></span>
+          <div class="myac-pic-actions" role="group" aria-label="${t('myac.picture', 'Picture')}" data-i18n-aria-label="myac.picture">
+            <button type="button" class="btn-pill-toggle" data-pick="upload">${t('myac.upload', 'Upload')}</button>
+            <button type="button" class="btn-pill-toggle" data-pick="photos">${t('myac.from_photos', 'From Photos')}</button>
+            <button type="button" class="btn-pill-toggle" data-pick="presets">${t('myac.ready_made', 'Ready-made')}</button>
+            <button type="button" class="btn-pill-toggle" data-pick="remove">${t('myac.remove', 'Remove')}</button>
+            <input type="file" id="myac-file" accept="image/*" hidden />
+          </div>
+        </div>
+        <div id="myac-panel" class="myac-panel" aria-live="polite" hidden></div>
+        <div class="myac-colors" role="group" aria-labelledby="myac-colors-label">
+          <div id="myac-colors-label" class="myac-colors-label">${t('myac.initial_color', 'Colour of your initial, without a picture')}</div>
+          <div class="myac-swatches">${swatches}</div>
+        </div>
+        <label class="myac-field"
+          ><span>${t('myac.display_name', 'Display name')}</span
+          ><input id="myac-name" class="myac-input" type="text" maxlength="${NAME_MAX}" autocomplete="nickname" required value="${user?.display_name || ''}"
+        /></label>
+        ${email}
+        <p class="myac-error" id="myac-error" role="alert" hidden></p>
+      </div>
+      <footer class="kb-dialog-foot myac-buttons">
+        <button type="button" class="btn-pill-toggle" id="myac-cancel">${t('common.cancel', 'Cancel')}</button>
+        <button type="submit" class="btn-pill-toggle is-primary" id="myac-save">${t('common.save', 'Save')}</button>
+      </footer>
+    </form>`;
 }
 
 /**
@@ -198,7 +209,7 @@ async function presetsPanel(panel, pick) {
  */
 export function openProfileDialog(user) {
   const dlg = document.createElement('dialog');
-  dlg.className = 'kb-dialog myac-dialog';
+  dlg.className = 'kb-dialog kb-dialog--sm myac-dialog';
   dlg.setAttribute('aria-labelledby', 'myac-title');
   dlg.innerHTML = dialogHtml(user);
   document.body.appendChild(dlg);
@@ -276,15 +287,19 @@ function run(dlg, user, getChoice, say, onClose = null) {
   const $ = (sel) => /** @type {any} */ (dlg.querySelector(sel));
   let partly = false; // a step saved before a later one was refused: the card is drawn again anyway
   return new Promise((resolve) => {
-    const close = (saved) => {
+    let settled = false;
+    const finish = (saved) => {
+      if (settled) return;
+      settled = true;
       getChoice()?.cropper?.destroy?.();
       onClose?.();
-      if (dlg.open && typeof dlg.close === 'function') dlg.close();
-      dlg.remove();
+      if (dlg.isConnected) {
+        closeCanvasDialog(dlg);
+        dlg.remove();
+      }
       resolve(saved || partly);
     };
-    $('#myac-cancel').addEventListener('click', () => close(false));
-    dlg.addEventListener('cancel', () => close(false));
+    $('#myac-cancel').addEventListener('click', () => finish(false));
     $('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = $('#myac-name').value;
@@ -305,13 +320,14 @@ function run(dlg, user, getChoice, say, onClose = null) {
         await saveProfile(user, form, getChoice(), () => {
           partly = true;
         });
-        close(true);
+        finish(true);
       } catch (err) {
         say(problemText(err));
         save.disabled = false;
       }
     });
-    if (typeof dlg.showModal === 'function') dlg.showModal();
-    else dlg.setAttribute('open', '');
+    openCanvasDialog(dlg, {
+      onClose: () => finish(false),
+    });
   });
 }

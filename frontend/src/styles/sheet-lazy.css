@@ -231,6 +231,18 @@ dialog.kb-sheet[data-sheet="side"] > .kb-sheet-head {
   outline-offset: 2px;
 }
 
+.kb-dialog-form,
+.kb-dialog-step {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.kb-dialog-step[style*="display: none"] {
+  display: none;
+}
+
 .kb-dialog-body,
 .kb-sheet-body {
   padding: 16px 20px;

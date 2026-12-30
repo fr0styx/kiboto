@@ -297,8 +297,8 @@
                 </div>
                 <div class="dt-window-body">
                   <div class="dt-mock-chip"></div>
-                  <div class="dt-mock-line" style="width: 75%;"></div>
-                  <div class="dt-mock-line" style="width: 45%;"></div>
+                  <div class="dt-mock-line dt-mock-line--lg"></div>
+                  <div class="dt-mock-line dt-mock-line--md"></div>
                 </div>
               </div>
 
@@ -512,13 +512,13 @@
             <div class="look-label" id="look-accent-label" data-i18n="setcv.accent">Accent colour</div>
             <div class="custom-color-chips look-dots" role="group" aria-labelledby="look-accent-label">
               <button type="button" id="desktop-theme-reset-accent-btn" class="look-dot is-theme" title="The theme’s own colour" data-i18n-title="setcv.theme_colour" aria-label="The theme’s own colour" data-i18n-aria-label="setcv.theme_colour"></button>
-              <button class="desktop-color-chip color-chip-btn" data-color="#00f0ff" style="background:#00f0ff;" title="Cyan" data-i18n-title="ui.cyan"></button>
-              <button class="desktop-color-chip color-chip-btn" data-color="#38bdf8" style="background:#38bdf8;" title="Sky Blue" data-i18n-title="ui.sky_blue"></button>
-              <button class="desktop-color-chip color-chip-btn" data-color="#10b981" style="background:#10b981;" title="Emerald" data-i18n-title="settings.theme_chip_emerald"></button>
-              <button class="desktop-color-chip color-chip-btn" data-color="#a855f7" style="background:#a855f7;" title="Purple" data-i18n-title="ui.purple"></button>
-              <button class="desktop-color-chip color-chip-btn" data-color="#f59e0b" style="background:#f59e0b;" title="Amber" data-i18n-title="settings.theme_chip_amber"></button>
-              <button class="desktop-color-chip color-chip-btn" data-color="#f43f5e" style="background:#f43f5e;" title="Crimson" data-i18n-title="settings.theme_chip_crimson"></button>
-              <button class="desktop-color-chip color-chip-btn" data-color="#ec4899" style="background:#ec4899;" title="Pink" data-i18n-title="ui.pink"></button>
+              <button class="desktop-color-chip color-chip-btn color-chip--cyan" data-color="#00f0ff" title="Cyan" data-i18n-title="ui.cyan"></button>
+              <button class="desktop-color-chip color-chip-btn color-chip--sky" data-color="#38bdf8" title="Sky Blue" data-i18n-title="ui.sky_blue"></button>
+              <button class="desktop-color-chip color-chip-btn color-chip--emerald" data-color="#10b981" title="Emerald" data-i18n-title="settings.theme_chip_emerald"></button>
+              <button class="desktop-color-chip color-chip-btn color-chip--purple" data-color="#a855f7" title="Purple" data-i18n-title="ui.purple"></button>
+              <button class="desktop-color-chip color-chip-btn color-chip--amber" data-color="#f59e0b" title="Amber" data-i18n-title="settings.theme_chip_amber"></button>
+              <button class="desktop-color-chip color-chip-btn color-chip--crimson" data-color="#f43f5e" title="Crimson" data-i18n-title="settings.theme_chip_crimson"></button>
+              <button class="desktop-color-chip color-chip-btn color-chip--pink" data-color="#ec4899" title="Pink" data-i18n-title="ui.pink"></button>
               <label class="look-dot look-plus" for="desktop-custom-color-picker" title="Your own colour" data-i18n-title="settings.custom_accent_label"><input type="color" id="desktop-custom-color-picker" value="#33cdb8" aria-label="Your own colour" data-i18n-aria-label="settings.custom_accent_label"></label>
             </div>
             <p class="look-desc"><span id="desktop-custom-hex-val">#33cdb8</span> <span id="desktop-contrast-badge" class="desktop-contrast-badge" data-sample>—</span></p>
@@ -681,16 +681,13 @@
                       <div class="dck-fs135-bold-strong" data-i18n="mgmt.dock_magnification_title">Magnify icons under the pointer</div>
                       <div class="dck-xs-muted" data-i18n="mgmt.dock_magnification_desc">Icons grow as the pointer passes over them.</div>
                     </div>
-                    <label class="switch-toggle dck-size">
-                      <input class="dck-size-2" type="checkbox" id="dock-magnification-toggle" checked aria-label="Toggle Dock Magnification" data-i18n-aria-label="ui.toggle_dock_magnification">
-                      <span class="slider-round"></span>
-                    </label>
+                    <input class="sth-switch" type="checkbox" role="switch" id="dock-magnification-toggle" checked aria-label="Toggle Dock Magnification" data-i18n-aria-label="ui.toggle_dock_magnification">
                   </div>
 
                   <div class="dck-box-2" id="dock-magnification-slider-wrap">
                     <div class="dck-row-3">
                       <label class="dck-xs-bold-muted-2" for="dock-magnification-slider" data-i18n="mgmt.dock_scale_label">Magnification</label>
-                      <span id="dock-magnification-val" style="font-size: var(--kb-fs-xs); font-weight: 600;">1.45x</span>
+                      <span id="dock-magnification-val" class="dck-val">1.45x</span>
                     </div>
                     <input type="range" id="dock-magnification-slider" min="1.1" max="1.8" value="1.45" step="0.05" class="tz-range-slider dck-size-3" aria-label="Magnification Scale" data-i18n-aria-label="ui.magnification_scale">
                     <div class="dck-row-xs-muted">
@@ -720,10 +717,7 @@
                       <div class="dck-fs135-bold-strong" data-i18n="mgmt.dock_autohide_title">Hide the dock</div>
                       <div class="dck-xs-muted" data-i18n="mgmt.dock_autohide_desc">The dock slides away and comes back when the pointer reaches the edge of the screen.</div>
                     </div>
-                    <label class="switch-toggle dck-size">
-                      <input class="dck-size-2" type="checkbox" id="dock-autohide-toggle" aria-label="Toggle Dock Auto-Hide" data-i18n-aria-label="ui.toggle_dock_auto_hide">
-                      <span class="slider-round"></span>
-                    </label>
+                    <input class="sth-switch" type="checkbox" role="switch" id="dock-autohide-toggle" aria-label="Toggle Dock Auto-Hide" data-i18n-aria-label="ui.toggle_dock_auto_hide">
                   </div>
                 </div>
 
@@ -751,10 +745,7 @@
                       <div class="scr-fs135-bold-strong" data-i18n="mgmt.screensaver_enable_title">Turn on the screen saver</div>
                       <div class="scr-xs-muted" data-i18n="mgmt.screensaver_enable_desc">It starts when nobody has used this screen for a while.</div>
                     </div>
-                    <label class="switch-toggle scr-size">
-                      <input class="scr-size-2" type="checkbox" id="screensaver-enable-toggle" checked aria-label="Toggle Screensaver Active State" data-i18n-aria-label="ui.toggle_screensaver_active_state">
-                      <span class="slider-round"></span>
-                    </label>
+                    <input class="sth-switch" type="checkbox" role="switch" id="screensaver-enable-toggle" checked aria-label="Toggle Screensaver Active State" data-i18n-aria-label="ui.toggle_screensaver_active_state">
                   </div>
 
                   <div class="scr-box-2">
@@ -847,16 +838,13 @@
                       <div class="scr-fs135-bold-strong" data-i18n="mgmt.screensaver_lock_title">Ask for the password on wake</div>
                       <div class="scr-xs-muted" data-i18n="mgmt.screensaver_lock_desc">When the screen saver ends, the desktop is locked until you sign in again.</div>
                     </div>
-                    <label class="switch-toggle scr-size">
-                      <input class="scr-size-2" type="checkbox" id="screensaver-lock-toggle" aria-label="Toggle Require Password on Wake" data-i18n-aria-label="ui.toggle_require_password_on_wake">
-                      <span class="slider-round"></span>
-                    </label>
+                    <input class="sth-switch" type="checkbox" role="switch" id="screensaver-lock-toggle" aria-label="Toggle Require Password on Wake" data-i18n-aria-label="ui.toggle_require_password_on_wake">
                   </div>
                 </div>
 
                 <!-- Card 4: Action Buttons (Preview & Reset) -->
                 <div class="scr-row-5">
-                  <button type="button" id="screensaver-preview-btn" class="btn-pill-toggle btn-primary-accent">
+                  <button type="button" id="screensaver-preview-btn" class="btn-pill-toggle is-primary">
                     <span data-i18n="mgmt.screensaver_preview_btn">Preview</span>
                   </button>
                   <button type="button" id="screensaver-reset-btn" class="btn-pill-toggle">
@@ -889,10 +877,7 @@
                       <div class="wdg-fs135-bold-strong" id="widget-toggle-master-label" data-i18n="mw.desktop_widget_overlay">Show widgets on the desktop</div>
                       <div class="wdg-xs-muted" data-i18n="mw.display_floating_live_telemetry_status_cards">Small live cards on the desktop: processor, drives, network and more.</div>
                     </div>
-                    <label class="switch-toggle wdg-size">
-                      <input class="wdg-size-2" type="checkbox" id="widget-toggle-master" aria-labelledby="widget-toggle-master-label" checked>
-                      <span class="slider-round" style="position:absolute; inset:0; background:var(--kb-glaze-15); border-radius:24px; transition:0.3s;"></span>
-                    </label>
+                    <input class="sth-switch" type="checkbox" role="switch" id="widget-toggle-master" aria-labelledby="widget-toggle-master-label" checked>
                   </div>
 
                   <div class="wdg-grid-box">
@@ -942,13 +927,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">⚡</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-bolt"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-ai-accelerator-label" data-i18n="widget.ai_accelerator">AI chips</div>
                           <div class="wdg-xs-muted-3" data-i18n="widget.ai_accelerator_desc">How busy the NPU and the graphics chip are, and how fast they run.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-ai-accelerator" aria-labelledby="w-cfg-ai-accelerator-label" checked>
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-ai-accelerator" aria-labelledby="w-cfg-ai-accelerator-label" checked>
                     </div>
 
                     <!-- Widget 1: System Status -->
@@ -961,13 +946,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">🧠</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-cpu"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-system-label" data-i18n="mw.system_status_cpu_and_ram">System status (processor and memory)</div>
                           <div class="wdg-xs-muted-3" data-i18n="mw.real_time_cpu_processor_load_and">How busy the processor is and how much memory is in use.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-system" aria-labelledby="w-cfg-system-label" checked>
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-system" aria-labelledby="w-cfg-system-label" checked>
                     </div>
 
                     <!-- Widget 2: Network IO -->
@@ -980,13 +965,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">🌐</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-net"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-network-label" data-i18n="mw.network_io_bandwidth">Network traffic</div>
                           <div class="wdg-xs-muted-3" data-i18n="mw.live_network_download_rx_and_upload">What this Kiboto downloads and uploads right now.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-network" aria-labelledby="w-cfg-network-label" checked>
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-network" aria-labelledby="w-cfg-network-label" checked>
                     </div>
 
                     <!-- Widget 3: Storage Pool -->
@@ -999,13 +984,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">💾</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-storage"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-storage-label" data-i18n="mw.storage_capacity_and_pool_health">Storage space and pool health</div>
                           <div class="wdg-xs-muted-3" data-i18n="mw.main_data_pool_allocated_storage_free">How full the main pool is, and whether it is healthy.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-storage" aria-labelledby="w-cfg-storage-label" checked>
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-storage" aria-labelledby="w-cfg-storage-label" checked>
                     </div>
 
                     <!-- Widget 4: Host Info & Uptime -->
@@ -1018,13 +1003,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">⏱️</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-activity"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-uptime-label" data-i18n="mw.host_name_and_system_uptime">Host name and uptime</div>
                           <div class="wdg-xs-muted-3" data-i18n="mw.server_hostname_identity_and_cumulative_uninterr">This Kiboto's name and how long it has been running.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-uptime" aria-labelledby="w-cfg-uptime-label">
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-uptime" aria-labelledby="w-cfg-uptime-label">
                     </div>
 
                     <!-- Widget 5: Time Clock -->
@@ -1037,13 +1022,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">⏰</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-clock"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-clock-label" data-i18n="widget.clock">Clock</div>
                           <div class="wdg-xs-muted-3" data-i18n="widget.clock_desc">The time with seconds, in 12- or 24-hour form, in your time zone.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-clock" aria-labelledby="w-cfg-clock-label" checked>
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-clock" aria-labelledby="w-cfg-clock-label" checked>
                     </div>
 
                     <!-- Widget 6: Calendar -->
@@ -1056,13 +1041,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">📅</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-calendar"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-calendar-label" data-i18n="widget.calendar">Calendar</div>
                           <div class="wdg-xs-muted-3" data-i18n="widget.calendar_desc">This month, with today marked and the other months a click away.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-calendar" aria-labelledby="w-cfg-calendar-label">
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-calendar" aria-labelledby="w-cfg-calendar-label">
                     </div>
 
                     <!-- Widget 7: Weather -->
@@ -1075,13 +1060,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">⛅</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-weather"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-weather-label" data-i18n="widget.weather">Weather</div>
                           <div class="wdg-xs-muted-3" data-i18n="widget.weather_desc">The temperature now, the sky, today's high and low, and the humidity.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-weather" aria-labelledby="w-cfg-weather-label" checked>
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-weather" aria-labelledby="w-cfg-weather-label" checked>
                     </div>
 
                     <!-- Widget 8: Drive Thermals Heatmap -->
@@ -1094,13 +1079,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">🌡️</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-disk"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-drive-temp-label" data-i18n="widget.drive_temp">Drive temperatures</div>
                           <div class="wdg-xs-muted-3" data-i18n="widget.drive_temp_desc">How warm each drive is, and which ones are asleep.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-drive-temp" aria-labelledby="w-cfg-drive-temp-label" checked>
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-drive-temp" aria-labelledby="w-cfg-drive-temp-label" checked>
                     </div>
 
                     <!-- Widget 9: Network Throughput Dial -->
@@ -1113,13 +1098,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">🎛️</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-sliders"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-net-dial-label" data-i18n="widget.net_dial">Network dial</div>
                           <div class="wdg-xs-muted-3" data-i18n="widget.net_dial_desc">A dial showing how much of the network line is in use.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-net-dial" aria-labelledby="w-cfg-net-dial-label" checked>
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-net-dial" aria-labelledby="w-cfg-net-dial-label" checked>
                     </div>
 
                     <!-- Widget 10: UPS Power Gauge -->
@@ -1132,13 +1117,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">🔋</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-bolt"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-ups-gauge-label" data-i18n="widget.ups_gauge">UPS</div>
                           <div class="wdg-xs-muted-3" data-i18n="widget.ups_gauge_desc">The battery, the power drawn and how long the battery would last.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-ups-gauge" aria-labelledby="w-cfg-ups-gauge-label" checked>
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-ups-gauge" aria-labelledby="w-cfg-ups-gauge-label" checked>
                     </div>
 
                     <!-- Widget 11: Virtual machines (vm-widget.js): shown only to people who may see the machines -->
@@ -1151,13 +1136,13 @@
                             <circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>
                           </svg>
                         </div>
-                        <span class="wdg-fs18">🖥️</span>
+                        <span class="wdg-icon" aria-hidden="true"><svg class="ic"><use href="#i-vm"/></svg></span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-vms-label" data-i18n="widget.vms">Virtual machines at a glance</div>
                           <div class="wdg-xs-muted-3" data-i18n="widget.vms_desc">The machines that run, how busy they were in the last hour, and how many are stopped.</div>
                         </div>
                       </div>
-                      <input class="wdg-size-3" type="checkbox" id="w-cfg-vms" aria-labelledby="w-cfg-vms-label">
+                      <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-vms" aria-labelledby="w-cfg-vms-label">
                     </div>
                   </div>
                 </div>
@@ -1170,7 +1155,7 @@
                       <label class="wdg-xs-bold-muted" for="widget-weather-city-input" data-i18n="widget.weather_city_label">City</label>
                       <div class="wdg-x">
                         <input type="text" id="widget-weather-city-input" class="tz-select-input wdg-xs-strong-box-2" placeholder="Found from your time zone if left empty" data-i18n-placeholder="widget.weather_city_placeholder" autocomplete="off">
-                        <span class="wdg-xs" id="widget-weather-city-spinner" title="Searching cities..." data-i18n-title="ui.searching_cities" style="display: none;">⏳</span>
+                        <span class="wdg-xs" id="widget-weather-city-spinner" title="Searching cities..." data-i18n-title="ui.searching_cities" style="display: none;"><svg class="ic ic-14" aria-hidden="true"><use href="#i-sync"/></svg></span>
                       </div>
                       <div id="widget-weather-city-dropdown" class="weather-city-dropdown" style="display: none;"></div>
                     </div>
@@ -1216,7 +1201,7 @@
                     </div>
                     <div class="wdg-col-3">
                       <label class="wdg-row-xs-strong">
-                        <input class="wdg-size-3" type="checkbox" id="w-cfg-holiday-toggle" checked>
+                        <input class="sth-switch" type="checkbox" role="switch" id="w-cfg-holiday-toggle" checked>
                         <span data-i18n="widget.cal_holidays_toggle">Highlight official country holidays on calendar</span>
                       </label>
                     </div>
@@ -2357,7 +2342,7 @@
                     <div id="acc-card-meta" class="acc-card-meta"></div>
                   </div>
                   <div class="acc-card-actions">
-                    <button type="button" id="acc-edit-profile" class="btn-save-preset" data-i18n="myac.edit" hidden>Edit profile</button>
+                    <button type="button" id="acc-edit-profile" class="btn-pill-toggle is-primary" data-i18n="myac.edit" hidden>Edit profile</button>
                     <button type="button" id="sec-logout-btn" class="btn-pill-toggle is-danger" data-i18n="mgmt.sec_logout">Sign out</button>
                     <p id="acc-card-guest" class="acc-card-note" data-i18n="myac.guest_note" hidden>A guest account keeps the name and picture it was given.</p>
                   </div>
@@ -2406,12 +2391,12 @@
                     </div>
                   </div>
                   <div id="sec-pwd-mismatch-msg" class="acc-pwd-mismatch" style="display: none;">
-                    <span aria-hidden="true">⚠️</span> <span data-i18n="mgmt.sec_err_pwd_mismatch">New passwords do not match. Please verify and try again.</span>
+                    <svg class="ic ic-14" aria-hidden="true"><use href="#i-shield"/></svg> <span data-i18n="mgmt.sec_err_pwd_mismatch">New passwords do not match. Please verify and try again.</span>
                   </div>
                 </div>
                 <div class="sec-row-3">
                   <button type="button" id="acc-pwd-cancel" class="btn-pill-toggle" data-i18n="common.cancel">Cancel</button>
-                  <button id="sec-save-btn" class="suite-toolkit-btn sec-grow"><span aria-hidden="true">💾</span> <span data-i18n="mgmt.sec_save">Save</span></button>
+                  <button type="button" id="sec-save-btn" class="btn-pill-toggle is-primary sec-grow"><svg class="ic ic-14" aria-hidden="true"><use href="#i-save"/></svg> <span data-i18n="mgmt.sec_save">Save</span></button>
                 </div>
                   </div>
             <h4 id="acc-2fa-title" class="account-h" data-i18n="account.two_step">Two-step sign-in and passkeys</h4>
@@ -2423,8 +2408,8 @@
                     <div class="acc-row-sub" id="mfa-status-desc"></div>
                   </div>
                   <span class="kb-note--crit acc-badge" id="mfa-status-badge"></span>
-                  <button type="button" id="btn-enable-2fa" class="btn-save-preset usr-sm" data-i18n="users.2fa_set_up">Set up two-step sign-in</button>
-                  <button type="button" id="btn-disable-2fa" class="suite-toolkit-btn danger usr-sm" data-i18n="users.2fa_turn_off" style="display: none;">Turn off two-step sign-in</button>
+                  <button type="button" id="btn-enable-2fa" class="btn-pill-toggle is-primary usr-sm" data-i18n="users.2fa_set_up">Set up two-step sign-in</button>
+                  <button type="button" id="btn-disable-2fa" class="btn-pill-toggle is-danger usr-sm" data-i18n="users.2fa_turn_off" style="display: none;">Turn off two-step sign-in</button>
                 </div>
                 <div class="usr-row-4">
                   <button type="button" id="btn-smb-password" class="btn-pill-toggle" hidden data-i18n="smb.make">Shared folders password</button>
@@ -2440,8 +2425,8 @@
                   <div class="users-bar-desc" data-i18n="users.sessions_desc">Sign out anything you don't recognise.</div>
                 </div>
                 <div class="users-bar-actions">
-                  <button type="button" id="btn-refresh-sessions" class="btn-pill-toggle" data-i18n="common.refresh">
-                    🔄 Refresh
+                  <button type="button" id="btn-refresh-sessions" class="btn-pill-toggle">
+                    <svg class="ic ic-14" aria-hidden="true"><use href="#i-refresh"/></svg> <span data-i18n="common.refresh">Refresh</span>
                   </button>
                   <button type="button" id="btn-revoke-all-sessions" class="btn-pill-toggle" data-i18n="users.sign_out_others">
                     Sign out everywhere else
@@ -2565,7 +2550,7 @@
               <div class="users-bar">
                 <div class="users-bar-title" id="users-list-title" data-i18n="users.list_title">People with an account</div>
                 <div class="users-bar-actions">
-                  <button type="button" id="btn-add-user" class="btn-save-preset users-bar-btn" data-i18n="users.add">
+                  <button type="button" id="btn-add-user" class="btn-pill-toggle is-primary users-bar-btn" data-i18n="users.add">
                     Add a person
                   </button>
                 </div>
@@ -3257,96 +3242,25 @@
             </div>
           </div>
         </div>
-          <!-- Time, Language & Region (moved here from Appearance, APP-C) -->
+          <!-- Time, Language & Region (moved here from Appearance, APP-C; Canvas PR 3) -->
           <div id="mgmt-pane-language" class="mgmt-tab-pane" style="display: none;">
             <div class="mgmt-card-intro">
               <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-globe"/></svg> <span data-i18n="settings.time_lang_title">Time, language and region</span></div>
-              <div class="mgmt-card-intro-desc" data-i18n="settings.language_desc">Select your preferred system language, desktop timezone, and clock display formatting.</div>
+              <div class="mgmt-card-intro-desc" data-i18n="settings.language_desc">Language, clock format, and time zone for your account on every device you sign in to.</div>
             </div>
-            <div class="mgmt-detail-body lng-col">
-              
-              <!-- Timezone & Clock Settings Card -->
-              <div id="modal-clock-timezone" class="drawer-card lng-box">
-                <div class="card-headline lng-x">
-                  <span class="card-head-title lng-row-fs14-bold">
-                    <span class="lng-fs16">🕒</span>
-                    <span data-i18n="tz.modal_title">Time zone and clock</span>
-                  </span>
-                  <div class="lng-xs-muted" data-i18n="tz.card_desc">Your time zone and 12 or 24 hours, for every time Kiboto shows you, on every device you sign in to.</div>
+            <div class="mgmt-detail-body lng-col" id="modal-clock-timezone">
+              <section class="sth-card lng-card" aria-labelledby="lng-card-title">
+                <div class="lng-card-head">
+                  <h3 class="sth-card-title" id="lng-card-title" data-i18n="tz.modal_title">Time zone and clock</h3>
+                  <p class="lng-card-desc" data-i18n="tz.card_desc">Your time zone and 12 or 24 hours, for every time Kiboto shows you, on every device you sign in to.</p>
                 </div>
 
-                <!-- Live Clock Preview Card -->
-                <div class="tz-preview-card lng-row-box">
-                  <div class="lng-col-2">
-                    <div data-i18n="tz.preview_label" style="font-size: var(--kb-fs-xs); font-weight: 700;">Clock preview</div>
-                    <div class="lng-row">
-                      <div class="lng-fs32-bold-strong" id="modal-tz-preview-time">--:--</div>
-                      <div class="lng-fs18-strong" id="modal-tz-preview-sec">:--</div>
-                      <div id="modal-tz-preview-ampm" style="font-size: 13px; font-weight: 800;"></div>
-                    </div>
-                    <div class="lng-xs-muted-2" id="modal-tz-preview-date">--</div>
+                <!-- Row 1: Display language -->
+                <div class="lng-setting-row">
+                  <div class="lng-setting-text">
+                    <label class="lng-setting-label" for="mgmt-lang-select" data-i18n="settings.select_language">Language</label>
                   </div>
-                  <div class="lng-col-3">
-                    <div id="modal-tz-active-pill" class="suite-badge kb-box" data-sample style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 3px 10px;">—</div>
-                    <!-- 12H / 24H Toggle -->
-                    <div class="tz-format-toggle-group lng-row-box-2" role="radiogroup" aria-label="Clock format" data-i18n-aria-label="tz.format">
-                      <button type="button" id="btn-tz-fmt-12" class="tz-fmt-btn lng-xs-bold-muted-box" role="radio" aria-checked="false" data-i18n="tz.h12">12 h</button>
-                      <button type="button" id="btn-tz-fmt-24" class="tz-fmt-btn active" role="radio" aria-checked="true" data-i18n="tz.h24" style="padding: 4px 10px; font-size: var(--kb-fs-xs); font-weight: 700; cursor: pointer;">24 h</button>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Quick Action / Auto-detect -->
-                <div class="lng-row-2">
-                  <div class="lng-xs-bold" data-i18n="tz.select_heading">Time zone of the desktop</div>
-                  <button type="button" id="btn-tz-use-browser" class="btn-pill-toggle lng-strong-box">
-                    📍 <span data-i18n="tz.use_local">Use the system's time zone</span>
-                  </button>
-                </div>
-
-                <!-- Search Input & Region Filter Pills -->
-                <div class="lng-col-4">
-                  <input type="text" id="tz-search-input" class="tz-select-input lng-xs-strong-box" placeholder="Search cities, countries, or timezones (e.g. New York, Tokyo, London, Berlin, UTC)..." data-i18n-placeholder="ui.search_cities_countries_or_timezones" aria-label="Search cities, countries, or timezones (e.g. New York, Tokyo, London, Berlin, UTC)..." data-i18n-aria-label="ui.search_cities_countries_or_timezones" />
-                  <div class="lng-row-3" id="tz-region-pills">
-                    <button type="button" class="tz-region-pill active" data-region="all" data-i18n="tz.region_all">All</button>
-                    <button type="button" class="tz-region-pill" data-region="Americas" data-i18n="tz.region_americas">Americas</button>
-                    <button type="button" class="tz-region-pill" data-region="Europe" data-i18n="tz.region_europe">Europe</button>
-                    <button type="button" class="tz-region-pill" data-region="Asia" data-i18n="tz.region_asia">Asia</button>
-                    <button type="button" class="tz-region-pill" data-region="Pacific" data-i18n="tz.region_pacific">Pacific</button>
-                    <button type="button" class="tz-region-pill" data-region="UTC" translate="no">UTC / GMT</button>
-                  </div>
-                </div>
-
-                <!-- Timezone List Scroll Area -->
-                <div class="lng-col-box" id="tz-items-list" tabindex="0" role="listbox" aria-label="Time zones" data-i18n-aria-label="ui.time_zones">
-                  <!-- Populated dynamically via JS -->
-                </div>
-
-                <!-- Custom IANA Input -->
-                <div class="lng-row-4">
-                  <label class="lng-xs-bold-muted" for="tz-custom-input" data-i18n="tz.custom">Other zone (IANA name):</label>
-                  <input class="lng-xs-strong-box-grow" type="text" id="tz-custom-input" placeholder="e.g. America/Toronto, Asia/Seoul, UTC" data-i18n-placeholder="ph.timezone" />
-                  <button type="button" id="btn-tz-apply-custom" class="btn-pill-toggle lng-x-2" data-i18n="tz.use_zone">Use it</button>
-                </div>
-
-                <!-- Save Actions -->
-                <div class="lng-row-box-3">
-                  <button type="button" id="modal-clock-tz-cancel-btn" class="btn-pill-toggle is-small" data-i18n="tz.undo">Discard changes</button>
-                  <button type="button" id="modal-clock-tz-save-btn" class="btn-pill-toggle is-primary is-small" data-i18n="tz.save">Save</button>
-                </div>
-              </div>
-
-              <!-- Display Language & Localization Card -->
-              <div class="drawer-card lng-box">
-                <div class="card-headline">
-                  <span class="card-head-title lng-fs14-bold" data-i18n="settings.language_title">Language</span>
-                </div>
-                <div class="lng-xs-muted-3" data-i18n="settings.language_desc">
-                  Language, clock format, and time zone for your account on every device you sign in to.
-                </div>
-                <div class="lng-x-3">
-                  <label class="lng-xs-bold-muted-2" for="mgmt-lang-select" data-i18n="settings.select_language">Language</label>
-                  <select id="mgmt-lang-select" class="language-picker-select tz-select-input lng-fs13-strong-box">
+                  <select id="mgmt-lang-select" class="language-picker-select tz-select-input lng-lang-select">
                     <option value="en" lang="en" translate="no">English</option>
                     <option value="de" lang="de" translate="no">Deutsch</option>
                     <option value="zh" lang="zh">简体中文</option>
@@ -3354,8 +3268,84 @@
                     <option value="es" lang="es" translate="no">Español</option>
                   </select>
                 </div>
-              </div>
 
+                <!-- Row 2: Clock format segmented control -->
+                <div class="lng-setting-row">
+                  <div class="lng-setting-text">
+                    <span class="lng-setting-label" id="lng-clock-fmt-label" data-i18n="tz.format">Clock format</span>
+                  </div>
+                  <div class="tz-format-toggle-group lng-seg" role="radiogroup" aria-labelledby="lng-clock-fmt-label">
+                    <button type="button" id="btn-tz-fmt-12" class="tz-fmt-btn lng-seg-btn" role="radio" aria-checked="false" data-i18n="tz.h12">12-hour</button>
+                    <button type="button" id="btn-tz-fmt-24" class="tz-fmt-btn lng-seg-btn active" role="radio" aria-checked="true" data-i18n="tz.h24">24-hour</button>
+                  </div>
+                </div>
+
+                <!-- Row 3: Time zone compact summary + Change… trigger -->
+                <div class="lng-setting-row">
+                  <div class="lng-setting-text">
+                    <span class="lng-setting-label" data-i18n="setcv.your_zone">Your time zone</span>
+                    <span id="modal-tz-active-pill" class="lng-tz-value" data-sample>—</span>
+                  </div>
+                  <button type="button" id="btn-tz-change" class="btn-pill-toggle" data-i18n="setcv.change">Change…</button>
+                </div>
+
+                <!-- Live Clock Preview Readout Card -->
+                <div class="tz-preview-card lng-preview-card">
+                  <div class="lng-preview-label" data-i18n="tz.preview_label">Clock preview</div>
+                  <div class="lng-preview-readout">
+                    <span class="lng-preview-time" id="modal-tz-preview-time">--:--</span>
+                    <span class="lng-preview-sec" id="modal-tz-preview-sec">:--</span>
+                    <span class="lng-preview-ampm" id="modal-tz-preview-ampm"></span>
+                  </div>
+                  <div class="lng-preview-date" id="modal-tz-preview-date">--</div>
+                </div>
+              </section>
+
+              <!-- Searchable Time Zone Picker Side Sheet (Canvas .kb-sheet--side) -->
+              <dialog id="tz-picker-dialog" class="kb-sheet kb-sheet--side tz-picker-sheet" data-sheet="side" aria-labelledby="tz-picker-title">
+                <header class="kb-dialog-head kb-sheet-head">
+                  <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg></span>
+                  <div class="kb-dialog-titles">
+                    <h2 class="kb-dialog-title" id="tz-picker-title" data-i18n="tz.select_heading">Time zone of the desktop</h2>
+                    <p class="kb-dialog-sub" data-i18n="tz.card_desc">Your time zone and 12 or 24 hours, for every time Kiboto shows you, on every device you sign in to.</p>
+                  </div>
+                  <button type="button" class="kb-dialog-close" id="modal-clock-tz-close-btn" data-dialog-close aria-label="Close" data-i18n-aria-label="common.close">×</button>
+                </header>
+                <div class="kb-dialog-body kb-sheet-body lng-sheet-body">
+                  <div class="lng-sheet-auto">
+                    <button type="button" id="btn-tz-use-browser" class="btn-pill-toggle lng-auto-btn">
+                      <svg class="ic ic-14" aria-hidden="true"><use href="#i-clock"/></svg>
+                      <span data-i18n="tz.use_local">Use the system's time zone</span>
+                    </button>
+                  </div>
+
+                  <div class="lng-search-block">
+                    <input type="text" id="tz-search-input" class="tz-select-input lng-search-input" placeholder="Search cities, countries, or timezones (e.g. New York, Tokyo, London, Berlin, UTC)..." data-i18n-placeholder="ui.search_cities_countries_or_timezones" aria-label="Search cities, countries, or timezones (e.g. New York, Tokyo, London, Berlin, UTC)..." data-i18n-aria-label="ui.search_cities_countries_or_timezones" />
+                    <div class="lng-region-pills" id="tz-region-pills">
+                      <button type="button" class="tz-region-pill active" data-region="all" data-i18n="tz.region_all">All</button>
+                      <button type="button" class="tz-region-pill" data-region="Americas" data-i18n="tz.region_americas">Americas</button>
+                      <button type="button" class="tz-region-pill" data-region="Europe" data-i18n="tz.region_europe">Europe</button>
+                      <button type="button" class="tz-region-pill" data-region="Asia" data-i18n="tz.region_asia">Asia</button>
+                      <button type="button" class="tz-region-pill" data-region="Pacific" data-i18n="tz.region_pacific">Pacific</button>
+                      <button type="button" class="tz-region-pill" data-region="UTC" translate="no">UTC / GMT</button>
+                    </div>
+                  </div>
+
+                  <div class="lng-tz-list" id="tz-items-list" tabindex="0" role="listbox" aria-label="Time zones" data-i18n-aria-label="ui.time_zones">
+                    <!-- Populated dynamically via JS -->
+                  </div>
+
+                  <div class="lng-custom-row">
+                    <label class="lng-custom-label" for="tz-custom-input" data-i18n="tz.custom">Other zone (IANA name):</label>
+                    <input class="tz-select-input lng-custom-input" type="text" id="tz-custom-input" placeholder="e.g. America/Toronto, Asia/Seoul, UTC" data-i18n-placeholder="ph.timezone" />
+                    <button type="button" id="btn-tz-apply-custom" class="btn-pill-toggle is-small" data-i18n="tz.use_zone">Use it</button>
+                  </div>
+                </div>
+                <footer class="kb-dialog-foot kb-sheet-foot">
+                  <button type="button" id="modal-clock-tz-cancel-btn" class="btn-pill-toggle" data-i18n="tz.undo">Discard changes</button>
+                  <button type="button" id="modal-clock-tz-save-btn" class="btn-pill-toggle is-primary" data-i18n="tz.save">Save</button>
+                </footer>
+              </dialog>
             </div>
           </div>
           </div>
@@ -3475,21 +3465,21 @@
 
             <div id="ai-status-error" class="kb-alert kb-alert--danger" role="alert" hidden></div>
             <!-- Universal Re-indexing Progress Strip (Visible across Chatbot, RAG & Configuration tabs) -->
-            <div class="kb-box" id="ai-reindex-universal-strip" style="display: none; margin: 0 0 12px 0; padding: 10px 14px; box-sizing: border-box; width: 100%; z-index: 10;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: var(--kb-fs-xs); flex-wrap: wrap; gap: 8px;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <span class="pulsing-dot" style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--brand);"></span>
-                  <strong data-i18n="ai.reindex_in_progress" style="color: var(--kb-text-strong);">Reading everything again…</strong>
-                  <span class="kb-muted" id="ai-reindex-univ-chunks" style="font-size: var(--kb-fs-xs);">0 / 0 chunks</span>
-                  </div>
-                <div style="display: flex; align-items: center; gap: 12px;">
-                  <span class="kb-muted" id="ai-reindex-univ-speed" style="font-size: var(--kb-fs-xs);">0 chunks/s</span>
-                  <span id="ai-reindex-univ-eta" style="font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-warn);">ETA: --</span>
-                  <span id="ai-reindex-univ-pct" style="font-weight: 800; font-size: var(--kb-fs-xs);">0%</span>
+            <div class="kb-box ai-reindex-strip" id="ai-reindex-universal-strip" style="display: none;">
+              <div class="ai-reindex-strip-head">
+                <div class="ai-reindex-strip-left">
+                  <span class="pulsing-dot ai-reindex-strip-dot"></span>
+                  <strong class="ai-reindex-strip-title" data-i18n="ai.reindex_in_progress">Reading everything again…</strong>
+                  <span class="kb-muted ai-reindex-strip-meta" id="ai-reindex-univ-chunks">0 / 0 chunks</span>
+                </div>
+                <div class="ai-reindex-strip-right">
+                  <span class="kb-muted ai-reindex-strip-meta" id="ai-reindex-univ-speed">0 chunks/s</span>
+                  <span class="ai-reindex-strip-eta" id="ai-reindex-univ-eta">ETA: --</span>
+                  <span class="ai-reindex-strip-pct" id="ai-reindex-univ-pct">0%</span>
                 </div>
               </div>
-              <div style="height: 5px; overflow: hidden;">
-                <div id="ai-reindex-univ-bar" style="height:100%; width:0%; background:var(--brand); transition:width 0.3s ease;"></div>
+              <div class="ai-reindex-strip-track">
+                <div class="ai-reindex-strip-bar" id="ai-reindex-univ-bar"></div>
               </div>
             </div>
             <div id="mgmt-pane-ai-chat" class="mgmt-tab-pane" style="display: none; flex-direction: column; flex: 1; min-height: 0; height: 100%; box-sizing: border-box;">
@@ -3834,7 +3824,7 @@
                     <span class="ai-form-label" data-i18n="ai.transcribe_label">Speech to text (optional, a Whisper server with the OpenAI audio API)</span>
                     <input id="ai-transcribe-endpoint" class="tz-select-input" type="url" placeholder="http://kiboto-ovms:8000/v3" data-i18n-aria-label="ai.transcribe_endpoint" aria-label="Speech server URL" />
                     <input id="ai-transcribe-model" class="tz-select-input" type="text" placeholder="whisper-base" data-i18n-aria-label="ai.transcribe_model" aria-label="Speech model" />
-                    <label class="ai-form-check"><input id="ai-transcribe-video" type="checkbox" /> <span data-i18n="ai.transcribe_video">Videos too, not only voice memos and other audio</span></label>
+                    <label class="ai-form-check"><input id="ai-transcribe-video" type="checkbox" role="switch" class="sth-switch" /> <span data-i18n="ai.transcribe_video">Videos too, not only voice memos and other audio</span></label>
                     <p id="ai-transcribe-captions" class="kb-muted" aria-live="polite"></p>
                     <button type="submit" class="btn-pill-toggle" data-i18n="sso.save">Save</button>
                   </form>

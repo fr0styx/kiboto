@@ -32,8 +32,8 @@ export function rolesHtml(roles) {
       (
         r
       ) => html`<tr><td>${formatRole(r.id, r.name)}${r.locked ? html` <span class="kb-muted">${t('ai.access_always', 'Always on')}</span>` : ''}</td>
-        <td><input type="checkbox" role="switch" aria-label="${t('ai.access_ask', 'Ask Kib')}: ${r.name}" data-ai-role="${r.id}" data-ai-feature="roles" ${r.on ? 'checked' : ''} ${r.locked ? 'disabled' : ''}></td>
-        <td><input type="checkbox" role="switch" aria-label="${t('ai.access_search', 'AI search')}: ${r.name}" data-ai-role="${r.id}" data-ai-feature="search_roles" ${r.search !== false ? 'checked' : ''} ${r.locked ? 'disabled' : ''}></td></tr>`
+        <td><input type="checkbox" role="switch" class="sth-switch" aria-label="${t('ai.access_ask', 'Ask Kib')}: ${r.name}" data-ai-role="${r.id}" data-ai-feature="roles" ${r.on ? 'checked' : ''} ${r.locked ? 'disabled' : ''}></td>
+        <td><input type="checkbox" role="switch" class="sth-switch" aria-label="${t('ai.access_search', 'AI search')}: ${r.name}" data-ai-role="${r.id}" data-ai-feature="search_roles" ${r.search !== false ? 'checked' : ''} ${r.locked ? 'disabled' : ''}></td></tr>`
     )}</tbody></table>`;
 }
 

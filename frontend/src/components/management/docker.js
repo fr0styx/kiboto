@@ -19,6 +19,7 @@ const bold = (v) => `<strong>${escapeHtml(String(v))}</strong>`;
 import { offeredPicks, renderShareFolders, shareFolderPicks } from '../share-folder-picker.js';
 import { setIconLabel } from '../../ui/primitives.js';
 import '../../styles/docker-lazy.css'; // its dialogs' own sheet loads with this code (NUX-15)
+import { openCanvasDialog, closeCanvasDialog } from '../kb-dialog.js';
 import { catalogApp, knownCatalogApp } from '../catalog-trust.js';
 import { bindInstallCheck, noteInstall, unconfirmedStart } from '../app-installs.js';
 
@@ -1271,119 +1272,111 @@ export async function openDockerPruneModal() {
   let modal = document.getElementById('docker-prune-modal-overlay');
   if (!modal) {
     const html = `
-      <div id="docker-prune-modal-overlay" class="smart-modal-backdrop" style="display: none; z-index: 10020;">
-        <div id="docker-prune-modal-window" class="smart-modal-window dkd-size-2" style="display: flex;">
-          <div class="smart-modal-header dkd-row-7">
-            <div class="dkd-row">
-              <span class="dkd-fs18">🧹</span>
-              <span class="dkd-fs13-bold-strong">${t('dk.prune_title', 'Docker cleanup')}</span>
-            </div>
-            <button class="win-btn close-btn" id="dpm-close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
+      <dialog id="docker-prune-modal-overlay" class="kb-dialog kb-dialog--lg dpm-dialog" aria-labelledby="dpm-title">
+        <header class="kb-dialog-head">
+          <span class="kb-dialog-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-trash"/></svg></span>
+          <div class="kb-dialog-titles">
+            <h2 class="kb-dialog-title" id="dpm-title">${t('dk.prune_title', 'Docker cleanup')}</h2>
+            <p class="kb-dialog-sub">${t('dk.prune_desc', 'Free space by removing Docker data nothing uses. Running apps are never touched; stopped apps are removed only if you tick that option.')}</p>
           </div>
-          <div class="dkd-col-2">
-            <div class="dkd-xs-soft-3">
-              ${t('dk.prune_desc', 'Free space by removing Docker data nothing uses. Running apps are never touched; stopped apps are removed only if you tick that option.')}
+          <button type="button" class="kb-dialog-close" id="dpm-close-btn" data-dialog-close title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn">×</button>
+        </header>
+        <div class="kb-dialog-body dpm-body">
+          <!-- Live Disk Usage Breakdown -->
+          <div class="dkd-x-4 dpm-df-grid" id="dpm-df-summary">
+            <div class="dkd-box-center">
+              <div class="dkd-xs-bold-muted-2">${t('dk.images', 'Images')}</div>
+              <div class="dkd-xs-bold-strong" id="dpm-df-images">${t('common.loading', 'Loading…')}</div>
             </div>
-
-            <!-- Live Disk Usage Breakdown -->
-            <div class="dkd-x-4" id="dpm-df-summary" style="display: grid;">
-              <div class="dkd-box-center">
-                <div class="dkd-xs-bold-muted-2">${t('dk.images', 'Images')}</div>
-                <div class="dkd-xs-bold-strong" id="dpm-df-images">${t('common.loading', 'Loading…')}</div>
-              </div>
-              <div class="dkd-box-center">
-                <div class="dkd-xs-bold-muted-2">${t('dk.containers', 'Containers')}</div>
-                <div class="dkd-xs-bold-strong" id="dpm-df-containers">${t('common.loading', 'Loading…')}</div>
-              </div>
-              <div class="dkd-box-center">
-                <div class="dkd-xs-bold-muted-2">${t('dk.volumes', 'Volumes')}</div>
-                <div class="dkd-xs-bold-strong" id="dpm-df-volumes">${t('common.loading', 'Loading…')}</div>
-              </div>
-              <div class="kb-box" style="padding: 8px 10px; text-align: center;">
-                <div style="font-size: var(--kb-fs-xs); font-weight: 700;">${t('dk.reclaimable', 'Can be freed')}</div>
-                <div id="dpm-df-reclaimable" style="font-size: var(--kb-fs-xs); font-weight: 800; margin-top: 2px;">--</div>
-              </div>
+            <div class="dkd-box-center">
+              <div class="dkd-xs-bold-muted-2">${t('dk.containers', 'Containers')}</div>
+              <div class="dkd-xs-bold-strong" id="dpm-df-containers">${t('common.loading', 'Loading…')}</div>
             </div>
-
-            <section id="dpm-app-space" class="dkd-col-box" aria-labelledby="dpm-app-space-title">
-              <strong id="dpm-app-space-title">${t('dk.space_title', 'Space each app uses')}</strong>
-            </section>
-
-            <!-- Cleanup mode tabs: Quick cleanup | Inspect & select (Wave 2) -->
-            <div class="dpm-tabs" role="tablist" aria-label="${t('dkh.mode_tabs', 'Cleanup mode')}">
-              <button type="button" role="tab" class="btn-pill-toggle is-small is-primary" id="dpm-tab-quick" data-dpm-tab="quick" aria-selected="true">${t('dkh.tab_quick', 'Quick cleanup')}</button>
-              <button type="button" role="tab" class="btn-pill-toggle is-small is-ghost" id="dpm-tab-hygiene" data-dpm-tab="hygiene" aria-selected="false">${t('dkh.tab_inspect', 'Inspect & select')}</button>
+            <div class="dkd-box-center">
+              <div class="dkd-xs-bold-muted-2">${t('dk.volumes', 'Volumes')}</div>
+              <div class="dkd-xs-bold-strong" id="dpm-df-volumes">${t('common.loading', 'Loading…')}</div>
             </div>
-
-            <!-- Selective Hygiene Inspector panel -->
-            <div id="dpm-hygiene-panel" class="dpm-hygiene-panel" role="tabpanel" aria-labelledby="dpm-tab-hygiene" hidden></div>
-
-            <!-- Prune Options -->
-            <div class="dpm-opts dkd-col-box">
-              <label class="dkd-row-xs">
-                <input class="dkd-x-5" type="checkbox" id="dpm-opt-containers">
-                <div>
-                  <strong id="dpm-opt-containers-title">${t('dk.p_containers', 'Remove stopped apps')}</strong>
-                  <div class="dkd-xs-muted-2" id="dpm-opt-containers-desc">${t('dk.p_containers_d', 'Removes apps that are not running, with their set-up. Their folders stay. Leave this off unless you know every one of them.')}</div>
-                </div>
-              </label>
-              <label class="dkd-row-xs">
-                <input class="dkd-x-5" type="checkbox" id="dpm-opt-images" checked>
-                <div>
-                  <strong>${t('dk.p_dangling', 'Remove leftovers from old updates')}</strong>
-                  <div class="dkd-xs-muted-2">${t('dk.p_dangling_d', 'Removes untagged “none” build layers and leftover images.')}</div>
-                </div>
-              </label>
-              <label class="dkd-row-xs">
-                <input class="dkd-x-5" type="checkbox" id="dpm-opt-all-images">
-                <div>
-                  <strong>${t('dk.p_unused', 'Remove all unused images')}</strong>
-                  <div class="dkd-xs-muted-2">${t('dk.p_unused_d', 'Removes images no container uses, running or stopped. Images of stopped containers (such as update rollbacks) are kept.')}</div>
-                </div>
-              </label>
-              <label class="dkd-row-xs">
-                <input class="dkd-x-5" type="checkbox" id="dpm-opt-volumes">
-                <div>
-                  <strong>${t('dk.p_volumes', 'Remove unused local volumes')}</strong>
-                  <div style="font-size: var(--kb-fs-xs); color: var(--kb-text-warn);">${t('dk.p_volumes_d', 'Careful: removes anonymous local volumes no container mounts.')}</div>
-                </div>
-              </label>
-              <label class="dkd-row-xs">
-                <input class="dkd-x-5" type="checkbox" id="dpm-opt-buildcache" checked>
-                <div>
-                  <strong>${t('dk.p_cache', 'Remove build cache & unused networks')}</strong>
-                  <div class="dkd-xs-muted-2">${t('dk.p_cache_d', 'Frees Docker’s temporary build cache and bridge networks nothing is connected to.')}</div>
-                </div>
-              </label>
-            </div>
-
-            <!-- Progress while the cleanup runs (it continues if this dialog is closed) -->
-            <div id="dpm-progress" class="kb-card kb-box" hidden>
-              <div class="kb-row kb-row--between">
-                <span id="dpm-progress-msg" class="kb-muted"></span>
-                <strong id="dpm-progress-pct" class="dpm-progress-pct">0%</strong>
-              </div>
-              <div class="dpm-bar" id="dpm-bar" role="progressbar" aria-label="${t('ui.cleanup_progress', 'Cleanup progress')}" data-i18n-aria-label="ui.cleanup_progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="dpm-bar-fill" id="dpm-bar-fill"></div></div>
-              <ul class="kb-list" id="dpm-steps"></ul>
-              <div class="kb-muted" id="dpm-freed"></div>
+            <div class="kb-box dpm-reclaimable-box">
+              <div class="dpm-reclaimable-label">${t('dk.reclaimable', 'Can be freed')}</div>
+              <div class="dpm-reclaimable-val" id="dpm-df-reclaimable">--</div>
             </div>
           </div>
-          <div class="dkd-row-box">
-            <button class="btn-pill-toggle" id="dpm-cancel-btn">${t('common.cancel', 'Cancel')}</button>
-            <button class="btn-pill-toggle is-primary" id="dpm-confirm-btn">
-              ${ico('🧹')} ${t('dk.run_prune', 'Clean up and free space')}
-            </button>
+
+          <section id="dpm-app-space" class="dkd-col-box" aria-labelledby="dpm-app-space-title">
+            <strong id="dpm-app-space-title">${t('dk.space_title', 'Space each app uses')}</strong>
+          </section>
+
+          <!-- Cleanup mode tabs: Quick cleanup | Inspect & select (Wave 2) -->
+          <div class="dpm-tabs" role="tablist" aria-label="${t('dkh.mode_tabs', 'Cleanup mode')}">
+            <button type="button" role="tab" class="btn-pill-toggle is-small is-primary" id="dpm-tab-quick" data-dpm-tab="quick" aria-selected="true">${t('dkh.tab_quick', 'Quick cleanup')}</button>
+            <button type="button" role="tab" class="btn-pill-toggle is-small is-ghost" id="dpm-tab-hygiene" data-dpm-tab="hygiene" aria-selected="false">${t('dkh.tab_inspect', 'Inspect & select')}</button>
+          </div>
+
+          <!-- Selective Hygiene Inspector panel -->
+          <div id="dpm-hygiene-panel" class="dpm-hygiene-panel" role="tabpanel" aria-labelledby="dpm-tab-hygiene" hidden></div>
+
+          <!-- Prune Options -->
+          <div class="dpm-opts dkd-col-box">
+            <label class="dkd-row-xs dpm-opt-row">
+              <input class="sth-switch" type="checkbox" role="switch" id="dpm-opt-containers">
+              <div>
+                <strong id="dpm-opt-containers-title">${t('dk.p_containers', 'Remove stopped apps')}</strong>
+                <div class="dkd-xs-muted-2" id="dpm-opt-containers-desc">${t('dk.p_containers_d', 'Removes apps that are not running, with their set-up. Their folders stay. Leave this off unless you know every one of them.')}</div>
+              </div>
+            </label>
+            <label class="dkd-row-xs dpm-opt-row">
+              <input class="sth-switch" type="checkbox" role="switch" id="dpm-opt-images" checked>
+              <div>
+                <strong>${t('dk.p_dangling', 'Remove leftovers from old updates')}</strong>
+                <div class="dkd-xs-muted-2">${t('dk.p_dangling_d', 'Removes untagged “none” build layers and leftover images.')}</div>
+              </div>
+            </label>
+            <label class="dkd-row-xs dpm-opt-row">
+              <input class="sth-switch" type="checkbox" role="switch" id="dpm-opt-all-images">
+              <div>
+                <strong>${t('dk.p_unused', 'Remove all unused images')}</strong>
+                <div class="dkd-xs-muted-2">${t('dk.p_unused_d', 'Removes images no container uses, running or stopped. Images of stopped containers (such as update rollbacks) are kept.')}</div>
+              </div>
+            </label>
+            <label class="dkd-row-xs dpm-opt-row">
+              <input class="sth-switch" type="checkbox" role="switch" id="dpm-opt-volumes">
+              <div>
+                <strong>${t('dk.p_volumes', 'Remove unused local volumes')}</strong>
+                <div class="dpm-warn-desc">${t('dk.p_volumes_d', 'Careful: removes anonymous local volumes no container mounts.')}</div>
+              </div>
+            </label>
+            <label class="dkd-row-xs dpm-opt-row">
+              <input class="sth-switch" type="checkbox" role="switch" id="dpm-opt-buildcache" checked>
+              <div>
+                <strong>${t('dk.p_cache', 'Remove build cache & unused networks')}</strong>
+                <div class="dkd-xs-muted-2">${t('dk.p_cache_d', 'Frees Docker’s temporary build cache and bridge networks nothing is connected to.')}</div>
+              </div>
+            </label>
+          </div>
+
+          <!-- Progress while the cleanup runs (it continues if this dialog is closed) -->
+          <div id="dpm-progress" class="kb-card kb-box" hidden>
+            <div class="kb-row kb-row--between">
+              <span id="dpm-progress-msg" class="kb-muted"></span>
+              <strong id="dpm-progress-pct" class="dpm-progress-pct">0%</strong>
+            </div>
+            <div class="dpm-bar" id="dpm-bar" role="progressbar" aria-label="${t('ui.cleanup_progress', 'Cleanup progress')}" data-i18n-aria-label="ui.cleanup_progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="dpm-bar-fill" id="dpm-bar-fill"></div></div>
+            <ul class="kb-list" id="dpm-steps"></ul>
+            <div class="kb-muted" id="dpm-freed"></div>
           </div>
         </div>
-      </div>
+        <footer class="kb-dialog-foot">
+          <button type="button" class="btn-pill-toggle" id="dpm-cancel-btn" data-dialog-close>${t('common.cancel', 'Cancel')}</button>
+          <button type="button" class="btn-pill-toggle is-primary" id="dpm-confirm-btn">
+            <svg class="ic ic-14" aria-hidden="true"><use href="#i-trash"/></svg> ${t('dk.run_prune', 'Clean up and free space')}
+          </button>
+        </footer>
+      </dialog>
     `;
     document.body.insertAdjacentHTML('beforeend', html);
     modal = document.getElementById('docker-prune-modal-overlay');
 
-    const closeModal = () => {
-      modal.classList.remove('open');
-      modal.style.display = 'none';
-    };
+    const closeModal = () => closeCanvasDialog(/** @type {HTMLDialogElement} */ (modal));
     document.getElementById('dpm-close-btn').onclick = (e) => {
       e.preventDefault();
       closeModal();
@@ -1392,12 +1385,6 @@ export async function openDockerPruneModal() {
       e.preventDefault();
       closeModal();
     };
-    modal.onclick = (e) => {
-      if (e.target === modal) closeModal();
-    };
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
-    });
 
     const optImages = /** @type {HTMLInputElement} */ (document.getElementById('dpm-opt-images'));
     const optAllImages = /** @type {HTMLInputElement} */ (document.getElementById('dpm-opt-all-images'));
@@ -1453,8 +1440,7 @@ export async function openDockerPruneModal() {
     tabHygiene?.addEventListener('click', () => switchDpmTab('hygiene'));
   }
 
-  modal.classList.add('open');
-  modal.style.display = 'flex';
+  openCanvasDialog(/** @type {HTMLDialogElement} */ (modal));
 
   import('./app-space.js').then((m) => m.loadAppSpace()).catch(() => {});
 
@@ -1559,11 +1545,8 @@ function setPruneIdle() {
     cancel.textContent = t('common.cancel', 'Cancel');
     cancel.onclick = (e) => {
       e.preventDefault();
-      const m = document.getElementById('docker-prune-modal-overlay');
-      if (m) {
-        m.classList.remove('open');
-        m.style.display = 'none';
-      }
+      const m = /** @type {HTMLDialogElement | null} */ (document.getElementById('docker-prune-modal-overlay'));
+      if (m) closeCanvasDialog(m);
     };
   }
   if (opts) opts.inert = false;

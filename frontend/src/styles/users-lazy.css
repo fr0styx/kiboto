@@ -49,9 +49,13 @@
 .pp-data { display: flex; flex-direction: column; gap: 8px; }
 :is(body.phone-shell, body.mobile-mode) .pp-section .lost-device > summary { box-sizing: border-box; min-height: 44px; padding-block: 12px; } /* a 44px fold on a phone */
 
-/* Add a person, in three steps (SET-19) */
-.ap-backdrop { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--lt-b-0000008c, rgba(0, 0, 0, 0.55)); }
-.ap-dialog { width: min(560px, 100%); max-height: calc(var(--kb-vvh, 100dvh) - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 16px; border: 1px solid var(--kb-line-12); background: var(--card); color: var(--kb-text-strong); }
+/* Add a person, in three steps (Canvas .kb-dialog, PR 3) */
+dialog.kb-dialog.ap-modal { --kb-dialog-w: 540px; }
+.ap-dialog { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.ap-dialog .udg-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); cursor: pointer; }
+/* Delete person choice list (.kb-dialog--sm) */
+.dp-choice-list { display: flex; flex-direction: column; gap: 8px; }
+.dp-choice-btn { justify-content: flex-start; gap: 10px; width: 100%; min-height: 40px; text-align: start; }
 .ap-step, .ap-line, .ap-sub { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); }
 .ap-body { display: flex; flex-direction: column; gap: 10px; }
 .ap-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--muted); }
@@ -114,18 +118,13 @@
 .fs-card .fs-row > span { flex: none; min-width: 110px; }
 .fs-card .fs-result code { flex: 1; min-width: 0; display: inline-block; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 12.5px; padding: 4px 8px; border: 1px solid var(--kb-line-7); border-radius: 8px; }
 
-body.phone-shell .ap-backdrop {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-body.theme-light .ap-dialog {
+body.theme-light dialog.kb-dialog.ap-modal {
   background: var(--role-n0);
   border-color: var(--kb-line-15);
   color: var(--kb-text-strong);
 }
 
-body.theme-oled:not(.theme-light) .ap-dialog {
+body.theme-oled:not(.theme-light) dialog.kb-dialog.ap-modal {
   background: var(--card);
   border-color: var(--kb-line-12);
   color: var(--kb-text-strong);
