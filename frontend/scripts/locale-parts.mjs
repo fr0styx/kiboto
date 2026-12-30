@@ -66,6 +66,7 @@ export const PARTS = {
   sync: ['src/components/sync-app/sync-app.js'],
   docs: ['src/components/docs-app/docs-app.js'],
   videos: ['src/components/videos/videos-app.js'],
+  music: ['src/components/music-app/music-app.js'],
   vms: ['src/components/vm-manager.js', 'src/components/vm/remote-desktop.js'],
   // light machines (LXC containers): their tiles and form, and the Machines settings' Light machines card
   lxc: ['src/components/vm/lxc-cards.js', 'src/components/vm/lxc-settings.js'],

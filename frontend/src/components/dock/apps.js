@@ -48,6 +48,7 @@ function openFm(path = null) {
 
 export const APP_TEXT_PARTS = {
   videos: 'videos',
+  music: 'music',
   photos: 'photos',
   notes: 'notes',
   contacts: 'contacts',
@@ -349,6 +350,11 @@ export const KNOWN_APPS = {
     'videos',
     () => import('../videos/videos-app.js'),
     (m) => m.openVideosApp()
+  ),
+  music: lazyApp(
+    'music',
+    () => import('../music-app/music-app.js'),
+    (m, opts) => m.openMusicApp(opts || {})
   ),
   terminal: lazyApp(
     'terminal',

@@ -1043,3 +1043,89 @@ def random_songs(view: View, args: dict[str, Any], size: int) -> list[Song]:
     if hi is not None:
         songs = [s for s in songs if (s.year or 0) <= int(hi)]
     return random.sample(songs, min(size, len(songs)))
+
+
+def _seed_context(view: View, item_id: str) -> tuple[set[str], set[str], int, set[str], bool]:
+    """Extract (genres_cf, artist_ids, avg_year, exclude_song_ids, prefer_other_artists) from a song/album/artist."""
+    s = view.song(item_id)
+    if s is not None:
+        genres = {g.casefold() for g in s.genre_list if g}
+        artists = {aid for aid, _ in s.artist_pairs}
+        return genres, artists, s.year or 0, {s.id}, False
+    al = view.album(item_id)
+    if al is not None:
+        songs = view.songs_of(al)
+        genres = {g.casefold() for song_item in songs for g in song_item.genre_list if g}
+        artists = {aid for aid, _ in al.artists}
+        return genres, artists, al.year or 0, {song_item.id for song_item in songs}, False
+    ar = view.artist(item_id)
+    if ar is not None:
+        albums = view.albums_of(ar)
+        songs = [song_item for album_item in albums for song_item in view.songs_of(album_item)]
+        genres = {g.casefold() for song_item in songs for g in song_item.genre_list if g}
+        years = [song_item.year for song_item in songs if song_item.year]
+        avg_year = round(sum(years) / len(years)) if years else 0
+        return genres, {ar.id}, avg_year, set(), True
+    return set(), set(), 0, set(), False
+
+
+def similar_songs(view: View, item_id: str, count: int = 50) -> list[Song]:
+    """OpenSubsonic getSimilarSongs / getSimilarSongs2: rank visible songs by shared genre,
+    artist relation, and release-year proximity from the in-memory SQLite view (zero disk reads)."""
+    if count <= 0:
+        return []
+    genres, seed_artists, seed_year, exclude_ids, prefer_other_artists = _seed_context(view, item_id)
+    if not genres and not seed_artists and not seed_year:
+        return []
+    lib = view.lib
+    scored: list[tuple[int, int, str, Song]] = []
+    for idx in view.visible():
+        cand = lib.songs[idx]
+        if cand.id in exclude_ids:
+            continue
+        cand_genres = {g.casefold() for g in cand.genre_list if g}
+        cand_artists = {aid for aid, _ in cand.artist_pairs}
+        same_artist = bool(cand_artists & seed_artists)
+        genre_hits = len(cand_genres & genres)
+        score = genre_hits * 4
+        if same_artist:
+            score += 1 if prefer_other_artists else 3
+        if seed_year and cand.year:
+            diff = abs(cand.year - seed_year)
+            if diff <= 5:
+                score += 2
+            elif diff <= 12:
+                score += 1
+        if score > 0:
+            other_bonus = 2 if (prefer_other_artists and not same_artist and genre_hits > 0) else 0
+            scored.append((score + other_bonus, genre_hits, cand.id, cand))
+    scored.sort(key=lambda row: (-row[0], -row[1], row[2]))
+    return [row[3] for row in scored[:count]]
+
+
+def top_songs(view: View, mine: Mine, artist_name: str, count: int = 50) -> list[Song]:
+    """OpenSubsonic getTopSongs: visible songs for an artist ranked by play count, stars, and rating."""
+    if count <= 0:
+        return []
+    target = fold(artist_name or "").strip()
+    if not target:
+        return []
+    lib = view.lib
+    matched: list[Song] = []
+    for idx in view.visible():
+        cand = lib.songs[idx]
+        names = [n for _, n in cand.artist_pairs] + [n for _, n in cand.album_artist_pairs]
+        if any(fold(n) == target for n in names):
+            matched.append(cand)
+    matched.sort(
+        key=lambda s: (
+            -(mine.plays.get(s.id, (0, 0.0))[0]),
+            -(1 if s.id in mine.stars else 0),
+            -(mine.ratings.get(s.id, 0)),
+            -(s.year or 0),
+            s.disc or 0,
+            s.track or 0,
+            s.title.casefold(),
+        )
+    )
+    return matched[:count]

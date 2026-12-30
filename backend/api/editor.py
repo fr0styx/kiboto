@@ -23,7 +23,7 @@ from typing import Any, Literal
 from xml.parsers import expat
 
 import yaml
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -32,7 +32,8 @@ from backend.api.files.common import changed, contained, parent_of, record_activ
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.errors import ApiError
-from backend.fsutil import child_path, resolve_within
+from backend.fsutil import child_path, no_link_below, resolve_within
+from backend.ignored_errors import ignored
 from backend.logging_config import one_line
 from backend.services import remote_guard
 from backend.services.path_access import (
@@ -52,6 +53,11 @@ READ = Depends(require_scope(*READ_SCOPES))
 WRITE = Depends(require_scope(*WRITE_SCOPES))
 
 MAX_EDITOR_BYTES = 2 * 1024 * 1024  # 2 MiB ceiling for browser text editing
+SEARCH_MAX_FILES = 200
+SEARCH_MAX_FILE_BYTES = 256 * 1024  # 256 KiB per-file cap for folder search
+SEARCH_MAX_MATCHES = 200
+SEARCH_MAX_DEPTH = 4
+_SEARCH_SKIP_DIRS: frozenset[str] = frozenset({".git", "node_modules", "__pycache__", ".venv", "venv"})
 MAX_YAML_ALIASES = 100
 MAX_FORMAT_DEPTH = 128
 MAX_PARSE_DEPTH = 256
@@ -238,7 +244,7 @@ def _offset_to_line_col(text: str, offset: int) -> tuple[int, int]:
 
 def _safe_read_regular(target: str) -> tuple[bytes, os.stat_result]:
     """Reads a regular non-symlink file up to MAX_EDITOR_BYTES using O_NOFOLLOW | O_NONBLOCK."""
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(target, flags)
     except OSError as exc:
@@ -768,6 +774,185 @@ async def fs_editor_save(
 async def fs_editor_check(req: EditorCheckRequest) -> EditorCheckResponse:
     """Stateless syntax validation and optional formatting for JSON, YAML, TOML, XML, and INI."""
     return await asyncio.to_thread(_check_sync, req)
+
+
+class EditorSearchMatch(BaseModel):
+    path: str
+    name: str
+    rel_path: str
+    line: int
+    col: int
+    text: str
+
+
+class EditorSearchResponse(BaseModel):
+    folder: str
+    query: str
+    matches: list[EditorSearchMatch] = Field(default_factory=list)
+    scanned_files: int = 0
+    truncated: bool = False
+
+
+def _read_bounded_search_file(target: str) -> bytes | None:
+    """Reads up to SEARCH_MAX_FILE_BYTES from a regular non-symlink file, or returns None if skipped."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(target, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size == 0 or st.st_size > SEARCH_MAX_FILE_BYTES:
+            return None
+        with os.fdopen(fd, "rb") as fh:
+            fd = -1
+            raw = fh.read(SEARCH_MAX_FILE_BYTES + 1)
+    except OSError:
+        return None
+    finally:
+        if fd != -1:
+            try:
+                os.close(fd)
+            except OSError:
+                ignored("editor.search.close")
+    if len(raw) > SEARCH_MAX_FILE_BYTES or b"\x00" in raw[:8192]:
+        return None
+    return raw
+
+
+def _search_folder_sync(
+    raw_path: str,
+    query: str,
+    principal: AuthenticatedPrincipal,
+    *,
+    case_sensitive: bool = False,
+    no_wake: bool = True,
+) -> EditorSearchResponse:
+    cleaned = str(raw_path or "").strip()
+    if not cleaned or "\x00" in cleaned:
+        raise HTTPException(status_code=400, detail="Invalid path.")
+    needle = str(query or "")
+    if not needle or len(needle) > 200 or "\x00" in needle:
+        raise HTTPException(status_code=400, detail="Invalid search query.")
+    if no_wake and asleep_by_words(cleaned):
+        raise_drive_asleep(cleaned)
+    remote_guard.require_reachable(cleaned)
+    norm = os.path.normpath(cleaned)
+    check_user_path_access(norm, principal, write=False)
+    refuse_private_inside(norm, principal)
+    folder = contained(norm, must_exist=True)
+    canonical_root = resolve_within(folder, ALLOWED_BROWSE_ROOTS)
+    if canonical_root is None:
+        raise HTTPException(status_code=403, detail="Path is outside the allowed folders.")
+    matched_root = next((r for r in ALLOWED_BROWSE_ROOTS if resolve_within(norm, [r]) == canonical_root), None)
+    if not matched_root or not no_link_below(matched_root, norm):
+        raise HTTPException(status_code=403, detail="Symlinks are not allowed.")
+    if no_wake and asleep_by_words(canonical_root):
+        raise_drive_asleep(canonical_root)
+    if os.path.islink(folder) or not os.path.isdir(folder):
+        raise HTTPException(status_code=400, detail="Path is not a folder.")
+
+    needle_cmp = needle if case_sensitive else needle.lower()
+    matches: list[EditorSearchMatch] = []
+    scanned_files = 0
+    truncated = False
+    stack: list[tuple[str, int]] = [(canonical_root, 0)]
+
+    while stack and not truncated:
+        cur_dir, depth = stack.pop()
+        try:
+            with os.scandir(cur_dir) as it:
+                entries = sorted(it, key=lambda e: e.name.lower())
+        except OSError:
+            continue
+        subdirs: list[tuple[str, int]] = []
+        for entry in entries:
+            try:
+                if entry.is_symlink():
+                    continue
+                if no_wake and asleep_by_words(entry.path):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    if depth >= SEARCH_MAX_DEPTH or entry.name in _SEARCH_SKIP_DIRS:
+                        continue
+                    sub = resolve_within(entry.path, [canonical_root])
+                    if sub is None:
+                        continue
+                    try:
+                        check_user_path_access(sub, principal, write=False)
+                        refuse_private_inside(sub, principal)
+                    except StarletteHTTPException:
+                        continue
+                    subdirs.append((sub, depth + 1))
+                    continue
+                if not entry.is_file(follow_symlinks=False):
+                    continue
+            except OSError:
+                continue
+
+            if scanned_files >= SEARCH_MAX_FILES:
+                truncated = True
+                break
+            fpath = resolve_within(entry.path, [canonical_root])
+            if fpath is None:
+                continue
+            try:
+                check_user_path_access(fpath, principal, write=False)
+                refuse_private_inside(fpath, principal)
+            except StarletteHTTPException:
+                continue
+
+            raw = _read_bounded_search_file(fpath)
+            if raw is None:
+                continue
+            scanned_files += 1
+            text = raw.decode("utf-8", errors="replace")
+            rel_path = os.path.relpath(fpath, canonical_root).replace(os.sep, "/")
+            for line_no, line in enumerate(text.splitlines(), start=1):
+                hay = line if case_sensitive else line.lower()
+                idx = hay.find(needle_cmp)
+                if idx == -1:
+                    continue
+                matches.append(
+                    EditorSearchMatch(
+                        path=fpath,
+                        name=entry.name,
+                        rel_path=rel_path,
+                        line=line_no,
+                        col=idx + 1,
+                        text=line.strip()[:220],
+                    )
+                )
+                if len(matches) >= SEARCH_MAX_MATCHES:
+                    truncated = True
+                    break
+            if truncated:
+                break
+        if not truncated and subdirs:
+            for item in reversed(subdirs):
+                stack.append(item)
+
+    return EditorSearchResponse(
+        folder=canonical_root,
+        query=needle,
+        matches=matches,
+        scanned_files=scanned_files,
+        truncated=truncated,
+    )
+
+
+@router.get("/editor/search", dependencies=[READ], response_model=EditorSearchResponse)
+async def editor_search_folder(
+    path: str,
+    q: str = Query(..., min_length=1, max_length=200),
+    case_sensitive: bool = False,
+    no_wake: bool = True,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> EditorSearchResponse:
+    """Bounded plain-substring text search across files in a folder (symlink-safe, no_wake-safe)."""
+    return await asyncio.to_thread(
+        _search_folder_sync, path, q, principal, case_sensitive=case_sensitive, no_wake=no_wake
+    )
 
 
 # Editing together (backend/api/editor_live.py) reads, checks and writes through the same steps as these routes.
