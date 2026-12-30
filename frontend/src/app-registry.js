@@ -424,7 +424,17 @@ export const APPS = [
     subtitle: () => t('boxes.sub', 'Your other Kiboto boxes at a glance'),
     icon: '#i-storage',
     group: 'system',
-    keywords: ['boxes', 'other nas', 'several boxes', 'second nas', 'fleet', 'manage boxes'],
+    keywords: [
+      'boxes',
+      'friends',
+      'friends kiboto',
+      'other nas',
+      'several boxes',
+      'second nas',
+      'fleet',
+      'manage boxes',
+      'offsite backup',
+    ],
     route: 'boxes',
   },
   {

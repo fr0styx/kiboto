@@ -793,3 +793,259 @@ def _run_prune_job(job: dict[str, Any], opts: dict[str, Any]) -> None:
         step=None,
         message=summary,
     )
+
+
+_HYGIENE_IMAGE_ID_RE = re.compile(r"^(?:sha256:)?[0-9a-f]{12,64}$")
+_HYGIENE_VOLUME_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$")
+_HYGIENE_SAFETY_WARNING = (
+    "Active containers and host bind-mounted folders are never listed or touched. "
+    "Deleting an orphaned Docker volume permanently removes data stored inside that volume."
+)
+
+
+def _container_in_use_sets(containers: list[dict[str, Any]]) -> tuple[set[str], set[str]]:
+    """Returns (in_use_image_refs, in_use_volume_names) across all running and stopped containers."""
+    in_use_images: set[str] = set()
+    in_use_volumes: set[str] = set()
+    for c in containers:
+        if c.get("ImageID"):
+            in_use_images.add(str(c["ImageID"]))
+        if c.get("Image"):
+            in_use_images.add(str(c["Image"]))
+        for m in c.get("Mounts") or []:
+            if m.get("Type") == "volume" and m.get("Name"):
+                in_use_volumes.add(str(m["Name"]))
+    return in_use_images, in_use_volumes
+
+
+def get_docker_hygiene(timeout: float = 20.0) -> dict[str, Any]:
+    """Read-only inspection of reclaimable Docker images, orphaned volumes, and build cache."""
+    st_df, df = _docker_request("GET", "/system/df", timeout=timeout)
+    if st_df != 200 or not isinstance(df, dict):
+        err = df.get("message") if isinstance(df, dict) else f"HTTP {st_df}"
+        raise RuntimeError(f"Failed to inspect Docker disk usage: {err}")
+
+    st_c, containers = _docker_request("GET", "/containers/json?all=true", timeout=timeout)
+    if st_c != 200 or not isinstance(containers, list):
+        raise RuntimeError(f"Failed to list Docker containers (HTTP {st_c})")
+
+    in_use_images, in_use_volumes = _container_in_use_sets(containers)
+    protected_status, protected_reason = _protect_volumes()
+    volumes_protected = bool(protected_status)
+
+    reclaimable_images: list[dict[str, Any]] = []
+    images_bytes = 0
+    for img in df.get("Images") or []:
+        img_id = str(img.get("Id") or "")
+        tags = [str(tag) for tag in (img.get("RepoTags") or []) if tag and tag != "<none>:<none>"]
+        if (
+            not img_id
+            or int(img.get("Containers") or 0) != 0
+            or img_id in in_use_images
+            or (set(tags) & in_use_images)
+            or _rollback_image(img)
+        ):
+            continue
+        size = max(0, int(img.get("Size") or 0))
+        images_bytes += size
+        short_id = img_id.removeprefix("sha256:")[:12]
+        reclaimable_images.append(
+            {
+                "id": img_id,
+                "short_id": short_id,
+                "tags": tags,
+                "dangling": len(tags) == 0,
+                "size_bytes": size,
+                "size_human": _format_bytes(size),
+                "created": int(img.get("Created") or 0),
+            }
+        )
+    reclaimable_images.sort(key=lambda item: (item["size_bytes"], item["created"]), reverse=True)
+
+    orphaned_volumes: list[dict[str, Any]] = []
+    volumes_bytes = 0
+    for vol in df.get("Volumes") or []:
+        name = str(vol.get("Name") or "")
+        ud = vol.get("UsageData") or {}
+        if not name or int(ud.get("RefCount") or 0) > 0 or name in in_use_volumes:
+            continue
+        size = max(0, int(ud.get("Size") or 0))
+        if not volumes_protected:
+            volumes_bytes += size
+        orphaned_volumes.append(
+            {
+                "name": name,
+                "driver": str(vol.get("Driver") or "local"),
+                "size_bytes": size,
+                "size_human": _format_bytes(size),
+                "created_at": str(vol.get("CreatedAt") or ""),
+                "anonymous": bool(re.fullmatch(r"[0-9a-f]{64}", name)),
+                "protected": volumes_protected,
+            }
+        )
+    orphaned_volumes.sort(key=lambda item: (item["size_bytes"], item["name"]), reverse=True)
+
+    raw_cache = df.get("BuildCache") or []
+    reclaimable_cache = [bc for bc in raw_cache if not bc.get("InUse", False)]
+    build_cache_bytes = sum(max(0, int(bc.get("Size") or 0)) for bc in reclaimable_cache)
+    cache_items = sorted(
+        (
+            {
+                "id": str(bc.get("ID") or ""),
+                "type": str(bc.get("Type") or ""),
+                "description": str(bc.get("Description") or ""),
+                "size_bytes": max(0, int(bc.get("Size") or 0)),
+                "size_human": _format_bytes(max(0, int(bc.get("Size") or 0))),
+                "last_used_at": str(bc.get("LastUsedAt") or ""),
+            }
+            for bc in reclaimable_cache
+        ),
+        key=lambda item: item["size_bytes"],
+        reverse=True,
+    )[:50]
+
+    total_reclaimable = images_bytes + volumes_bytes + build_cache_bytes
+    return {
+        "images": reclaimable_images,
+        "volumes": orphaned_volumes,
+        "volumes_protected": volumes_protected,
+        "volumes_protected_reason": protected_reason,
+        "safety_warning": _HYGIENE_SAFETY_WARNING,
+        "build_cache": {
+            "total_count": len(raw_cache),
+            "reclaimable_count": len(reclaimable_cache),
+            "reclaimable_bytes": build_cache_bytes,
+            "reclaimable_human": _format_bytes(build_cache_bytes),
+            "items": cache_items,
+        },
+        "totals": {
+            "images_bytes": images_bytes,
+            "images_human": _format_bytes(images_bytes),
+            "volumes_bytes": volumes_bytes,
+            "volumes_human": _format_bytes(volumes_bytes),
+            "build_cache_bytes": build_cache_bytes,
+            "build_cache_human": _format_bytes(build_cache_bytes),
+            "total_reclaimable_bytes": total_reclaimable,
+            "total_reclaimable_human": _format_bytes(total_reclaimable),
+        },
+    }
+
+
+def prune_docker_hygiene(
+    image_ids: list[str] | None = None,
+    volume_names: list[str] | None = None,
+    prune_build_cache: bool = False,
+    timeout: float = 60.0,
+) -> dict[str, Any]:
+    """Selectively removes validated unused images, orphaned volumes, and/or build cache."""
+    req_images = list(dict.fromkeys(image_ids or []))
+    req_volumes = list(dict.fromkeys(volume_names or []))
+
+    for img_id in req_images:
+        if not isinstance(img_id, str) or not _HYGIENE_IMAGE_ID_RE.fullmatch(img_id):
+            raise ValueError(f"Invalid Docker image ID: {img_id!r}")
+    for vol_name in req_volumes:
+        if not isinstance(vol_name, str) or not _HYGIENE_VOLUME_NAME_RE.fullmatch(vol_name):
+            raise ValueError(f"Invalid Docker volume name: {vol_name!r}")
+
+    if req_volumes:
+        protected_status, protected_reason = _protect_volumes()
+        if protected_status:
+            raise PermissionError(protected_reason)
+
+    st_c, containers = _docker_request("GET", "/containers/json?all=true", timeout=timeout)
+    if st_c != 200 or not isinstance(containers, list):
+        raise RuntimeError(f"Failed to list Docker containers (HTTP {st_c})")
+    in_use_images, in_use_volumes = _container_in_use_sets(containers)
+
+    image_index: dict[str, dict[str, Any]] = {}
+    if req_images:
+        st_i, all_images = _docker_request("GET", "/images/json", timeout=timeout)
+        if st_i == 200 and isinstance(all_images, list):
+            for img in all_images:
+                iid = str(img.get("Id") or "")
+                if iid:
+                    image_index[iid] = img
+                    image_index[iid.removeprefix("sha256:")[:12]] = img
+
+    removed_images: list[str] = []
+    skipped_images: list[dict[str, str]] = []
+    removed_volumes: list[str] = []
+    skipped_volumes: list[dict[str, str]] = []
+    reclaimed_bytes = 0
+    build_cache_reclaimed_bytes = 0
+
+    for img_id in req_images:
+        meta = image_index.get(img_id)
+        full_id = str(meta.get("Id") or img_id) if meta else img_id
+        tags = set((meta or {}).get("RepoTags") or [])
+        if full_id in in_use_images or img_id in in_use_images or (tags & in_use_images):
+            skipped_images.append({"id": img_id, "reason": "Image is in use by a container."})
+            continue
+        if meta and _rollback_image(meta):
+            skipped_images.append({"id": img_id, "reason": "Rollback image is protected."})
+            continue
+        quoted = urllib.parse.quote(full_id, safe="")
+        st_del, resp = _docker_request("DELETE", f"/images/{quoted}?force=false", timeout=timeout)
+        if st_del == 200:
+            removed_images.append(img_id)
+            if meta:
+                reclaimed_bytes += max(0, int(meta.get("Size") or 0))
+        else:
+            msg = resp.get("message") if isinstance(resp, dict) else f"HTTP {st_del}"
+            skipped_images.append({"id": img_id, "reason": str(msg or f"HTTP {st_del}")})
+
+    for vol_name in req_volumes:
+        if vol_name in in_use_volumes:
+            skipped_volumes.append({"name": vol_name, "reason": "Volume is mounted by a container."})
+            continue
+        quoted = urllib.parse.quote(vol_name, safe="")
+        st_del, resp = _docker_request("DELETE", f"/volumes/{quoted}", timeout=timeout)
+        if st_del in (200, 204):
+            removed_volumes.append(vol_name)
+        else:
+            msg = resp.get("message") if isinstance(resp, dict) else f"HTTP {st_del}"
+            skipped_volumes.append({"name": vol_name, "reason": str(msg or f"HTTP {st_del}")})
+
+    if prune_build_cache:
+        st_bc, res_bc = _docker_request("POST", "/build/prune", timeout=timeout)
+        if st_bc == 200 and isinstance(res_bc, dict):
+            build_cache_reclaimed_bytes = max(0, int(res_bc.get("SpaceReclaimed") or 0))
+            reclaimed_bytes += build_cache_reclaimed_bytes
+        else:
+            err = res_bc.get("message") if isinstance(res_bc, dict) else f"HTTP {st_bc}"
+            raise RuntimeError(f"Build cache prune failed: {err}")
+
+    docker_stats._CACHED_CONTAINERS = []
+    docker_stats._LAST_DOCKER_POLL = 0.0
+    with docker_stats._INSPECT_LOCK:
+        docker_stats._CONTAINER_INSPECT_CACHE.clear()
+
+    summary = (
+        f"Selective cleanup removed {len(removed_images)} images, {len(removed_volumes)} volumes, "
+        f"freed {_format_bytes(reclaimed_bytes)}."
+    )
+    add_event(
+        "info",
+        "App cleanup",
+        summary,
+        event_text(
+            "prune_done",
+            freed=_format_bytes(reclaimed_bytes),
+            containers=0,
+            images=len(removed_images),
+            volumes=len(removed_volumes),
+        ),
+    )
+
+    return {
+        "success": True,
+        "removed_images": removed_images,
+        "skipped_images": skipped_images,
+        "removed_volumes": removed_volumes,
+        "skipped_volumes": skipped_volumes,
+        "build_cache_reclaimed_bytes": build_cache_reclaimed_bytes,
+        "build_cache_reclaimed_human": _format_bytes(build_cache_reclaimed_bytes),
+        "reclaimed_bytes": reclaimed_bytes,
+        "reclaimed_human": _format_bytes(reclaimed_bytes),
+    }

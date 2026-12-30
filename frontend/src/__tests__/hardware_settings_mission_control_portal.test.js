@@ -91,7 +91,7 @@ describe('Hardware Settings Mission Control Portal & Bi-Directional Reparenting'
     });
   });
 
-  it('restoreHardwareTabsToManagement reparents all 4 hardware tabs into Mission Control slots', () => {
+  it('restoreHardwareTabsToManagement keeps Fans in Settings and renders calm Front Panel jump cards instead of reparenting', () => {
     const lcdSlot = document.getElementById('mgmt-pane-hardware-lcd-slot');
     const ledSlot = document.getElementById('mgmt-pane-hardware-led-slot');
     const fansSlot = document.getElementById('mgmt-pane-hardware-fans-slot');
@@ -102,15 +102,17 @@ describe('Hardware Settings Mission Control Portal & Bi-Directional Reparenting'
     const tabFans = document.getElementById('tab-fans');
     const tabButtons = document.getElementById('tab-buttons');
 
-    // Initially in drawer
     expect(tabLayout.parentElement.id).toBe('drawer-tabs-container');
 
     restoreHardwareTabsToManagement();
 
-    expect(tabLayout.parentElement).toBe(lcdSlot);
-    expect(tabLed.parentElement).toBe(ledSlot);
     expect(tabFans.parentElement).toBe(fansSlot);
-    expect(tabButtons.parentElement).toBe(copySlot);
+    expect(tabLayout.parentElement).not.toBe(lcdSlot);
+    expect(tabLed.parentElement).not.toBe(ledSlot);
+    expect(tabButtons.parentElement).not.toBe(copySlot);
+    expect(lcdSlot.querySelector('[data-front-jump-card="screen"]')).not.toBeNull();
+    expect(ledSlot.querySelector('[data-front-jump-card="light"]')).not.toBeNull();
+    expect(copySlot.querySelector('[data-front-jump-card="copy"]')).not.toBeNull();
   });
 
   it('openDrawer opens the Hardware page and the cards stay on it (Hardware 2, decision 5a)', () => {

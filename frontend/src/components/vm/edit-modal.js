@@ -25,6 +25,7 @@ import { bindCpuLayout, cpuLayoutHtml, cpuLayoutPayload } from './cpu-layout.js'
 import { sectionize } from './edit-sections.js';
 import { openWhyStopped } from './why-stopped.js';
 import { bindGpuOptions, functionsOf, gpuOptionsHtml, isDisplay } from './gpu-options.js';
+import { isPrimaryHostRenderGpu, primaryRenderGpuBlastBannerHtml } from './gpu-blast.js';
 
 /**
  * Opens detailed Error Modal when QEMU hypervisor fails to launch
@@ -845,7 +846,14 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
         `);
           // a chosen graphics card: its sound part, as the screen, its own vBIOS (vm_gpu)
           const entry = checked && isDisplay(dev) && currentPciDevices.find((d) => d.slot === slot);
-          if (entry) rows.push(String(gpuOptionsHtml(entry, functionsOf(slot, data.groups), !!data.binds_at_start)));
+          if (entry) {
+            if (isPrimaryHostRenderGpu(dev)) {
+              rows.push(
+                String(primaryRenderGpuBlastBannerHtml(dev, { requireAck: true, acked: Boolean(entry._blastAck) }))
+              );
+            }
+            rows.push(String(gpuOptionsHtml(entry, functionsOf(slot, data.groups), !!data.binds_at_start)));
+          }
         }
       }
       if (rows.length === 0) rows.push(pciNote(t('vm.pci_none', 'No passthrough-capable PCI devices found.')));
@@ -857,6 +865,13 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           if (cb.checked) currentPciDevices.push({ slot, name: cb.dataset.name || '' });
           renderPciList(data);
           /** @type {HTMLElement | null} */ (pciList.querySelector(`.vm-pci-check[data-slot="${slot}"]`))?.focus();
+        };
+      });
+      pciList.querySelectorAll('[data-gpu-blast-ack]').forEach((ackCb) => {
+        ackCb.onchange = () => {
+          const slot = /** @type {HTMLInputElement} */ (ackCb).dataset.gpuBlastAck;
+          const entry = currentPciDevices.find((d) => d.slot === slot);
+          if (entry) entry._blastAck = /** @type {HTMLInputElement} */ (ackCb).checked;
         };
       });
     };
@@ -1075,6 +1090,17 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           return;
         }
 
+        const unackedBlast = modal.querySelector('[data-gpu-blast-ack]:not(:checked)');
+        if (unackedBlast) {
+          showToast(
+            t('vmgpu.blast_need_ack', 'Confirm the primary GPU warning before passing through this graphics card.'),
+            'warning'
+          );
+          /** @type {HTMLElement} */ (unackedBlast).focus();
+          return;
+        }
+        const cleanPciDevices = currentPciDevices.map(({ _blastAck, ...rest }) => rest);
+
         const payload = {
           name: newName,
           description: newDesc,
@@ -1086,7 +1112,7 @@ export async function openVmEditModal(vmId, vmObj = null, opts = {}) {
           video_adapter: newVideoAdapter,
           tpm_enabled: newTpm,
           usb_passthrough: currentUsbDevices,
-          pci_passthrough: currentPciDevices,
+          pci_passthrough: cleanPciDevices,
           autostart: newAutostart,
           override_limits: overrideLimits,
           host_shares: hostShares,

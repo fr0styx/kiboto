@@ -381,17 +381,29 @@ const VIEW_WORDS = {
   updates: () => t('boxv.v_updates', 'All updates'),
 };
 
-/** The whole window. `ui`: {view, box, tab, error, note, link, pair}. `data.can_pair`: Pair a box is
+const HUB_TABS = ['boxes', 'friends'];
+const HUB_WORDS = {
+  boxes: () => t('boxv.hub_boxes', 'My Boxes'),
+  friends: () => t('friends.title', "Friends' Kiboto"),
+};
+
+/** The whole window. `ui`: {hub, view, box, tab, error, note, link, pair}. `data.can_pair`: Pair a box is
  * offered (a SuperAdmin signed in as a person, with Manage several boxes on). */
 export function bodyHtml(
   data,
-  ui = { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false, pair: false }
+  ui = { hub: 'boxes', view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false, pair: false }
 ) {
+  const hub = ui.hub === 'friends' ? 'friends' : 'boxes';
   let main = ui.link
     ? html`<div class="bxa-accept"></div>`
     : html`<p class="kb-sub">${t('boxv.loading', 'Loading…')}</p>`;
   const card = ui.box ? [data?.this, ...(data?.boxes || [])].find((c) => c && c.id === ui.box) : null;
-  if (data && !data.enabled)
+  if (!ui.link && hub === 'friends') {
+    main = html`<div class="bxv-friends-panel" data-bxv-friends-panel>
+      <div class="bxv-friends-mount" data-bxv-friends-mount><p class="kb-sub">${t('boxv.loading', 'Loading…')}</p></div>
+      <div id="friends-restore" data-bxv-friends-restore></div>
+    </div>`;
+  } else if (data && !data.enabled)
     main = html`<p>${t('boxv.off', 'Manage several boxes is off on this box. Turn it on in Settings › Away from home, then, on each other box, let this one see its health.')}</p>
       <div class="drive-guide-actions"><button type="button" class="btn-pill-toggle is-primary" data-bxv-settings>${t('boxv.open_settings', 'Open Away from home')}</button></div>`;
   else if (data && ui.pair) main = html`<div class="bxq-page" data-bxq-mount></div>`;
@@ -402,12 +414,27 @@ export function bodyHtml(
         html`<button type="button" role="tab" class="btn-pill-toggle is-ghost" aria-selected="${String(id === ui.view)}" data-bxv-view="${id}">${VIEW_WORDS[id]()}</button>`
     )}</div>
       <div role="tabpanel">${ui.view === 'alerts' ? allAlertsHtml(data) : ui.view === 'updates' ? html`${allUpdatesHtml(data)}${updateAllHtml(data.update_all)}` : listHtml(data)}</div>`;
-  return html`<h2 id="bxv-title" class="drive-guide-title">${t('boxes.title', 'Boxes')}</h2>
-    <p class="drive-guide-who">${t('boxv.lead_m3', 'The household’s other Kiboto boxes, as far as each one lets this box see and manage them.')}</p>
+  const hubTabs =
+    ui.link || card
+      ? ''
+      : html`<div class="bxv-tabs bxv-hub-tabs" role="tablist" aria-label="${t('boxv.hub_title', 'Boxes & Friends')}">${HUB_TABS.map(
+          (id) =>
+            html`<button type="button" role="tab" class="btn-pill-toggle ${id === hub ? 'is-primary' : 'is-ghost'}" aria-selected="${String(id === hub)}" data-bxv-hub="${id}">${HUB_WORDS[id]()}</button>`
+        )}</div>`;
+  return html`<h2 id="bxv-title" class="drive-guide-title">${t('boxv.hub_title', 'Boxes & Friends')}</h2>
+    <p class="drive-guide-who">${
+      hub === 'friends'
+        ? t(
+            'boxv.friends_lead',
+            "Encrypted backups, shared folders, and invitations with trusted friends' Kiboto boxes."
+          )
+        : t('boxv.lead_m3', 'The household’s other Kiboto boxes, as far as each one lets this box see and manage them.')
+    }</p>
+    ${hubTabs}
     ${main}
     <p class="kb-sub" role="status">${ui.note || ''}</p>
     <p class="bxv-bad" role="alert" ${ui.error ? '' : 'hidden'}>${ui.error || ''}</p>
-    ${ui.link ? '' : footHtml(data, card, ui)}`;
+    ${ui.link ? '' : footHtml(data, card, { ...ui, hub })}`;
 }
 
 /** The window's last row: Pair a box (for a SuperAdmin on the list) and Close; on a phone a bar pinned to
@@ -415,7 +442,7 @@ export function bodyHtml(
  * side there. */
 function footHtml(data, card, ui) {
   return html`<div class="drive-guide-actions bxv-foot">${
-    data?.enabled && data?.can_pair && !card && !ui.pair
+    ui.hub !== 'friends' && data?.enabled && data?.can_pair && !card && !ui.pair
       ? html`<button type="button" class="btn-pill-toggle is-primary" data-bxv-pair>${t('boxq.pair', 'Pair a box')}</button>`
       : ''
   }<button type="button" class="btn-pill-toggle" data-bxv-close>${t('dg.close', 'Close')}</button></div>`;
@@ -427,11 +454,12 @@ let _timer = 0;
 let _loadSeq = 0;
 /** @type {any} */
 let _lastDrawn = null;
-const _ui = { view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false, pair: false };
+const _ui = { hub: 'boxes', view: 'boxes', box: '', tab: 'health', error: '', note: '', link: false, pair: false };
 
 const FOCUS_KEYS = [
   'data-bxv-back',
   'data-bxv-tab',
+  'data-bxv-hub',
   'data-bxv-view',
   'data-bxv-open',
   'data-bxv-close',
@@ -455,12 +483,19 @@ function focusKey() {
   return value ? `[${name}="${value}"]` : `[${name}]`;
 }
 
+function mountFriendsTab() {
+  const mount = /** @type {HTMLElement | null} */ (_dlg?.querySelector('[data-bxv-friends-mount]'));
+  if (!mount) return;
+  import('../friends-kiboto.js').then((m) => m.renderFriendsCard(mount)).catch(() => {});
+}
+
 function draw() {
   if (!_dlg) return;
   const key = focusKey();
   _lastDrawn = { data: _data, ui: { ..._ui } };
   _dlg.innerHTML = bodyHtml(_data, _ui);
   wireTablists(_dlg);
+  if (_ui.hub === 'friends' && !_ui.link) mountFriendsTab();
   if (key) focusFirst(key); // a refresh every 30 seconds must not throw the keyboard back to the start
 }
 
@@ -468,7 +503,7 @@ function draw() {
 async function load(opts = {}) {
   const skipIfSame = Boolean(opts?.skipIfSame);
   clearTimeout(_timer);
-  if (_ui.pair) return; // the pairing page follows itself (boxes-pair.js)
+  if (_ui.pair || _ui.hub === 'friends') return; // pairing and Friends' Kiboto manage their own state
   const seq = ++_loadSeq;
   const dlg = _dlg;
   let changed = true;
@@ -624,6 +659,17 @@ function onClick(e) {
     window.location.hash = '#/away';
     return;
   }
+  if (d.bxvHub) {
+    const nextHub = d.bxvHub === 'friends' ? 'friends' : 'boxes';
+    if (_ui.hub === nextHub) return;
+    stopPair();
+    clearTimeout(_timer);
+    Object.assign(_ui, { hub: nextHub, pair: false, box: '', error: '', note: '' });
+    draw();
+    focusFirst(`[data-bxv-hub="${nextHub}"]`);
+    if (nextHub === 'boxes') void load();
+    return;
+  }
   if (d.bxvView) {
     _ui.view = d.bxvView;
     draw();
@@ -670,9 +716,19 @@ function close() {
 /** Opens the window (a dialog over the page; a full sheet on a phone). Returns the dialog. With
  * `link` (#/boxes/link.<request>): another box's person asks to act here; the window shows that.
  * With `box`: that box's page (the top bar's box switcher). */
-export async function openBoxes({ link: request = '', box = '' } = {}) {
+export async function openBoxes({ link: request = '', box = '', hub = '', tab = '' } = {}) {
   close();
-  Object.assign(_ui, { view: 'boxes', box, tab: 'health', error: '', note: '', link: Boolean(request), pair: false });
+  const initialHub = !request && (hub === 'friends' || tab === 'friends') ? 'friends' : 'boxes';
+  Object.assign(_ui, {
+    hub: initialHub,
+    view: 'boxes',
+    box,
+    tab: 'health',
+    error: '',
+    note: '',
+    link: Boolean(request),
+    pair: false,
+  });
   const dlg = document.createElement('dialog');
   dlg.id = 'boxes-dialog';
   dlg.className = 'drive-guide dt-dialog bxv-dialog';

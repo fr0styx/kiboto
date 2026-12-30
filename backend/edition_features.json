@@ -6,6 +6,11 @@
    "linux": "check",
    "os": "check"
   },
+  "admin_workspaces_wave2": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "ai_agent_apps": {
    "beside": "check",
    "linux": "check",
@@ -115,6 +120,11 @@
    "beside": "yes",
    "linux": "yes",
    "os": "yes"
+  },
+  "compose_visual_and_hygiene": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "compression_savings": {
    "beside": "yes",

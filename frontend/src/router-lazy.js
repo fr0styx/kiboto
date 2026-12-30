@@ -16,7 +16,11 @@ export function openLazyRoute(kind, arg = '') {
     case 'monitor':
       return import('./components/monitor-app/monitor-app.js').then((m) => m.openMonitorApp(arg ? { tab: arg } : {}));
     case 'boxes':
-      return import('./components/boxes/boxes-app.js').then((m) => m.openBoxes({ link: arg.slice(5) }));
+      if (arg === 'friends')
+        return import('./components/boxes/boxes-app.js').then((m) => m.openBoxes({ hub: 'friends' }));
+      return import('./components/boxes/boxes-app.js').then((m) =>
+        m.openBoxes({ link: arg.startsWith('link.') ? arg.slice(5) : '' })
+      );
     case 'calendar':
       return import('./components/calendar-app/calendar-app.js').then((m) => m.openCalendarApp({ day: arg }));
     default:

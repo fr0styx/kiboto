@@ -43,6 +43,13 @@ import { showToast } from '../toast.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { bringToFront, makeDraggable } from './dock.js';
 import { ensureConsoleDom } from './dock/console-dom.js';
+import {
+  renderNativeSplash,
+  renderNativeScreenMore,
+  renderNativeLightTab,
+  renderNativeCopyTab,
+  updateNativeCopySlots,
+} from './front-screen-tabs.js';
 import '../styles/front-screen-lazy.css';
 // this window's words, before anything of it draws (langsplit-a; frontend/scripts/locale-parts.mjs)
 await loadTexts('front');
@@ -150,7 +157,6 @@ export function mayChange(user = /** @type {any} */ (globalThis).kibotoUser) {
 let _win = /** @type {HTMLElement | null} */ (null);
 let _cfg = /** @type {any} */ ({});
 let _loadSeq = 0;
-let _moved = /** @type {{ pane: HTMLElement, marker: Comment, display: string }[]} */ ([]);
 let _screenHome = /** @type {Comment | null} */ (null);
 let _off = /** @type {(() => void) | null} */ (null);
 let _briTimer = /** @type {any} */ (null);
@@ -908,70 +914,35 @@ export function wireSettings() {
   return import('./settings.js').then((m) => m.initSettingsOnce()).catch(() => false);
 }
 
-/** Fills the card slot from the last stats: a phone read them before the slot was on the page. */
-function showCardSlots() {
-  return import('./dashboard.js').then((m) => m.updateMediaSlots(state.latestStats?.media_slots)).catch(() => {});
-}
-
-/** Moves Start-up and shutdown animation onto the main Screen tab above More (restored on close). */
+/** Mounts Start-up and shutdown animation directly inside Front Panel without reparenting Settings DOM. */
 export async function mountSplashCard(win = _win) {
-  const slot = win?.querySelector('[data-fsapp-slot="splash"]');
-  if (!slot || slot.childElementCount) return false;
-  if (document.getElementById('hw-drawer')?.querySelector('#lcd-splash-card'))
-    await import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
-  if (!slot.isConnected || win !== _win) return false;
-  if (!document.getElementById('lcd-splash-card')) {
-    const { ensureManagementDom } = await import('../management-dom.js');
-    await ensureManagementDom();
-  }
-  if (!slot.isConnected || win !== _win || slot.childElementCount) return false;
-  const card = /** @type {HTMLElement | null} */ (document.getElementById('lcd-splash-card'));
-  if (!card || slot.contains(card)) return false;
-  const marker = document.createComment('front screen app: lcd-splash-card');
-  card.before(marker);
-  _moved.push({ pane: card, marker, display: card.style.display });
-  slot.append(card);
-  card.style.display = '';
-  import('./lcd-splash-card.js').then((m) => m.renderLcdSplashCard(card)).catch(() => {});
-  return true;
+  const slot = /** @type {HTMLElement | null} */ (win?.querySelector('[data-fsapp-slot="splash"]'));
+  if (!slot || !slot.isConnected || win !== _win || slot.childElementCount) return false;
+  return renderNativeSplash(slot);
 }
 
-/** Moves the Hardware page's sections for a tab into the window (management-window.html). */
+/**
+ * Mounts self-contained native controls for a Front Panel tab inside its own DOM slot.
+ * Never reparents #mgmt-pane-hardware-* nodes from Settings so both windows coexist cleanly.
+ */
 export async function movePanes(tab, win = _win) {
-  const slot = win?.querySelector(`[data-fsapp-slot="${tab}"]`);
-  if (!slot || slot.childElementCount) return false;
-  // the top-bar Hardware panel shows the same sections (frontcv-c): it gives them back first
-  if (document.getElementById('hw-drawer')?.querySelector('[id^="mgmt-pane-"]'))
-    await import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
-  const { ensureManagementDom } = await import('../management-dom.js');
-  await ensureManagementDom();
-  if (tab === 'screen') await mountSplashCard(win);
-  const mgmt = await import('./management.js').catch(() => null);
-  if (mgmt?.prepareHardwarePage) await Promise.resolve(mgmt.prepareHardwarePage()).catch(() => {});
-  for (const id of TAB_PANES[tab] || []) {
-    const pane = /** @type {HTMLElement | null} */ (document.getElementById(id));
-    if (!pane || slot.contains(pane)) continue;
-    const marker = document.createComment(`front screen app: ${id}`);
-    pane.before(marker);
-    _moved.push({ pane, marker, display: pane.style.display });
-    slot.append(pane);
-    pane.style.display = '';
+  const slot = /** @type {HTMLElement | null} */ (win?.querySelector(`[data-fsapp-slot="${tab}"]`));
+  if (!slot || !slot.isConnected || slot.dataset.mounted === '1') return false;
+  const readOnly = !mayChange();
+  if (tab === 'screen') {
+    await mountSplashCard(win);
+    return renderNativeScreenMore(slot, readOnly);
   }
-  // their switches and the card slot are wired by settings.js: the desktop loads it while idle, a
-  // phone only here (frontcv-c), else they showed sample values and did nothing
-  if (tab === 'copy' || tab === 'light') await wireSettings();
-  if (tab === 'copy') await showCardSlots();
-  if (tab === 'copy') import('./management/network.js').then((m) => m.fetchAndRenderCopyHistory()).catch(() => {});
-  return true;
+  if (tab === 'light') {
+    return renderNativeLightTab(slot, readOnly);
+  }
+  if (tab === 'copy') {
+    return renderNativeCopyTab(slot, readOnly);
+  }
+  return false;
 }
 
-function putPanesBack() {
-  for (const { pane, marker, display } of [..._moved].reverse()) {
-    marker.replaceWith(pane);
-    pane.style.display = display;
-  }
-  _moved = [];
-}
+function putPanesBack() {}
 
 /** Shows a tab (only those this machine has). */
 export function showTab(tab, win = _win) {
@@ -1061,6 +1032,7 @@ function ensureWindow() {
     followLook();
     drawNow();
     drawLooks();
+    updateNativeCopySlots(_win);
     if (!_win.querySelector('.fsapp-pg.is-dragging')) {
       const focusIn = _win.querySelector('[data-fsapp-pages]')?.contains(document.activeElement);
       if (!focusIn) drawPages();

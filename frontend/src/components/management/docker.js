@@ -1309,6 +1309,15 @@ export async function openDockerPruneModal() {
               <strong id="dpm-app-space-title">${t('dk.space_title', 'Space each app uses')}</strong>
             </section>
 
+            <!-- Cleanup mode tabs: Quick cleanup | Inspect & select (Wave 2) -->
+            <div class="dpm-tabs" role="tablist" aria-label="${t('dkh.mode_tabs', 'Cleanup mode')}">
+              <button type="button" role="tab" class="btn-pill-toggle is-small is-primary" id="dpm-tab-quick" data-dpm-tab="quick" aria-selected="true">${t('dkh.tab_quick', 'Quick cleanup')}</button>
+              <button type="button" role="tab" class="btn-pill-toggle is-small is-ghost" id="dpm-tab-hygiene" data-dpm-tab="hygiene" aria-selected="false">${t('dkh.tab_inspect', 'Inspect & select')}</button>
+            </div>
+
+            <!-- Selective Hygiene Inspector panel -->
+            <div id="dpm-hygiene-panel" class="dpm-hygiene-panel" role="tabpanel" aria-labelledby="dpm-tab-hygiene" hidden></div>
+
             <!-- Prune Options -->
             <div class="dpm-opts dkd-col-box">
               <label class="dkd-row-xs">
@@ -1405,6 +1414,43 @@ export async function openDockerPruneModal() {
       }
     };
     if (optAllImages) optAllImages.onchange = syncImageOptions;
+
+    const tabQuick = document.getElementById('dpm-tab-quick');
+    const tabHygiene = document.getElementById('dpm-tab-hygiene');
+    const hygienePanel = document.getElementById('dpm-hygiene-panel');
+    const optsPanel = modal.querySelector('.dpm-opts');
+    const confirmFooter = document.getElementById('dpm-confirm-btn');
+    const switchDpmTab = (which) => {
+      const isHygiene = which === 'hygiene';
+      tabQuick?.setAttribute('aria-selected', String(!isHygiene));
+      tabHygiene?.setAttribute('aria-selected', String(isHygiene));
+      tabQuick?.classList.toggle('is-primary', !isHygiene);
+      tabQuick?.classList.toggle('is-ghost', isHygiene);
+      tabHygiene?.classList.toggle('is-primary', isHygiene);
+      tabHygiene?.classList.toggle('is-ghost', !isHygiene);
+      if (hygienePanel) hygienePanel.hidden = !isHygiene;
+      if (optsPanel) /** @type {HTMLElement} */ (optsPanel).hidden = isHygiene;
+      if (confirmFooter) confirmFooter.hidden = isHygiene;
+      if (isHygiene && hygienePanel) {
+        import('./docker-hygiene.js')
+          .then((m) =>
+            m.mountDockerHygiene(hygienePanel, {
+              onPruned: () => {
+                api
+                  .get('/api/docker/system/df')
+                  .then((df) => {
+                    const recEl = document.getElementById('dpm-df-reclaimable');
+                    if (recEl) recEl.textContent = df?.total_reclaimable_human || '0 B';
+                  })
+                  .catch(() => {});
+              },
+            })
+          )
+          .catch(() => {});
+      }
+    };
+    tabQuick?.addEventListener('click', () => switchDpmTab('quick'));
+    tabHygiene?.addEventListener('click', () => switchDpmTab('hygiene'));
   }
 
   modal.classList.add('open');

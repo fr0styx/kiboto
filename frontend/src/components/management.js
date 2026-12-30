@@ -22,6 +22,13 @@ import { kibPaneFor, loadKibExtras, mayManageKib } from './management/kib-access
 
 const KIB_WINDOW_PANES = new Set(['mgmt-pane-ai-chat', 'mgmt-pane-ai-rag', 'mgmt-pane-ai-visual']);
 import { syncDesktopThemeUI, openDrawer, restoreHardwareTabsToManagement } from './settings.js';
+import {
+  initSettingsDirtyGuard,
+  guardDirtyNavigation,
+  markSettingsClean,
+  isSettingsDirty,
+  discardSettingsChanges,
+} from './management/dirty-guard.js';
 import { KibotoEventBus } from '../event-bus.js';
 import {
   applyDashboardLayout,
@@ -706,6 +713,7 @@ export function frontScreenHere(stats = state.latestStats) {
 
 /** A Hardware page section (or an old address of one) that lives in the Front screen app. */
 export const FRONT_SCREEN_PANE = /hardware-(led|lcd|copy)|mgmt-pane-copy/;
+export { isSettingsDirty, markSettingsClean, discardSettingsChanges };
 
 /** The Hardware page's tabs for the hardware this machine has. A section opened straight from a link
  *  stays open: its tab is only not offered in the bar. */
@@ -915,11 +923,8 @@ export function initManagement() {
   // Close button
   const closeBtn = document.getElementById('management-close');
   if (closeBtn) {
-    const handleClose = (e) => {
-      if (e && e.type === 'touchend') {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+    const doClose = () => {
+      markSettingsClean();
       overlay.classList.remove('open');
       overlay.style.setProperty('display', 'none', 'important');
       win.classList.remove('window-focus-pulse');
@@ -930,6 +935,13 @@ export function initManagement() {
       }
       DockManager.unregister('management');
       clearAddress(); // a reload does not open Settings again (setui-a)
+    };
+    const handleClose = (e) => {
+      if (e && e.type === 'touchend') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      guardDirtyNavigation(doClose);
     };
     closeBtn.addEventListener('click', handleClose);
     closeBtn.addEventListener('touchend', handleClose);
@@ -1389,38 +1401,39 @@ export function initManagement() {
     tab.dataset.kbTabBound = '1';
     tab.addEventListener('click', () => {
       const parentCard = tab.closest('.mgmt-detail-card');
-      if (!parentCard) return;
-
-      // Update tab buttons
-      parentCard.querySelectorAll('.mgmt-inner-tab').forEach((t) => {
-        t.classList.remove('active');
-        t.setAttribute('aria-selected', 'false');
-      });
-      tab.classList.add('active');
-      tab.setAttribute('aria-selected', 'true');
-      if (typeof tab.scrollIntoView === 'function') {
-        const tabsContainer = tab.closest('.mgmt-inner-tabs');
-        if (tabsContainer && tabsContainer.scrollWidth > tabsContainer.clientWidth) {
-          try {
-            tab.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
-          } catch (_) {}
+      if (!parentCard || tab.classList.contains('active')) return;
+      guardDirtyNavigation(() => {
+        // Update tab buttons
+        parentCard.querySelectorAll('.mgmt-inner-tab').forEach((t) => {
+          t.classList.remove('active');
+          t.setAttribute('aria-selected', 'false');
+        });
+        tab.classList.add('active');
+        tab.setAttribute('aria-selected', 'true');
+        if (typeof tab.scrollIntoView === 'function') {
+          const tabsContainer = tab.closest('.mgmt-inner-tabs');
+          if (tabsContainer && tabsContainer.scrollWidth > tabsContainer.clientWidth) {
+            try {
+              tab.scrollIntoView({ behavior: smoothScroll(), inline: 'center', block: 'nearest' });
+            } catch (_) {}
+          }
         }
-      }
 
-      // Update tab panes
-      const targetPaneId = tab.dataset.tabTarget;
-      const panes = tabPanes(tab);
-      showPanes(parentCard, panes);
+        // Update tab panes
+        const targetPaneId = tab.dataset.tabTarget;
+        const panes = tabPanes(tab);
+        showPanes(parentCard, panes);
 
-      // Reset scroll position to top of pane when switching sub-tabs
-      const contentPane = tab.closest('.mgmt-content-pane') || document.querySelector('.mgmt-content-pane');
-      if (contentPane && contentPane.scrollTop > 0) {
-        contentPane.scrollTop = 0;
-      }
+        // Reset scroll position to top of pane when switching sub-tabs
+        const contentPane = tab.closest('.mgmt-content-pane') || document.querySelector('.mgmt-content-pane');
+        if (contentPane && contentPane.scrollTop > 0) {
+          contentPane.scrollTop = 0;
+        }
 
-      panes.forEach((p) => triggerSubTabLoad(p));
-      highlightEntry(parentCard.id, targetPaneId); // "Users" and "Backup" are entries of their own (SET-12)
-      saveOpenWindowsState();
+        panes.forEach((p) => triggerSubTabLoad(p));
+        highlightEntry(parentCard.id, targetPaneId); // "Users" and "Backup" are entries of their own (SET-12)
+        saveOpenWindowsState();
+      });
     });
   };
   document.querySelectorAll('.mgmt-inner-tab').forEach(wireInnerTab);
@@ -1486,12 +1499,14 @@ export function initManagement() {
         openInApp('mgmt-sec-system-group', 'mgmt-pane-notifications');
         return;
       }
-      if (targetId === 'management-hub-view') {
-        showHub();
-      } else if (targetId) {
-        showSection(targetId, item.dataset.mgmtPane || null);
-      }
-      saveOpenWindowsState();
+      guardDirtyNavigation(() => {
+        if (targetId === 'management-hub-view') {
+          showHub();
+        } else if (targetId) {
+          showSection(targetId, item.dataset.mgmtPane || null);
+        }
+        saveOpenWindowsState();
+      });
     });
   });
 
@@ -2316,6 +2331,12 @@ export function initManagement() {
 
   // Kib Multi-Modal RAG & Visual Search Engine
   onManagementDom(() => initAiKnowledgeEngine(), 'mgmt-sec-ai');
+  initSettingsDirtyGuard();
+  onManagementDom(() => {
+    document.getElementById('btn-open-boxes-friends')?.addEventListener('click', () => {
+      import('./boxes/boxes-app.js').then((m) => m.openBoxes({ hub: 'friends' })).catch(() => {});
+    });
+  }, 'mgmt-sec-away');
   if (typeof restoreHardwareTabsToManagement === 'function') restoreHardwareTabsToManagement();
 }
 

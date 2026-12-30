@@ -230,3 +230,140 @@ body.theme-oled:not(.theme-light).phone-shell :is(.apc-card, .apg-tabs-more) {
   font-family: var(--font-mono);
   font-size: var(--kb-fs-xs);
 }
+
+/* Wave 2: Dockge-style Visual <-> YAML Compose editor */
+.apc-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--kb-glaze-6);
+}
+
+.apc-mode-switch .aps-pill.is-active {
+  background: var(--brand);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.apc-visual {
+  padding: 12px;
+  border: 1px solid var(--kb-line-10);
+  border-radius: 10px;
+  background: var(--kb-glaze-3);
+}
+
+.apc-vis-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.apc-vis-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-glaze-4);
+}
+
+.apc-vis-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.apc-vis-name {
+  margin: 0;
+  font-size: var(--kb-fs);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.apc-vis-badge {
+  font-size: var(--kb-fs-xs);
+  color: var(--kb-text-muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--kb-glaze-6);
+}
+
+.apc-vis-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.apc-vis-wide {
+  grid-column: 1 / -1;
+}
+
+.apc-vis-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.apc-vis-label {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--kb-text-muted);
+}
+
+.apc-vis-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--kb-line-8);
+}
+
+.apc-vis-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.apc-vis-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.apc-vis-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.apc-vis-row > input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.apc-vis-mode {
+  width: 68px;
+  flex: 0 0 auto;
+}
+
+.apc-vis-sep {
+  color: var(--kb-text-muted);
+  font-weight: 700;
+}
+
+.apc-vis-rm {
+  flex: 0 0 auto;
+  padding-inline: 8px;
+}
+
+.apc-vis-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}

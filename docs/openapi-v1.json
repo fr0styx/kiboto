@@ -13409,6 +13409,33 @@
     "title": "DockerContainerUpdateRequest",
     "type": "object"
    },
+   "DockerHygienePruneRequest": {
+    "properties": {
+     "image_ids": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Image Ids",
+      "type": "array"
+     },
+     "prune_build_cache": {
+      "default": false,
+      "title": "Prune Build Cache",
+      "type": "boolean"
+     },
+     "volume_names": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Volume Names",
+      "type": "array"
+     }
+    },
+    "title": "DockerHygienePruneRequest",
+    "type": "object"
+   },
    "DockerNetworkCreateRequest": {
     "properties": {
      "driver": {
@@ -115010,6 +115037,77 @@
     "summary": "Post Git Hook",
     "tags": [
      "Docker Containers & Stacks"
+    ]
+   }
+  },
+  "/api/v1/docker/hygiene": {
+   "get": {
+    "description": "Read-only inspection of reclaimable Docker images, orphaned volumes, and build cache.",
+    "operationId": "get_docker_hygiene_report_api_v1_docker_hygiene_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Docker Hygiene Report",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/hygiene/prune": {
+   "post": {
+    "description": "Selectively removes validated unused images, orphaned volumes, and/or build cache.",
+    "operationId": "post_docker_hygiene_prune_api_v1_docker_hygiene_prune_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DockerHygienePruneRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docker Hygiene Prune",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
     ]
    }
   },
