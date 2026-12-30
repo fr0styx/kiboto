@@ -19,6 +19,7 @@ import { checkWarning } from './damaged-checks.js';
 import { formatBytes, formatDate, formatTime } from '../format.js';
 import { labelText, summaryText } from './drive-health-report.js';
 import { baySlots } from './drive-health-bays.js';
+import { poolTolerancePillHtml } from './drive-health-summary.js';
 import { degrees } from './drive-health-prefs.js';
 import { STATE, VERDICT_ICON, art, icon, lens, moon, stick } from './drive-health-art.js';
 
@@ -227,7 +228,20 @@ export function poolIndex(data) {
       .split('+')
       .filter(Boolean);
     const copies = p.pool_type === 'md_raid1' || (layout.length > 0 && layout.every((l) => COPY_LAYOUTS.has(l)));
-    for (const dev of devs) out.set(dev, { name: p.name, copies, others: devs.filter((o) => o !== dev) });
+    const parityDrives = (p.members || []).filter((m) => String(m.role || '').toLowerCase() === 'parity').length;
+    for (const dev of devs) {
+      const entry = { name: p.name, copies, others: devs.filter((o) => o !== dev) };
+      Object.defineProperty(entry, 'toleranceMeta', {
+        value: {
+          poolType: p.pool_type || '',
+          fsProfile: p.fs_profile || '',
+          memberCount: devs.length,
+          parityDrives,
+        },
+        enumerable: false,
+      });
+      out.set(dev, entry);
+    }
   }
   return out;
 }
@@ -390,6 +404,7 @@ function sledHtml(s, d, ctx) {
     <span class="dhf-info">
       <span class="dhf-size">${sizeOf(d)}</span>
       ${where ? html`<span class="dhf-kind" title="${[kindOnly(d), poolWords(d, ctx)].filter(Boolean).join(' · ')}">${where}</span>` : ''}
+      ${ctx.pools && ctx.pools.get(d.dev) ? raw(poolTolerancePillHtml(ctx.pools.get(d.dev), { compact: true })) : ''}
       ${wordHtml(st, v.word)}
       ${temp.text ? html`<span class="dhf-temp${temp.hot ? ' is-hot' : ''}">${d.asleep ? '' : icon('temp')}<span>${temp.text}</span></span>` : ''}
     </span>

@@ -427,3 +427,27 @@ body.theme-oled:not(.theme-light) .activity-window .actset-card {
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+/* Wave 1: Activity Live-Tail Toggle */
+.actlog-live-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.actlog-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kb-text-muted);
+}
+
+.actlog-live-btn.is-live {
+  border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--kb-text-ok, var(--ok));
+}
+
+.actlog-live-btn.is-live .actlog-live-dot {
+  background: var(--ok);
+}

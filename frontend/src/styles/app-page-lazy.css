@@ -165,3 +165,68 @@ body.theme-oled:not(.theme-light).phone-shell :is(.apc-card, .apg-tabs-more) {
   background: var(--card);
   border-color: var(--kb-line-14);
 }
+
+/* Wave 1: Container Logs Severity Quick-Filter Chips */
+.apl-search-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.apl-search-row .apl-find {
+  flex: 1 1 200px;
+}
+
+.apl-sev-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.apl-sev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  min-width: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--kb-line-12);
+  border-radius: 999px;
+  background: var(--kb-glaze-5);
+  color: var(--kb-text-muted);
+  font: inherit;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.apl-sev-chip:hover {
+  color: var(--kb-text-strong);
+  border-color: var(--brand);
+}
+
+.apl-sev-chip.is-active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--kb-text-strong);
+  box-shadow: var(--kb-sel-mark);
+}
+
+.apl-sev-chip.is-error.is-active {
+  border-color: color-mix(in srgb, var(--crit) 65%, transparent);
+  background: color-mix(in srgb, var(--crit) 16%, transparent);
+  color: var(--kb-text-crit, var(--crit));
+}
+
+.apl-sev-chip.is-warn.is-active {
+  border-color: color-mix(in srgb, var(--warn) 65%, transparent);
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--kb-text-warn, var(--warn));
+}
+
+.apl-sev-n {
+  font-family: var(--font-mono);
+  font-size: var(--kb-fs-xs);
+}

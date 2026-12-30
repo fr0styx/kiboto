@@ -1488,3 +1488,99 @@ body.theme-oled:not(.theme-light) .security-window table.kb-datatable--mobile-ca
   background: var(--card);
   border-color: var(--kb-line-12);
 }
+
+/* Wave 1: Calm All-Clear Collapsible Overview */
+.sechub-calm-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-space-4);
+}
+
+.sechub-calm-foot {
+  padding: var(--kb-space-3) var(--kb-space-4);
+}
+
+.sechub-calm-foot-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--kb-space-3);
+  align-items: center;
+}
+
+.sechub-calm-foot-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sechub-calm-foot-val {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--kb-fs-sm);
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+
+.sec-audit-fold {
+  border: 1px solid var(--kb-line-10);
+  border-radius: 14px;
+  background: var(--kb-surface, var(--kb-glaze-5));
+  overflow: hidden;
+}
+
+.sec-audit-fold-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kb-space-3);
+  padding: 12px 16px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--kb-fs-sm);
+  font-weight: 700;
+  color: var(--kb-text-strong);
+}
+
+.sec-audit-fold-summary::-webkit-details-marker {
+  display: none;
+}
+
+.sec-audit-fold-summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--muted);
+  transition: transform 150ms ease;
+}
+
+.sec-audit-fold[open] > .sec-audit-fold-summary::before {
+  transform: rotate(90deg);
+}
+
+.sec-audit-fold-title {
+  margin-right: auto;
+}
+
+.sec-audit-fold-meta {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sec-audit-fold-body {
+  padding: 0 16px 16px;
+}
+
+body.theme-light .security-window .sec-audit-fold {
+  background: var(--role-n0);
+  border-color: var(--kb-line-15);
+}
+
+body.theme-oled:not(.theme-light) .security-window .sec-audit-fold {
+  background: var(--card);
+  border-color: var(--kb-line-12);
+}

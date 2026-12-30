@@ -348,3 +348,85 @@ export function readingCardsHtml(cards) {
     )
     .join('')}</ul>`;
 }
+
+/**
+ * Scrutiny-style Critical-5 failure predictor items from cached SMART attributes (0 extra wakes):
+ * Reallocated Sectors (5), Current Pending (197), Offline Uncorrectable (198),
+ * Reported Uncorrect (187), and NVMe Media Errors / Wear.
+ */
+export function critical5Items(values = {}, isNvme = false) {
+  const v = values || {};
+  const countItem = (key, smartId, label, warnLevel = WATCH, badLevel = BAD) => {
+    const entry = v[smartId];
+    if (!entry || entry.raw == null || !Number.isFinite(Number(entry.raw))) {
+      return { key, id: smartId, label, value: '—', level: 'na', raw: null };
+    }
+    const num = Number(entry.raw);
+    const level = num === 0 ? OK : smartId === '5' ? (num >= 10 ? badLevel : warnLevel) : badLevel;
+    return { key, id: smartId, label, value: n(num), level, raw: num };
+  };
+
+  const nvmeMedia = v['nvme.media_errors'];
+  const nvmeUsed = v['nvme.percentage_used'];
+  let fifth;
+  if (isNvme || nvmeMedia?.raw != null || nvmeUsed?.raw != null) {
+    const m = nvmeMedia?.raw != null ? Number(nvmeMedia.raw) : null;
+    const u = nvmeUsed?.raw != null ? Number(nvmeUsed.raw) : null;
+    const bits = [];
+    if (m != null && Number.isFinite(m)) bits.push(t('dhr.crit_media_val', '{n} err', { n: n(m) }));
+    if (u != null && Number.isFinite(u)) bits.push(t('dhr.crit_wear_val', '{p}% wear', { p: n(u) }));
+    const level =
+      (m != null && m > 0) || (u != null && u >= 100) ? BAD : u != null && u >= 80 ? WATCH : bits.length ? OK : 'na';
+    fifth = {
+      key: 'nvme',
+      id: 'nvme.media_errors',
+      label: t('dhr.crit_nvme', 'NVMe media / wear'),
+      value: bits.length ? bits.join(' · ') : '—',
+      level,
+      raw: m ?? u,
+    };
+  } else {
+    fifth = {
+      key: 'nvme',
+      id: 'nvme.media_errors',
+      label: t('dhr.crit_nvme', 'NVMe media / wear'),
+      value: '—',
+      level: 'na',
+      raw: null,
+    };
+  }
+
+  return [
+    countItem('realloc', '5', t('dhr.crit_realloc', 'Reallocated sectors')),
+    countItem('pending', '197', t('dhr.crit_pending', 'Current pending')),
+    countItem('offline', '198', t('dhr.crit_offline', 'Offline uncorrectable')),
+    countItem('uncorrect', '187', t('dhr.crit_uncorrect', 'Reported uncorrect')),
+    fifth,
+  ];
+}
+
+/** 5-tile Critical-5 predictor strip rendered above the folded raw SMART table. */
+export function critical5StripHtml(values = {}, isNvme = false) {
+  const items = critical5Items(values, isNvme);
+  const statusWord = {
+    ok: t('dhr.crit_ok', 'OK'),
+    watch: t('dhr.flag_watch', 'Worth a look'),
+    soon: t('dhr.flag_bad', 'Needs attention'),
+    na: t('dhr.crit_na', 'Not reported'),
+  };
+  return `<section class="dh-crit5" aria-label="${escapeHtml(t('dhr.crit_title', 'Key failure predictors'))}">
+    <div class="dh-crit5-head">
+      <h4 class="dh-crit5-title">${escapeHtml(t('dhr.crit_title', 'Key failure predictors'))}</h4>
+      <span class="dh-crit5-sub">${escapeHtml(t('dhr.crit_sub', 'Critical SMART counters from cached readings'))}</span>
+    </div>
+    <ul class="dh-crit5-grid">${items
+      .map(
+        (item) => `<li class="dh-crit5-tile is-${item.level}" data-crit5="${escapeHtml(item.key)}">
+          <span class="dh-crit5-label">${escapeHtml(item.label)}</span>
+          <span class="dh-crit5-val">${escapeHtml(item.value)}</span>
+          <span class="dh-crit5-state">${escapeHtml(statusWord[item.level] || '')}</span>
+        </li>`
+      )
+      .join('')}</ul>
+  </section>`;
+}

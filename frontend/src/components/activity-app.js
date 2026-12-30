@@ -57,7 +57,14 @@ function hide(win, how) {
   else d.minimize?.(DOCK_ID);
 }
 
+/** @type {{ destroy?: () => void } | null} */
+let _logHandle = null;
+let _viewSeq = 0;
+
 function closeWindow() {
+  _viewSeq += 1;
+  _logHandle?.destroy?.();
+  _logHandle = null;
   const win = document.getElementById(WIN_ID);
   if (!win) return;
   hide(win, 'close');
@@ -154,8 +161,15 @@ const onPhone = () => document.body.classList.contains('phone-shell');
 
 /** Shows one view (or Settings), drawing it the first time; returns the view shown. */
 export function showView(win, asked) {
+  const seq = ++_viewSeq;
   const views = viewsFor();
   const view = asked === 'settings' ? 'settings' : pickView(asked, views);
+  if (view !== 'all' && _logHandle) {
+    _logHandle.destroy?.();
+    _logHandle = null;
+    const allMount = win.querySelector('[data-actapp-mount="all"]');
+    if (allMount instanceof HTMLElement) delete allMount.dataset.drawn;
+  }
   if (view !== 'settings') win.dataset.last = view;
   win.dataset.view = view;
   const tabs = /** @type {HTMLElement} */ (win.querySelector('.actapp-tabs'));
@@ -187,15 +201,23 @@ export function showView(win, asked) {
     const friendly = myPrefs().times !== 'exact';
     const tools = /** @type {HTMLElement | null} */ (win.querySelector(`[data-actapp-tools="${view}"]`));
     const openSettings = () => showView(win, 'settings');
-    if (view === 'all')
+    if (view === 'all') {
+      _logHandle?.destroy?.();
+      _logHandle = null;
       renderActivityLog(mount, {
         friendly,
         roleName,
         tools,
         openSettings,
         ...(/** @type {any} */ (win)._actFilters || {}),
+      }).then((h) => {
+        if (_viewSeq === seq && document.getElementById(WIN_ID) === win && win.dataset.view === 'all') {
+          _logHandle = h;
+        } else {
+          h?.destroy?.();
+        }
       });
-    else if (view === 'settings')
+    } else if (view === 'settings')
       import('./activity-settings.js').then((m) => m.renderActivitySettingsPage(mount, { tools })).catch(() => {});
     else renderMyActivity(mount, { before: openAccount, tools, openSettings });
   }

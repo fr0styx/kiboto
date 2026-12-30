@@ -68,6 +68,13 @@ export function whyFacts(c) {
   if (policy !== undefined || info.will_restart !== undefined)
     facts.push([t('apv.why_policy', 'Starts again'), restartWords(policy, info.will_restart ?? null)]);
   const health = info.health && Array.isArray(info.health.log) ? info.health : null;
+  const isOom = Boolean(info.oom || info.kind === 'oom' || Number(info.exit_code) === 137);
+  const oomHint = isOom
+    ? t(
+        'apv.oom_hint',
+        'Memory limit reached (Exit 137 / OOM). Try raising this app’s memory limit in Edit, or check the logs for a memory spike.'
+      )
+    : '';
   return {
     title: startError
       ? t('apv.why_title_start', 'Why it did not start')
@@ -80,6 +87,7 @@ export function whyFacts(c) {
     lead: start ? start.lead : view.why || view.word,
     fix: start ? { text: start.fix, kind: startError.kind, path: String(startError.path || '') } : null,
     facts,
+    oomHint,
     health,
     canDismiss: ['crashed', 'dead', 'restarting', 'unhealthy'].includes(condition) && Boolean(info.kind),
     dismissed: isDismissed(c),
@@ -96,6 +104,7 @@ export function whyStoppedHtml(f) {
     </div>
     <p class="ci-why-lead">${f.lead}</p>
     ${f.fix ? html`<p class="ci-why-lead" data-why-fix="${f.fix.kind}">${f.fix.text}</p>` : ''}
+    ${f.oomHint ? html`<p class="ci-why-oom-hint" data-why-oom-hint>${f.oomHint}</p>` : ''}
     ${f.facts.length ? html`<dl class="ci-why-facts">${f.facts.map(([k, v]) => html`<div class="ci-why-fact"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>` : ''}
     ${
       checks.length
@@ -108,6 +117,7 @@ export function whyStoppedHtml(f) {
     }
     <div class="ci-why-actions">
       ${fixButtons(f.fix)}
+      ${f.oomHint ? html`<button type="button" class="btn-pill-toggle is-small is-primary" data-why="memory">${t('apv.raise_memory', 'Raise memory limit')}</button>` : ''}
       <button type="button" class="btn-pill-toggle is-small" data-why="log">${t('appmenu.log', 'Show the log')}</button>
       ${
         f.canDismiss
@@ -167,7 +177,7 @@ export function renderWhyStopped(el, c, ctx) {
     const what = /** @type {HTMLElement} */ (btn).dataset.why;
     if (what === 'log') ctx.showLog();
     else if (what === 'ports') ctx.showTab?.('ports');
-    else if (what === 'folders') ctx.showTab?.('edit');
+    else if (what === 'folders' || what === 'memory') ctx.showTab?.('edit');
     else if (what === 'mkdir') {
       if (f.fix?.path && (await makeMissingFolder(f.fix.path))) await ctx.reload?.();
     } else if (await setDismissed(c.id, what === 'dismiss', c.name)) await ctx.reload?.();

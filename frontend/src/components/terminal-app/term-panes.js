@@ -240,7 +240,7 @@ export function splitMenuHtml({ count }) {
 }
 
 /** A pane's head when its tab is split: its state, its name and its close button.
- *  @param {{id: string, label: string, status: string, picker?: boolean}} p */
+ *  @param {{id: string, label: string, status: string, kind?: string, picker?: boolean}} p */
 export function paneHeadHtml(p) {
   const dot = p.picker
     ? ' is-muted'
@@ -250,8 +250,17 @@ export function paneHeadHtml(p) {
         ? ' is-warn'
         : ' is-muted';
   const name = p.picker ? t('tpanes.new_pane', 'New pane') : p.label;
+  const kindTag =
+    !p.picker && p.kind === 'host'
+      ? t('tpanes.kind_host', 'Host')
+      : !p.picker && p.kind === 'container'
+        ? t('tpanes.kind_container', 'App')
+        : !p.picker && p.kind === 'light'
+          ? t('tpanes.kind_light', 'Light')
+          : '';
   return html`<span class="tm-status-dot${dot}" aria-hidden="true"></span>
     <span class="tm-pane-name">${name}</span>
+    ${kindTag ? html`<span class="tm-pane-kind" data-tm-kind="${p.kind || ''}">${kindTag}</span>` : ''}
     <button type="button" class="tm-icon-btn tm-pane-x" data-tm-pane-close="${p.id}" title="${t('tpanes.close', 'Close pane {name}', { name })}" aria-label="${t('tpanes.close', 'Close pane {name}', { name })}">×</button>`;
 }
 
