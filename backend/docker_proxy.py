@@ -1356,14 +1356,28 @@ def _ensure_socket_dir(parent: str) -> None:
         return
     os.makedirs(parent, mode=0o750, exist_ok=True)
     norm = os.path.normpath(parent)
-    if norm in ("/", "/tmp", "/var/tmp", "/run") or (os.lstat(norm).st_mode & stat.S_ISVTX):
+    if norm in ("/", "/tmp", "/var/tmp", "/run"):
+        return
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(norm, flags)
+    except OSError:
+        logger.debug("docker_proxy: socket parent directory unchanged: %s", norm)
         return
     try:
-        os.lchown(norm, -1, grp.getgrnam(USER).gr_gid)
-    except (KeyError, PermissionError, OSError):
-        logger.debug("docker_proxy: socket parent directory group unchanged: %s", norm)
-    with contextlib.suppress(PermissionError, OSError):
-        os.chmod(norm, 0o750)
+        if os.fstat(fd).st_mode & stat.S_ISVTX:
+            return
+        try:
+            gid: int | None = grp.getgrnam(USER).gr_gid
+        except KeyError:
+            gid = None
+        if gid is not None:
+            with contextlib.suppress(PermissionError, OSError):
+                os.fchown(fd, 0, gid)
+        with contextlib.suppress(PermissionError, OSError):
+            os.fchmod(fd, 0o750)
+    finally:
+        os.close(fd)
 
 
 async def serve(listen: str = LISTEN, upstream: str = UPSTREAM) -> asyncio.AbstractServer:

@@ -332,11 +332,27 @@ def test_host_door_listen_protects_parent_dir_and_restores_umask(tmp_path: Path)
     finally:
         srv.close()
 
-    # Shared /tmp directory must never have its permissions changed
+    # Shared /tmp, sticky directories, and symlinks must never have their permissions modified
     tmp_mode_before = stat.S_IMODE(os.lstat("/tmp").st_mode)
     host_door._ensure_socket_dir("/tmp")
     host_door._ensure_socket_dir("")
     assert stat.S_IMODE(os.lstat("/tmp").st_mode) == tmp_mode_before
+
+    sticky = tmp_path / "sticky"
+    sticky.mkdir()
+    os.chmod(sticky, 0o1755)
+    host_door._ensure_socket_dir(str(sticky))
+    dp._ensure_socket_dir(str(sticky))
+    assert stat.S_IMODE(os.lstat(sticky).st_mode) == 0o1755
+
+    target = tmp_path / "target-dir"
+    target.mkdir()
+    os.chmod(target, 0o755)
+    link_dir = tmp_path / "link-dir"
+    link_dir.symlink_to(target)
+    host_door._ensure_socket_dir(str(link_dir))
+    dp._ensure_socket_dir(str(link_dir))
+    assert stat.S_IMODE(os.lstat(target).st_mode) == 0o755
 
 
 def test_host_door_main_prebinds_socket_before_spawning_threads(
