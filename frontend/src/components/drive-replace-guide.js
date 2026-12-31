@@ -93,7 +93,7 @@ function spareHtml(guide) {
     return html`<p>
       ${t(
         'rg.spare_none',
-        'No empty drive at least as large ({size}) is connected. Get one (a NAS drive, CMR, not SMR), put it in, and open this again.',
+        'No empty drive at least as large ({size}) is connected. Get a NAS hard drive (CMR, not SMR, so rebuilds stay fast), put it in, and open this again.',
         { size: sizeOf(guide.size_bytes) }
       )}
     </p>`;

@@ -216,4 +216,20 @@ describe('household setup', () => {
     expect(document.querySelector('[data-gs-status]').textContent).toContain('try again');
     expect(document.querySelector('[data-gs-open]').dataset.gsOpen).toBe('invite');
   });
+
+  it('renders the pool-first step before share and points to settings/storage/storage', async () => {
+    const { checklistHtml } = await import('../components/getting-started.js');
+    const markup = checklistHtml({
+      items: [
+        { id: 'share', open: 'mgmt-pane-storage-shares', done: false },
+        { id: 'pool', open: 'settings/storage/storage', done: false },
+      ],
+      done: 0,
+      total: 2,
+      complete: false,
+    });
+    expect(markup).toContain('Create a storage pool');
+    expect(markup).toContain('data-gs-open="settings/storage/storage"');
+    expect(markup.indexOf('Create a storage pool')).toBeLessThan(markup.indexOf('Create a share'));
+  });
 });

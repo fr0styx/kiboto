@@ -51,6 +51,16 @@ different device, the recovery kit, any pool keys and the previous installer.
 | Backup incomplete | Review excluded folders, volume names and database export results. Retain the previous copy. | An expected file or database is missing from a test recovery. |
 | Failure after update | Record both versions, preserve current data and read [returning to the earlier version](KIBOTO_OS.md#starting-from-before-an-update). | Boot loops, repeated rollback or different data after recovery. |
 
+## GA Support & Lifecycle Promise
+
+Once Kiboto OS exits beta after physical hardware qualification sign-off, the following lifecycle commitments apply to supported amd64 installations:
+
+- **Debian 13 (Trixie) security window:** Kiboto OS 2.1.x tracks Debian 13 (Trixie). Debian's security updates (including kernel and base system fixes) apply automatically on a daily schedule throughout Debian 13's security support window.
+- **ZFS and kernel update policy:** OpenZFS and the Linux kernel are tested together in CI before Kiboto advances the ZFS hold. A kernel update that OpenZFS does not yet support is held rather than breaking existing ZFS pools.
+- **Stable vs Preview boundary:** Kiboto OS tracks **Stable** releases only. Preview and Edge channels carry `main` builds for Kiboto Companion and testing. Features listed as **Preview** in the [qualification register](OS_QUALIFICATION.md) remain outside the GA support guarantee until promoted.
+- **Security-fix commitment:** Security issues follow [SECURITY.md](../SECURITY.md). Urgent security releases bypass any optional local Stable delay (`KIBOTO_STABLE_DELAY_HOURS`) and are offered immediately once signed and promoted.
+- **Debian 13 to 14 upgrade stance:** Kiboto OS 2.1.x stays on Debian 13 (Trixie) and never performs an unannounced automatic `dist-upgrade`. Any future major move to Debian 14 will ship as an explicit, tested upgrade path with advance notice and documented rollback steps.
+
 ## Contact and handoff
 
 For a potential data mismatch, pause new writes and preserve both copies.

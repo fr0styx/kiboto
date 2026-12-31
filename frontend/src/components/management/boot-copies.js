@@ -222,7 +222,7 @@ export function renderBootEnvironmentsBox(env) {
     note = html`<p class="cpool-xs-bold-muted">
       ${t(
         'hbe.no_menu_boot',
-        'The kernels are on a separate /boot partition, so the boot menu cannot list these copies.'
+        'This install uses a separate boot area (typical for an encrypted system disk), so the boot menu cannot switch copies automatically.'
       )}
     </p>`;
   }

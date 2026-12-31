@@ -26,6 +26,22 @@ const notes = () => ({
     'Stopping can erase the unfinished copy on this disk. The original disk stays intact.'
   ),
 });
+const reasons = () => ({
+  system: t('sysdisk.why_system', 'System disk'),
+  in_use: t('sysdisk.why_in_use', 'In use'),
+  pool: t('sysdisk.why_pool', 'Part of a storage pool'),
+  locked: t('sysdisk.why_locked', 'Encrypted disk'),
+  no_list: t('sysdisk.why_no_list', 'Could not verify pool membership'),
+  far: t('sysdisk.why_far', 'Remote disk'),
+  usb: t('sysdisk.why_usb', 'USB or removable drive'),
+  readonly: t('sysdisk.why_readonly', 'Read-only disk'),
+  no_serial: t('sysdisk.why_no_serial', 'No serial number'),
+  same_serial: t('sysdisk.why_same_serial', 'Duplicate serial number'),
+  blocks: t('sysdisk.why_blocks', 'Different sector size'),
+  small: t('sysdisk.why_small', 'Too small'),
+  no_answer: t('sysdisk.why_no_answer', 'Disk did not respond'),
+});
+const reasonFor = (disk) => (disk?.why && reasons()[disk.why]) || t('sysdisk.manage_unavailable', 'Unavailable');
 const desc = (d) => [d.model, d.id, ...(d.on_it?.names || []), d.size > 0 && size(d.size)].filter(Boolean).join(' · ');
 const button = (cmd, label, idx = -1) =>
   html`<button type="button" data-maintain="${cmd}" data-which="${idx}" class="btn-pill-toggle">${label}</button>`;
@@ -70,7 +86,7 @@ function disks(data, member) {
         ? states[disk.state] || t('sysdisk.manage_unsure', 'Health unknown')
         : options.length
           ? ''
-          : t('sysdisk.manage_unavailable', 'Unavailable');
+          : reasonFor(disk);
       return html`<li><span><strong>${desc(disk) || t('sysdisk.manage_unavailable', 'Unavailable')}</strong>${status ? note(status) : ''}</span>
  ${options.length ? html`<span class="sdk-actions">${options.map((k) => button(k, actions()[k], i))}</span>` : ''}</li>`;
     }
@@ -149,7 +165,9 @@ function resetReview(data, copied) {
        )
      : copied.length
        ? html`<p role="status">${t('sysdisk.manage_verified', 'Verified backup')} · ${copied.join(', ')}</p>${confirmForm('reset')}`
-       : html`${note(t('sysdisk.manage_need', 'A verified settings backup on a storage pool is required. Check that a pool is available.'))}${data.pools?.length ? button('copy', t('sysdisk.manage_copy', 'Back up and verify settings')) : ''}`
+       : data.pools?.length
+         ? html`${note(t('sysdisk.manage_need', 'A verified settings backup on a storage pool is required. Check that a pool is available.'))}${button('copy', t('sysdisk.manage_copy', 'Back up and verify settings'))}`
+         : html`${note(t('sysdisk.manage_no_pool', 'No storage pool is available yet for the required settings backup. Create a storage pool first, or open Settings backup to save a copy to your computer.'))}<div class="sdk-actions">${button('open-storage', t('sysdisk.manage_make_pool', 'Create a storage pool'))}${button('open-backup', t('sysdisk.manage_dl_backup', 'Settings backup'))}</div>`
  }
  ${copied.length ? '' : button('close', t('sysdisk.manage_back', 'Back'))}`;
 }
@@ -252,6 +270,10 @@ export function mountDiskActions(root) {
     if (cmd === 'close') return home(true);
     if (cmd === 'disks') return request(() => readDisks());
     if (cmd === 'review') return request(readReset);
+    if (cmd === 'open-storage')
+      return void (/** @type {any} */ (window).openManagementSection?.('settings/storage/storage'));
+    if (cmd === 'open-backup')
+      return void (/** @type {any} */ (window).openManagementSection?.('settings/backup/settings'));
     if (cmd === 'undo')
       return request(async () => {
         await api.post(reset + '/cancel', {});

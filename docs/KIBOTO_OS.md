@@ -37,7 +37,7 @@ and a settings backup.
 | --- | --- | --- |
 | Processor | A 64-bit PC (amd64: Intel or AMD) | ARM boards are not supported as a machine of their own; the container runs on them. Virtual machines need Intel VT-x or AMD-V turned on in the firmware. |
 | Memory | 4 GB or more | 8 GB or more for apps, virtual machines or local AI. ZFS uses free memory as a read cache and gives it back when apps need it. |
-| System disk | A disk of its own, 64 GB or more; an SSD is best | Only Debian, Kiboto and your apps' Docker images live there: a fresh install uses about 5 GB, and an image is not downloaded while less than 4 GB is free. It never holds your files, and setup never offers it as storage. |
+| System disk | A disk of its own, 64 GB or more recommended; an SSD is best | Only Debian, Kiboto and your apps' Docker images live there: a fresh install uses about 5 GB, and an image is not downloaded while less than 4 GB is free. The installer allows down to 16 GB (for small test VMs) and warns below 64 GB. It never holds your files, and setup never offers it as storage. |
 | Storage drives | SATA or NVMe drives on the board, or on a controller in HBA (IT) mode | ZFS, btrfs and ext4 want to see each drive as it is: a RAID card that hides the drives behind its own volumes is the wrong kind. USB drives are fine for backups; in a pool they are slow and can drop off, so they are not recommended there. |
 | Network | A wired Ethernet port Debian has a driver for | Wi-Fi is not set up by the installer or by Kiboto. VLANs, bonds, packet size, IPv6 and further routes are set under **Settings → Network**. |
 | Firmware | UEFI or the older BIOS mode, Secure Boot on or off | With Secure Boot on, ZFS is signed with a key of the machine's own, which the firmware learns once: at the restart after ZFS is added, at the machine's screen (see below). In BIOS mode Kiboto's boot loader is on the system disk only, so that disk has to come first in the BIOS's start order. |
@@ -75,6 +75,20 @@ Keep the raw output of `hardware_report.sh` private. Device names and logs may i
 From 2.0.8 on, each release carries the image as `kiboto-<version>-install.iso` (about 1.4 GB for v2.1.5)
 beside `install.sh`, while Kiboto OS is in beta on the
 [releases page](https://github.com/fr0styx/kiboto/releases) (2.0.7 was not published).
+
+Initial installation from USB requires a monitor and keyboard attached to the machine (or a serial console).
+
+### 5-Minute USB Flashing & BIOS Cheat-Sheet
+
+- **Verify before flashing:** Check `SHA256SUMS` and `SHA256SUMS.sigstore.json` first ([Check the download](#check-the-download)).
+- **Write raw bytes, never unpack:** Use **Rufus** in **DD Image** mode on Windows (never ISO mode), **balenaEtcher** on Windows/macOS/Linux, or `dd` on Linux/macOS.
+- **Do not use Ventoy:** Booting the Kiboto OS ISO through Ventoy alters USB device topology and breaks the installer's stick verification and disk safety checks.
+- **OEM NAS BIOS settings (UGREEN DXP, TerraMaster, AOOSTAR):**
+  - Disable the OEM watchdog timer and built-in eMMC boot-first override so the internal NVMe/SATA system SSD boots first.
+  - Enable **Intel VT-x / VT-d** (or **AMD-V / IOMMU**) in BIOS if you plan to run virtual machines or device passthrough.
+  - Leave **Secure Boot** on if desired: when ZFS is first added, confirm the one-time blue **MOK management** screen at the next boot with the enrollment code shown on the console.
+
+### Step-by-step install
 
 1. Download the image, `SHA256SUMS` and `SHA256SUMS.sigstore.json` from the release page, and
    [check them](#check-the-download).
@@ -595,10 +609,14 @@ a drive. A full system disk can stop Kiboto itself. At the console, `sudo apt cl
 newest copies of the system, so they do not grow without end. Never put your own files on the
 system disk: it is not storage.
 
-The USB stick's second entry installs onto an encrypted system disk (LUKS under LVM). It builds no
-mirror of the system disk, and the passphrase is asked at every start, at the machine's own screen.
-Its system disk is btrfs, so copies are kept, but its kernels are on a separate unencrypted /boot
-partition, so the boot menu cannot start them. The screen that asks for the passphrase names
+### Encrypted system disk caveats
+
+The USB stick's second entry installs onto an encrypted system disk (LUKS under LVM). Before choosing it, note its current limitations:
+
+- **Console passphrase on every boot (no TPM auto-unlock yet):** The passphrase must be typed at the machine's physical screen and keyboard at every start. TPM 2.0 auto-unlock currently applies to encrypted *data* pools, not the system disk.
+- **No GRUB boot-menu rollback:** The system disk is btrfs so snapshots are kept, but kernels live on a separate unencrypted `/boot` area, so the boot menu cannot switch copies automatically.
+- **No system-disk mirror or live move:** Adding a second system disk (btrfs RAID1 mirror) and live system-disk moves require an unencrypted UEFI btrfs system disk.
+- **Monitor and keyboard required:** Initial USB installation and every encrypted reboot require local console access. The screen that asks for the passphrase names
 the keyboard layout it is typed with. **Esc** there changes to a plain text screen that asks the same.
 Should a file of that screen be damaged, the machine asks in plain text by itself. It chooses Debian's guided encrypted LVM by itself
 (the method menu is not shown) and asks before it writes to the disk, as the first entry does; No

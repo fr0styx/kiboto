@@ -260,3 +260,34 @@ it('shows the server refusal detail instead of masking it with the generic fallb
   await click('disks');
   expect(root.querySelector('[role=alert]')?.textContent).toBe('Wrong password.');
 });
+
+it('shows plain-English reasons for unavailable disks from disk.why', async () => {
+  api.get.mockResolvedValue({
+    ...one,
+    others: [
+      { id: 'd1', model: 'PoolDisk', why: 'pool', size: 2e12, seen: 's1' },
+      { id: 'd2', model: 'Stick', why: 'usb', size: 64e9, seen: 's2' },
+      { id: 'd3', model: 'Tiny', why: 'small', size: 8e9, seen: 's3' },
+      { id: 'd4', model: 'Other', why: '', size: 64e9, seen: '' },
+    ],
+  });
+  await click('disks');
+  expect(root.textContent).toContain('Part of a storage pool');
+  expect(root.textContent).toContain('USB or removable drive');
+  expect(root.textContent).toContain('Too small');
+  expect(root.textContent).toContain('Unavailable');
+});
+
+it('guides users without storage pools instead of trapping them on Reset settings', async () => {
+  const openSection = vi.fn();
+  window.openManagementSection = openSection;
+  api.get.mockResolvedValue({ ...review, pools: [] });
+  await click('review');
+  expect(root.textContent).toContain('No storage pool is available yet');
+  expect(root.querySelector('[data-maintain="copy"]')).toBeNull();
+  await click('open-storage');
+  expect(openSection).toHaveBeenCalledWith('settings/storage/storage');
+  await click('open-backup');
+  expect(openSection).toHaveBeenCalledWith('settings/backup/settings');
+  delete window.openManagementSection;
+});

@@ -4,6 +4,7 @@
  * zone takes the first administrator's browser zone, so night work runs at their night.
  */
 import { api } from './api.js';
+import { syncEditionBadge } from './components/desktop-theme.js';
 
 let _checkedServer = false;
 
@@ -31,14 +32,17 @@ export function savePersonZone(tz, format) {
 /** Once per page: an administrator signed in to a server with no time zone gives it theirs. */
 export async function detectServerZone(user) {
   if (_checkedServer || !user) return null;
-  const brandBadge = typeof document !== 'undefined' ? document.getElementById('suite-brand-badge') : null;
+  const brandBadge =
+    typeof document !== 'undefined'
+      ? document.getElementById('suite-brand-badge') || document.getElementById('drawer-sub-badge')
+      : null;
   if (brandBadge) {
     api
       .get('/api/system/about')
       .then((about) => {
         if (!about || typeof about.edition !== 'string') return;
-        brandBadge.hidden = about.edition !== 'os';
         document.documentElement.dataset.edition = about.edition; // settings search: what only Kiboto OS has
+        syncEditionBadge();
       })
       .catch(() => {});
   }

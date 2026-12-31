@@ -36,6 +36,13 @@ def _host_managed() -> str:
     return adapter.get_platform_type().value if adapter.get_capabilities().is_observer_mode else ""
 
 
+def _waits_for_pool() -> bool:
+    """On Kiboto OS, no storage pool exists yet so shares and apps cannot be created."""
+    from backend.hardware.pal import system_disk
+
+    return bool(system_disk.waits_for_pool())
+
+
 def _has_share() -> bool:
     from backend.services.nfs_engine import get_nfs_engine
     from backend.services.samba_engine import get_samba_engine
@@ -142,6 +149,7 @@ def _phone_backs_up(username: str) -> bool:
 NEEDS: dict[str, tuple[str, ...] | None] = {
     "password": None,
     "two_factor": None,
+    "pool": ("storage:admin",),
     "share": ("shares:manage",),
     "share_host": ("shares:manage",),
     "invite": ("users:write",),
@@ -171,6 +179,7 @@ def checklist(username: str, is_admin: bool = False, scopes: list[str] | None = 
     items = [
         ("password", "system", _safe(lambda: _password_changed(username)), True),
         ("two_factor", "system", _safe(lambda: _two_factor(username)), False),
+        *([("pool", "settings/storage/storage", False, True)] if _safe(_waits_for_pool) else []),
         ("share_host" if host else "share", "mgmt-pane-storage-shares", _safe(_has_share), True),
         ("invite", "mgmt-pane-users", _safe(_invited_someone), True),
         ("app", "catalog", _safe(_has_app), True),

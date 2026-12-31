@@ -43,7 +43,7 @@ story depends on out-of-tree modules for every kernel.
   web UI reachable) three times, the bootloader goes back to the previous slot on its own.
 - Bundles are signed in CI, and the device checks the signature before it installs anything.
   This also closes the gap in the container updater, which today checks only the registry.
-- Updates use the same channels as today: Stable after the soak, Beta right away.
+- Updates follow the release channels: Stable once promotion checks pass (Companion also offers nightly Preview and Edge).
 
 | Option | Why not chosen (for now) |
 |---|---|

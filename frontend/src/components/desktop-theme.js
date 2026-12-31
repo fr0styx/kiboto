@@ -31,6 +31,41 @@ const updateChassisImageForTheme = () =>
  * the rest of the look). customAccent: a colour, '' for the theme's
  * own, or null to keep the current one.
  */
+/** Shows Beta on Kiboto OS, Preview/Edge on non-stable channels, and hides the badge on Stable Companion. */
+export function syncEditionBadge() {
+  if (typeof document === 'undefined') return;
+  const edition = document.documentElement?.dataset?.edition || '';
+  let channel = 'stable';
+  try {
+    const saved = localStorage.getItem('kiboto_update_channel');
+    if (saved === 'preview' || saved === 'beta') channel = 'preview';
+    else if (saved === 'edge') channel = 'edge';
+  } catch {
+    /* storage blocked */
+  }
+  const drawerLabel =
+    edition === 'os'
+      ? t('settings.drawer_badge', 'Beta')
+      : channel === 'preview'
+        ? t('updates.channel_preview', 'Preview')
+        : channel === 'edge'
+          ? t('updates.channel_edge', 'Edge')
+          : '';
+  const navLabel = edition === 'os' ? t('nav.badge', 'Beta') : drawerLabel;
+  const badge = $('suite-brand-badge');
+  const drawerSub = $('drawer-sub-badge');
+  const drawerSep = $('drawer-sub-sep');
+  if (badge) {
+    badge.textContent = navLabel;
+    badge.hidden = !navLabel;
+  }
+  if (drawerSub) {
+    drawerSub.textContent = drawerLabel;
+    drawerSub.hidden = !drawerLabel;
+  }
+  if (drawerSep) drawerSep.hidden = !drawerLabel;
+}
+
 export function applyDesktopTheme(themeName, customAccent = null) {
   const current = loadLook();
   const look = normalizeLook({
@@ -46,12 +81,9 @@ export function applyDesktopTheme(themeName, customAccent = null) {
   if (typeof document !== 'undefined' && document.body) applyLook(look, document);
 
   const title = $('suite-brand-title');
-  const badge = $('suite-brand-badge');
-  const drawerSub = $('drawer-sub-badge');
 
   if (title) title.textContent = 'KIBOTO';
-  if (badge) badge.textContent = t('nav.badge', 'Beta');
-  if (drawerSub) drawerSub.textContent = t('settings.drawer_badge', 'Beta');
+  syncEditionBadge();
 
   updateChassisImageForTheme();
   syncDesktopTwinPreview({ theme: themeName, accent: customAccent });

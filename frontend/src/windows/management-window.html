@@ -3451,6 +3451,13 @@
                       </div>
                       <button type="button" id="btn-open-getting-started" class="btn-pill-toggle" data-i18n="gs.title">Getting started</button>
                     </div>
+                    <div class="kb-group-row sys-setup-row" data-machine-only data-not-here hidden>
+                      <div class="sys-setup-row-text">
+                        <strong class="sys-setup-row-title" data-i18n="sys.reset_settings_title">Reset settings</strong>
+                        <span class="sys-setup-row-desc" data-i18n="sys.reset_settings_desc">Return this Kiboto OS machine to initial settings while keeping storage pools and files.</span>
+                      </div>
+                      <button type="button" id="btn-open-reset-settings" class="btn-pill-toggle" data-i18n="sys.reset_settings_btn">Review reset</button>
+                    </div>
                   </div>
                 </section>
               </div>
@@ -4507,6 +4514,7 @@
             <span data-i18n="pe.create_auto_unlock">Unlock automatically at boot with this machine’s TPM</span>
             <input class="sth-switch" type="checkbox" role="switch" id="create-pool-auto-unlock" checked disabled />
           </label>
+          <p class="cpool-xs-bold-muted" id="create-pool-enc-luks-warn" role="note" data-i18n="pe.create_luks_warn" hidden>Encrypted Btrfs and ext4 pools cannot add drives, be renamed, or be ejected yet. Choose OpenZFS for full encrypted pool management.</p>
         </div>
       </div>
 

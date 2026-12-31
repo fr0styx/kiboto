@@ -1503,3 +1503,18 @@ def test_a_late_udev_change_after_rollback_does_not_close_other_disks(installer)
     assert p.returncode == 0
     assert not installer.said.exists() or "blockdev" not in installer.said.read_text()
     assert installer.folder.text("shut-later") == ""
+
+
+def test_below_recommended_disk_size_warns_in_all_languages():
+    assert disks.LEAST == 16 * GB
+    assert disks.RECOMMENDED == 64 * GB
+    small_ok = disks.Disk(dev="/dev/vda", id="virtio-SMALL", serial="SMALL", model="Disk", size=32 * GB, has="empty")
+    big_ok = disks.Disk(dev="/dev/vdb", id="virtio-BIG", serial="BIG", model="Disk", size=64 * GB, has="empty")
+    refused = disks.Disk(dev="/dev/vdc", id="virtio-TINY", serial="TINY", model="Disk", size=8 * GB, why="small")
+    assert small_ok.below_recommended is True
+    assert big_ok.below_recommended is False
+    for lang, _name in words.LANGUAGES:
+        expected = words.say("small_recommended", lang)
+        assert expected in pages.on_it(small_ok, lang)
+        assert expected not in pages.on_it(big_ok, lang)
+        assert expected not in pages.on_it(refused, lang)

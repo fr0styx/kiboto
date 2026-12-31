@@ -72,9 +72,14 @@ def on_it(d: Disk, lang: str) -> str:
             if d.why == "pool" and d.label
             else words.say(f"why_{d.why}", lang)
         )
-    if d.has == "files" and d.label:
-        return words.say("has_files_named", lang, name=d.label)
-    return words.say(f"has_{d.has}", lang)
+    text = (
+        words.say("has_files_named", lang, name=d.label)
+        if d.has == "files" and d.label
+        else words.say(f"has_{d.has}", lang)
+    )
+    if d.below_recommended:
+        return f"{text} · {words.say('small_recommended', lang)}"
+    return text
 
 
 def where_is(d: Disk, lang: str) -> list[list[Any]]:

@@ -8,8 +8,8 @@ name: Promote release
 #
 # Stop a promotion: set the repository variable HOLD_RELEASES (Settings > Secrets and
 #   variables > Actions > Variables) to the version, e.g. v1.9.3, or to "all".
-# Skip the wait (security fix): Actions > Promote release > Run workflow, with
-#   "skip_soak" ticked and the version filled in.
+# Manual promotion (e.g. after a transient check failure or urgent fix): Actions > Promote release >
+#   Run workflow, with the version filled in (SOAK_DAYS is 0; skip_soak overrides any non-zero soak).
 
 on:
   schedule:
@@ -21,7 +21,7 @@ on:
         required: false
         default: ""
       skip_soak:
-        description: "Promote now without waiting 3 days (security fixes)"
+        description: "Bypass any configured soak delay (SOAK_DAYS defaults to 0)"
         type: boolean
         default: false
 

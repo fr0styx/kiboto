@@ -91,6 +91,7 @@ _W: dict[str, tuple[str, str, str, str, str]] = {
     "has_files": ("has files on it", "enthält Dateien", "tiene archivos", "contient des fichiers", "有文件"),
     "has_files_named": ("has files on it (“{name}”)", "enthält Dateien („{name}“)", "tiene archivos («{name}»)", "contient des fichiers (« {name} »)", "有文件（“{name}”）"),
     "has_parts": ("divided, nothing recognized on it", "eingeteilt, nichts Bekanntes darauf", "con particiones, no se reconoce nada en él", "partitionné, rien de reconnu dessus", "已分区，未识别到内容"),
+    "small_recommended": ("under 64 GB (64 GB recommended)", "unter 64 GB (64 GB empfohlen)", "menos de 64 GB (se recomiendan 64 GB)", "moins de 64 Go (64 Go recommandés)", "小于 64 GB（建议 64 GB）"),
     # --- why a disk can't be used
     "why_pool": ("holds a storage pool", "enthält einen Speicherpool", "contiene un grupo de almacenamiento", "contient un pool de stockage", "属于一个存储池"),
     "why_pool_named": ("holds a storage pool named “{name}”", "enthält den Speicherpool „{name}“", "contiene el grupo de almacenamiento «{name}»", "contient le pool de stockage « {name} »", "属于存储池“{name}”"),

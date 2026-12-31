@@ -3907,15 +3907,17 @@ export async function openCreateStoragePoolModal(onSuccess) {
   const encBox = document.getElementById('create-pool-encryption-box');
   const encCheck = /** @type {HTMLInputElement | null} */ (document.getElementById('create-pool-encrypt'));
   const autoCheck = /** @type {HTMLInputElement | null} */ (document.getElementById('create-pool-auto-unlock'));
+  const luksWarn = document.getElementById('create-pool-enc-luks-warn');
   // ZFS encrypts itself; btrfs and ext4 go on encrypted (LUKS) drives (B16)
   const encryptable = () => ['zfs', 'btrfs', 'ext4'].includes(fsSelect?.value || 'btrfs');
   const syncEncControls = () => {
     const can = encryptable();
+    const fs = fsSelect?.value || 'btrfs';
     if (encBox) encBox.hidden = !can;
     if (!can && encCheck) encCheck.checked = false;
     if (autoCheck) autoCheck.disabled = !(can && encCheck?.checked);
+    if (luksWarn) luksWarn.hidden = !(can && encCheck?.checked && (fs === 'btrfs' || fs === 'ext4'));
   };
-  if (encCheck) encCheck.onchange = syncEncControls;
   const layout = wireLayout(fsSelect, profileSelect);
   const updateProfiles = () => {
     syncEncControls();
@@ -3953,6 +3955,24 @@ export async function openCreateStoragePoolModal(onSuccess) {
     updateProfiles();
     noteZfs();
   };
+  if (encCheck) {
+    encCheck.onchange = () => {
+      const zfsOpt = /** @type {HTMLOptionElement | null} */ (fsSelect?.querySelector('option[value="zfs"]'));
+      if (
+        encCheck.checked &&
+        fsSelect &&
+        zfsOpt &&
+        !zfsOpt.disabled &&
+        fsSelect.value !== 'zfs' &&
+        !form?.classList.contains('is-mixed')
+      ) {
+        fsSelect.value = 'zfs';
+        followFs();
+        return;
+      }
+      syncEncControls();
+    };
+  }
   if (fsSelect) {
     fsSelect.onchange = followFs;
     followFs();
