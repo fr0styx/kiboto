@@ -386,7 +386,7 @@ def _connect(*, readonly: bool = False) -> sqlite3.Connection:
         conn = sqlite3.connect(path, timeout=10)
         conn.execute("PRAGMA synchronous=NORMAL;")
     conn.execute("PRAGMA temp_store=MEMORY;")
-    conn.execute("PRAGMA cache_size=-16000;")
+    conn.execute("PRAGMA cache_size=-4000;")
     return conn
 
 

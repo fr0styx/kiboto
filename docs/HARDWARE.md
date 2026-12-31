@@ -65,11 +65,10 @@ sudo apt-get install -y nvidia-kernel-dkms nvidia-driver firmware-misc-nonfree
 - **Restart.** The driver loads at the next start. Kiboto does not restart the NAS for it:
   restart it from the power menu when nobody is using it. The page then says the card runs on
   NVIDIA's driver.
-- **Secure Boot.** DKMS signs the driver with the machine's own key, the one Kiboto enrolled
-  for ZFS at install, so nothing more is needed. If that key still waits to be enrolled, do
-  the step at the NAS's screen first.
+- **Secure Boot.** When Secure Boot is on, Kiboto signs the NVIDIA driver with this machine's
+  own key and, if the firmware does not know it yet, queues it for confirmation on the machine's
+  screen at the next restart (whether or not ZFS is installed).
 - **What uses it.** Cinema's "Use the graphics chip" (its test clip shows whether conversions
-  can use the card) and apps that ask for an NVIDIA card, such as Kib's AI server. Apps in
-  containers also need NVIDIA's Container Toolkit, from NVIDIA's own package source; Kiboto
-  does not add it.
+  can use the card) and apps that ask for an NVIDIA card, such as Kib's AI server. Turning the
+  switch on also installs and configures the NVIDIA Container Toolkit for Docker.
 - **Kiboto Companion.** Drivers belong to the host system: install NVIDIA's driver there.

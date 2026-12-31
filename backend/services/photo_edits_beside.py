@@ -118,6 +118,9 @@ def _file_turn(path: str) -> int:
     try:
         from PIL import Image
 
+        from backend.services import photo_formats
+
+        photo_formats.heif_decoder()
         with Image.open(path) as img:
             value = int(img.getexif().get(0x0112, 1) or 1)
     except (OSError, ValueError, SyntaxError):

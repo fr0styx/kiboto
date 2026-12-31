@@ -108,9 +108,9 @@ def test_gate_is_read_only_and_aggregates_by_digest(tmp_path, monkeypatch, capsy
 
 
 def test_scheduled_week_must_be_current(monkeypatch):
-    monkeypatch.setattr(gate, "_now", lambda: datetime(2026, 3, 8, 3, 16, tzinfo=UTC))
+    monkeypatch.setattr(gate, "_now", lambda: datetime(2026, 3, 8, 2, 39, tzinfo=UTC))
     assert gate.evaluate(SHA, *bundle()) == []
-    monkeypatch.setattr(gate, "_now", lambda: datetime(2026, 3, 8, 3, 17, tzinfo=UTC))
+    monkeypatch.setattr(gate, "_now", lambda: datetime(2026, 3, 8, 2, 40, tzinfo=UTC))
     assert gate.evaluate(SHA, *bundle()) == ["seven scheduled nights"]
 
 

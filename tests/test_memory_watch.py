@@ -113,3 +113,25 @@ def test_a_restart_in_the_same_container_starts_a_new_run():
     ]
     runs = memory_watch.growth(rows)
     assert [(r["rss_kb_first"], r["kb_per_hour"]) for r in runs] == [(100, 60), (90, 5)]
+
+
+def test_reclaim_idle_memory_sweeps_pools_and_trims(monkeypatch):
+    from backend import sqlite_conn
+
+    swept = []
+    monkeypatch.setattr(sqlite_conn, "sweep_idle_ro_pools", lambda: swept.append(1) or 0)
+    monkeypatch.setattr(memory_watch, "_LIBC", None)
+    monkeypatch.setattr(memory_watch, "_LIBC_CHECKED", False)
+    assert isinstance(memory_watch.reclaim_idle_memory(), bool)
+    assert swept == [1]
+
+    # Non-glibc / missing libc degrades safely without raising
+    monkeypatch.setattr(memory_watch, "_LIBC", None)
+    monkeypatch.setattr(memory_watch, "_LIBC_CHECKED", False)
+
+    def _no_libc(_name):
+        raise OSError("missing libc")
+
+    monkeypatch.setattr(memory_watch.ctypes, "CDLL", _no_libc)
+    assert memory_watch.malloc_trim() is False
+    assert memory_watch.reclaim_idle_memory(sweep_sqlite=False) is False

@@ -1341,8 +1341,8 @@
           "name": "Local AI Pack: Intel OpenVINO, NVIDIA CUDA, AMD ROCm & vision/OCR",
           "beside": "yes",
           "linux": "yes",
-          "os": "partly",
-          "note": "Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback. Kiboto OS does not install NVIDIA's driver or its container toolkit yet, so an NVIDIA card is used only where both were installed by hand."
+          "os": "yes",
+          "note": "Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback. On Kiboto OS, turning on NVIDIA's driver under Settings › Hardware & power › Graphics installs the driver, configures the NVIDIA Container Toolkit for Docker, and enrolls a standalone Secure Boot key when needed."
         },
         {
           "name": "People, roles and sign-in with a second step",

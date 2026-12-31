@@ -670,3 +670,53 @@ def test_making_or_importing_a_zfs_pool_without_zfs_is_refused_before_any_drive_
     assert r.status_code == 409 and r.json().get("error") == "zfs_needed", r.text
     body["fs_type"], body["profile"] = "btrfs", "raid1"  # btrfs goes on to its own checks
     assert client.post("/api/storage/pools", json=body, headers=auth_headers).json().get("error") != "zfs_needed"
+
+
+def test_contrib_sources_enables_non_free_even_when_non_free_firmware_exists(tmp_path):
+    apt_dir = tmp_path / "apt"
+    (apt_dir / "sources.list.d").mkdir(parents=True)
+    (apt_dir / "sources.list").write_text(
+        "deb http://deb.debian.org/debian trixie main non-free-firmware\n", encoding="utf-8"
+    )
+    funcs = tmp_path / "functions.sh"
+    funcs.write_text(INSTALL[: INSTALL.index('\ncase "${1:-}" in\n')], encoding="utf-8")
+    done = subprocess.run(
+        ["sh", "-c", f". {funcs}\ncontrib_sources {apt_dir}\n"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert done.returncode == 0
+    written = (apt_dir / "sources.list.d" / "kiboto-contrib.sources").read_text(encoding="utf-8")
+    assert "Components: contrib non-free\n" in written
+
+    # Re-running contrib_sources() when kiboto-contrib.sources and kiboto-nvidia.sources already exist
+    # must NOT self-clobber contrib or non-free out of kiboto-contrib.sources.
+    (apt_dir / "sources.list.d" / "kiboto-nvidia.sources").write_text(
+        "Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie\nComponents: non-free\n",
+        encoding="utf-8",
+    )
+    subprocess.run(
+        ["sh", "-c", f". {funcs}\ncontrib_sources {apt_dir}\n"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    rewritten = (apt_dir / "sources.list.d" / "kiboto-contrib.sources").read_text(encoding="utf-8")
+    assert "Components: contrib non-free\n" in rewritten
+    for pkg in (
+        "intel-media-va-driver-non-free",
+        "firmware-realtek",
+        "firmware-intel-misc",
+        "firmware-misc-nonfree",
+        "firmware-bnx2",
+        "firmware-bnx2x",
+        "firmware-qlogic",
+        "firmware-intel-graphics",
+        "firmware-amd-graphics",
+        "intel-microcode",
+        "amd64-microcode",
+    ):
+        assert pkg in INSTALL, pkg

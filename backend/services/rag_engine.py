@@ -27,8 +27,6 @@ import zipfile
 import zlib
 from typing import Any, Optional, Union
 
-from PIL import Image, ImageFile
-
 from backend import db_crypto, legacy_names, places
 from backend.ai_defaults import DEFAULT_CHAT_MODEL
 from backend.config import ALLOWED_BROWSE_ROOTS, DATA_DIR, HOST_DEV, HOST_PROC, HOST_SYS, logger
@@ -36,11 +34,6 @@ from backend.db_crypto import sqlite3  # SQLCipher module: the index can be encr
 from backend.fsutil import atomic_write_json, json_locked, read_json, resolve_within
 from backend.ignored_errors import ignored
 from backend.logging_config import sanitize_string
-from backend.state import Z_STATE, add_event
-
-# Guard against decompression bombs and truncated camera uploads
-Image.MAX_IMAGE_PIXELS = 64_000_000
-ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 # Split into modules (AI-21); names stay importable from here.
 from backend.services import (
@@ -136,6 +129,7 @@ from backend.services.rag_text import (  # noqa: E402, F401
     text_for_embedding,
     text_tokens,
 )
+from backend.state import Z_STATE, add_event
 
 RAG_DB_PATH = os.path.join(DATA_DIR, "rag_index.db")
 RAG_CONFIG_PATH = os.path.join(DATA_DIR, "rag_config.json")
@@ -213,8 +207,13 @@ def analyze_photo_asset(file_path: str | bytes, file_name: str) -> dict[str, Any
          using both spatial pixel layout AND path/EXIF context
       6. Runs two-stage fast OCR / embedded text extraction for text-bearing photos
     """
+    from PIL import Image, ImageFile
+
     from backend.services import photo_burst_ids, photo_place, photo_thumb
 
+    # Guard against decompression bombs and truncated camera uploads
+    Image.MAX_IMAGE_PIXELS = 64_000_000
+    ImageFile.LOAD_TRUNCATED_IMAGES = True
     photo_place.ensure_heif()  # iPhone photos (AI-24)
     img_target = io.BytesIO(file_path) if isinstance(file_path, bytes) else file_path
     with Image.open(img_target) as img:
@@ -1295,17 +1294,17 @@ class RagSearchEngine(RagSearchMixin, RagManifestMixin, RagLearningMixin, RagInd
 
 
 # Read connections get a bigger page cache; the WAL is capped and shrinks back (PERF-23).
-READ_CACHE_KIB = 16384
+READ_CACHE_KIB = 8192
 WAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024
 # The one warm read connection searches use (AI-41): with the index encrypted, every page a fresh
 # connection reads is decrypted again, which made the vector lookup over 60,000 chunks ~300 ms
 # a search; kept open with a cache that holds the vector index, it is ~35 ms. Its cache is sized
-# to the vectors, up to this much.
+# to the vectors, up to this much, and reclaimed with malloc_trim once idle.
 WARM_CACHE_MAX_KIB = 256 * 1024
 # Closed (and its cache freed) after this long without a search, so an idle box doesn't hold it
 # (NAI-8); a search after that opens it again.
-WARM_IDLE_SECS = 600
-WARM_POOL_MAX = 6
+WARM_IDLE_SECS = 300
+WARM_POOL_MAX = 4
 
 
 class _LentConnection:
@@ -1462,6 +1461,10 @@ class _WarmReader:
                 self._arm_idle_locked()
         for conn in to_close:
             self._close_conn(conn)
+        if to_close:
+            from backend.services import memory_watch
+
+            memory_watch.reclaim_idle_memory(sweep_sqlite=False)
         return bool(to_close)
 
     def close(self) -> None:

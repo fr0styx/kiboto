@@ -8,7 +8,6 @@ import threading
 from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
-from PIL import Image
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import MAX_WALLPAPER_BYTES, WALLPAPER_CONFIG_FILE, WALLPAPERS_DIR, logger
@@ -187,6 +186,8 @@ def _remember_rename(old: str, new: str) -> None:
 
 def _detect_image_format(data: bytes):
     """Validate the payload really is an image; return its canonical extension."""
+    from PIL import Image
+
     try:
         with Image.open(io.BytesIO(data)) as img:
             fmt = img.format
@@ -222,6 +223,8 @@ def _get_thumbnail_wallpaper_path(safe: str, wp_path: str) -> tuple[str, str]:
         if os.path.exists(thumb_path) and os.path.getmtime(thumb_path) >= src_mtime:
             return thumb_path, "image/webp"
 
+        from PIL import Image
+
         os.makedirs(cache_dir, exist_ok=True)
         with Image.open(wp_path) as im:
             if im.mode not in ("RGB", "RGBA"):
@@ -247,6 +250,8 @@ def _get_optimized_wallpaper_path(safe: str, wp_path: str) -> tuple[str, str]:
         src_mtime = os.path.getmtime(wp_path)
         if os.path.exists(opt_path) and os.path.getmtime(opt_path) >= src_mtime:
             return opt_path, "image/webp"
+
+        from PIL import Image
 
         os.makedirs(cache_dir, exist_ok=True)
         with Image.open(wp_path) as im:

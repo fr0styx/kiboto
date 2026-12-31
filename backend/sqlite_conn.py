@@ -17,15 +17,17 @@ from collections.abc import Iterator
 from typing import Any
 
 _COMMON = ("synchronous=NORMAL", "busy_timeout=15000")
-_PLAIN_FAST = (*_COMMON, "temp_store=MEMORY", "cache_size=-16000", "mmap_size=67108864")
+# Keep per-connection SQLite caches modest and let the OS kernel page cache serve hot DB pages
+# instead of mapping multi-ten-MB files into process RSS (hardware budget backend-memory).
+_PLAIN_FAST = (*_COMMON, "temp_store=MEMORY", "cache_size=-4000", "mmap_size=0")
 PROFILES: dict[str, dict[str, Any]] = {
     # people, sessions, tokens, audit: foreign keys hold the links between them
     "users": {"crypto": False, "wal": True, "pragmas": (*_PLAIN_FAST, "foreign_keys=ON")},
-    # the metrics history: big sequential reads for the charts
+    # the metrics history: sequential reads for charts without pinning 64–256 MB into backend RSS
     "history": {
         "crypto": False,
         "wal": True,
-        "pragmas": (*_COMMON, "mmap_size=268435456", "cache_size=-64000", "temp_store=MEMORY"),
+        "pragmas": (*_COMMON, "mmap_size=0", "cache_size=-4000", "temp_store=MEMORY"),
     },
     # Ask Kib's conversations (may be encrypted)
     "ai_conversations": {"crypto": True, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON")},
@@ -51,9 +53,9 @@ _WAL_READY: set[tuple[str, int]] = set()
 
 # Bounded idle-expiring read-only connection pool for high-frequency unencrypted DBs (users.db, history.db).
 # Keyed by (profile, abs_path, st_ino, row_factory) so test tmp_paths and restored DB files never hit stale handles.
-RO_POOL_MAX = 4
+RO_POOL_MAX = 2
 RO_POOL_MAX_KEYS = 16
-RO_POOL_IDLE_SECS = 120.0
+RO_POOL_IDLE_SECS = 60.0
 _RO_POOL_LOCK = threading.Lock()
 _RO_POOLS: dict[tuple[str, str, int, bool], list[tuple[sqlite3.Connection, float]]] = {}
 
@@ -95,6 +97,16 @@ def close_ro_pools(path: str | None = None) -> None:
         _close_quietly(conn)
 
 
+def sweep_idle_ro_pools(now: float | None = None) -> int:
+    """Closes expired idle read-only connections from the pool; returns how many closed."""
+    ts = time.monotonic() if now is None else now
+    with _RO_POOL_LOCK:
+        expired = _sweep_ro_pools_locked(ts)
+    for conn in expired:
+        _close_quietly(conn)
+    return len(expired)
+
+
 def _acquire_ro(name: str, abs_p: str, ino: int, row_factory: bool, timeout: float) -> sqlite3.Connection:
     key = (name, abs_p, ino, row_factory)
     now = time.monotonic()
@@ -122,6 +134,7 @@ def _release_ro(name: str, abs_p: str, ino: int, row_factory: bool, conn: sqlite
     try:
         if conn.in_transaction:
             conn.rollback()
+        conn.execute("PRAGMA shrink_memory;")
         cur_ino = os.stat(abs_p).st_ino
     except (OSError, sqlite3.Error):
         _close_quietly(conn)

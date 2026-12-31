@@ -115,9 +115,9 @@ def test_the_prefix_check_changes_no_answer():
 
 
 def test_optional_libraries_wait_for_their_first_use():
-    """fido2 (passkeys), apprise (messages) and exifread (photo dates) are loaded by the step
-    that needs them."""
-    names = ("fido2", "apprise", "exifread")
+    """fido2 (passkeys), apprise (messages), exifread (photo dates), pillow_heif and PIL wait for
+    the step that needs them."""
+    names = ("fido2", "apprise", "exifread", "pillow_heif", "PIL")
     assert _loaded_after_start(*names) == dict.fromkeys(names, False)
 
 

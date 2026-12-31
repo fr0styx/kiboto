@@ -40,8 +40,8 @@ FOLLOWS="docker.io"
 # held by versions before 2.0.7, and again with KIBOTO_SECURITY_UPDATES=0: given back on uninstall
 KERNEL="linux-image-amd64 linux-headers-amd64"
 # what Kiboto drives: disks and SMART, the three kinds of pool, sharing, apps, virtual machines, and
-# videos on the GPU (the image's VA-API drivers with vainfo: Intel's, with Quick Sync's runtime, and
-# Mesa's for AMD and others; Debian's own Intel driver, from main, where the image has the non-free one),
+# videos on the GPU (the image's VA-API drivers with vainfo: Intel's non-free driver with Quick Sync's
+# runtime, and Mesa's for AMD and others), NIC/GPU/CPU microcode firmware from non-free-firmware,
 # RAW photos developed with LibRaw's dcraw_emu (libraw-bin), JPEG XL photos read with libjxl0.11 (by the
 # web process, backend/services/jxl_image.py), and media pools' safety copy (snapraid;
 # mergerfs, already here for merged folders, joins their drives; xfsprogs for drives made XFS).
@@ -59,7 +59,8 @@ TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs btrf
 restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm virtiofsd \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
-vainfo intel-media-va-driver libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin libjxl0.11 snapraid xfsprogs lxc uidmap gpgv xz-utils tmux zstd"
+vainfo intel-media-va-driver-non-free libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin libjxl0.11 snapraid xfsprogs lxc uidmap gpgv xz-utils tmux \
+firmware-realtek firmware-intel-misc firmware-misc-nonfree firmware-bnx2 firmware-bnx2x firmware-qlogic firmware-intel-graphics firmware-amd-graphics intel-microcode amd64-microcode zstd"
 # What else the first start installs: systemd-resolved for the network move. A release's install image
 # carries it and TOOLS with all they need, as Debian's own packages (scripts/offline_pool.sh reads both
 # lists from here).
@@ -434,28 +435,41 @@ disk_note() {
   return 0
 }
 
-# ZFS is in Debian's "contrib" part. A Debian set up with Debian's own installer lists main (and
-# non-free-firmware) only, in a deb822 file or a one-line sources.list: contrib comes from a file of
-# Kiboto's own, and the person's files stay as they are. contrib_sources [<apt folder>]
+# ZFS is in Debian's "contrib" part, Intel's non-free VA-API driver in "non-free", and NIC/GPU/CPU
+# microcode firmware in "non-free-firmware". A fresh Debian may list main (and non-free-firmware) only,
+# in a deb822 file or a one-line sources.list: any missing component comes from a file of Kiboto's own,
+# and the person's files stay as they are. contrib_sources [<apt folder>]
 contrib_sources() {
   apt_dir=${1:-/etc/apt}
-  if grep -qsE '^[[:space:]]*(Components:|deb[[:space:]]).*[[:space:]]contrib([[:space:]]|$)' \
-    "$apt_dir/sources.list" "$apt_dir"/sources.list.d/*.sources "$apt_dir"/sources.list.d/*.list; then
-    return 0
-  fi
+  need_comp=""
+  for c in contrib non-free non-free-firmware; do
+    found=""
+    for f in "$apt_dir/sources.list" "$apt_dir"/sources.list.d/*.sources "$apt_dir"/sources.list.d/*.list; do
+      [ -f "$f" ] || continue
+      case ${f##*/} in
+        kiboto-contrib.sources | kiboto-nvidia.sources) continue ;;
+      esac
+      if grep -qsE "^[[:space:]]*(Components:|deb[[:space:]]).*[[:space:]]${c}([[:space:]]|$)" "$f"; then
+        found=1
+        break
+      fi
+    done
+    [ -n "$found" ] || need_comp="${need_comp:+$need_comp }$c"
+  done
+  [ -n "$need_comp" ] || return 0
   mkdir -p "$apt_dir/sources.list.d"
-  cat > "$apt_dir/sources.list.d/kiboto-contrib.sources" <<'SRC'
-# Written by Kiboto's install script: ZFS is in Debian's contrib part
+  cat > "$apt_dir/sources.list.d/kiboto-contrib.sources" <<SRC
+# Written by Kiboto's install script: ZFS (contrib), Intel media driver (non-free), firmware (non-free-firmware)
 Types: deb
 URIs: http://deb.debian.org/debian
 Suites: trixie trixie-updates
-Components: contrib
+Components: $need_comp
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 
 Types: deb
 URIs: http://security.debian.org/debian-security
 Suites: trixie-security
-Components: contrib
+Components: $need_comp
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 SRC
 }
@@ -491,7 +505,7 @@ stick_sources() {
 Types: deb
 URIs: file:$off/debian
 Suites: trixie
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 By-Hash: no
 Languages: none
@@ -499,7 +513,7 @@ Languages: none
 Types: deb
 URIs: file:$off/debian
 Suites: trixie-updates
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 By-Hash: no
 Languages: none
@@ -508,7 +522,7 @@ Check-Valid-Until: no
 Types: deb
 URIs: file:$off/debian-security
 Suites: trixie-security
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 By-Hash: no
 Languages: none

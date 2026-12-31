@@ -224,9 +224,8 @@ jobs:
 
   # The very files people download, installed as they were published. verify-iso, above, builds an image of
   # the release's parts, so the files themselves, and Kiboto's signature on the image-based one, would be
-  # tried first at a person's home. This run's answers come from outside the image (KB_ISO_FILE). The
-  # promotion does not wait for it yet: a failure is a red job beside it. Once it has passed for releases
-  # with both images, it takes verify-iso's place.
+  # tried first at a person's home. This run's answers come from outside the image (KB_ISO_FILE), and
+  # promote waits for this job to succeed before retagging or marking latest.
   verify-published:
     name: Install from the published file (${{ matrix.file }})
     needs: [pick]
@@ -361,8 +360,8 @@ jobs:
 
   promote:
     name: Verify signatures, retag & mark latest
-    needs: [pick, verify-iso, verify-upgrade]
-    if: always() && needs.pick.result == 'success' && needs.pick.outputs.go == 'true' && needs.verify-iso.result == 'success' && (needs.verify-upgrade.result == 'success' || needs.verify-upgrade.result == 'skipped')
+    needs: [pick, verify-iso, verify-published, verify-upgrade]
+    if: always() && needs.pick.result == 'success' && needs.pick.outputs.go == 'true' && needs.verify-iso.result == 'success' && needs.verify-published.result == 'success' && (needs.verify-upgrade.result == 'success' || needs.verify-upgrade.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

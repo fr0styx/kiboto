@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import base64
 import contextlib
 import fcntl
@@ -9,8 +11,10 @@ import struct
 import threading
 import time
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from PIL import Image, ImageChops
+if TYPE_CHECKING:
+    from PIL import Image
 
 from backend import config
 from backend import settings as _settings
@@ -442,6 +446,8 @@ def rgb565_bytes(img: Image.Image, stride: int) -> bytes:
     Pillow can read RGB565 but not write it, so the two bytes per pixel are built
     from the colour channels: low = GGGBBBBB, high = RRRRRGGG.
     """
+    from PIL import Image, ImageChops
+
     img = img.convert("RGB")
     width = max(img.width, stride // 2)
     if width != img.width:
@@ -465,6 +471,8 @@ class _Framebuffer:
         self.mem[: self.total] = b"\x00" * self.total
 
     def write(self, raw_bytes: bytes) -> None:
+        from PIL import Image
+
         with Image.open(io.BytesIO(raw_bytes)) as img:
             self.write_image(img)
 
@@ -533,7 +541,7 @@ def _blanked_wait() -> float:
     return min(30.0, seconds_to_next_minute())
 
 
-def _screen_off(fb: "_Framebuffer", blanked: bool) -> bool:
+def _screen_off(fb: _Framebuffer, blanked: bool) -> bool:
     """Handles brightness 0 / power off / night blanking. Returns the new 'blanked' state."""
     if get_effective_brightness() <= 0:
         if not blanked:
@@ -548,7 +556,7 @@ def _screen_off(fb: "_Framebuffer", blanked: bool) -> bool:
     return False
 
 
-def _poll_frames(page, cdp, fb: "_Framebuffer", shot_params: dict, frame_interval: float) -> None:
+def _poll_frames(page, cdp, fb: _Framebuffer, shot_params: dict, frame_interval: float) -> None:
     """Screenshot every frame interval; back off to 1 FPS while nothing changes."""
     prev_raw_b64 = None
     idle_backoff = 0.0
@@ -583,7 +591,7 @@ def _poll_frames(page, cdp, fb: "_Framebuffer", shot_params: dict, frame_interva
             Z_STATE.ui_wake.clear()
 
 
-def _screencast_frames(page, cdp, fb: "_Framebuffer", fmt: str, frame_interval: float, width: int, height: int) -> bool:
+def _screencast_frames(page, cdp, fb: _Framebuffer, fmt: str, frame_interval: float, width: int, height: int) -> bool:
     """
     Frames pushed by Chromium when the page repaints. Returns False if no frame ever
     arrived (the caller then polls instead), True when it stopped for shutdown.

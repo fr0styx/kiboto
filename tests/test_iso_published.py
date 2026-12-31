@@ -180,13 +180,14 @@ def _jobs() -> dict:
     return yaml.safe_load((ROOT / ".github/workflows/promote.yml").read_text(encoding="utf-8"))["jobs"]
 
 
-def test_both_published_files_are_installed_and_the_promotion_does_not_wait_yet():
+def test_both_published_files_are_installed_and_gate_promotion():
     jobs = _jobs()
     job = jobs["verify-published"]
     assert job["strategy"] == {"fail-fast": False, "matrix": {"file": ["install", "install-fast"]}}
     assert job["permissions"] == jobs["verify-iso"]["permissions"] == {"contents": "read", "packages": "read"}
     assert job["if"] == jobs["verify-iso"]["if"] and job["needs"] == ["pick"]
-    assert jobs["promote"]["needs"] == ["pick", "verify-iso", "verify-upgrade"]  # today's check still decides
+    assert jobs["promote"]["needs"] == ["pick", "verify-iso", "verify-published", "verify-upgrade"]
+    assert "needs.verify-published.result == 'success'" in jobs["promote"]["if"]
     install = job["steps"][-1]
     assert install["env"]["KB_ISO_FILE"] == "${{ steps.image.outputs.path }}"
     assert 'iso_install_check.sh "$IMAGE@$DIGEST"' in install["run"]

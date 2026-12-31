@@ -51,10 +51,16 @@ def data_dir(tmp_path, monkeypatch):
 
 
 def test_a_heic_copy_is_upright_cached_apart_from_thumbnails(tmp_path, data_dir):
+    from backend.services import photo_formats
+
+    photo_formats.heif_decoder()
     p = tmp_path / "phone.heic"
     ex = Image.Exif()
     ex[0x0112] = 6
     Image.new("RGB", (400, 300), (0, 0, 255)).save(p, format="HEIF", exif=ex.tobytes())
+    from backend.services import photo_edits_beside
+
+    assert photo_edits_beside._file_turn(str(p)) == 1
     data, mime = photo_screen.copy(str(p), 1024)
     assert mime == "image/webp" and ps.size_of(data) == (300, 400)
     cached = [f for _r, _d, fs in os.walk(data_dir / "cache" / "photo") for f in fs]

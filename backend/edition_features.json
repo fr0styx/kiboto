@@ -14,7 +14,7 @@
   "ai_pack_multivendor": {
    "beside": "yes",
    "linux": "yes",
-   "os": "partly"
+   "os": "yes"
   },
   "app_access": {
    "beside": "partly",

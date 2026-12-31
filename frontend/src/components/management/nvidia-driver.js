@@ -1,9 +1,9 @@
 /**
  * Settings › Hardware & power › Graphics (mkt-m): "Use NVIDIA's own driver (closed-source)", off by
  * default, on Kiboto OS with an NVIDIA card. The switch asks first, then the server installs or
- * removes Kiboto's fixed list of Debian packages through the host door's packages.nvidia; the
- * commands to do it by hand and the docs stay on the page. Kiboto never restarts the machine itself.
- * On Kiboto Companion the host owns its drivers.
+ * removes Kiboto's fixed list of packages (driver + container toolkit) through the host door's
+ * packages.nvidia; the commands to do it by hand and the docs stay on the page. Kiboto never
+ * restarts the machine itself. On Kiboto Companion the host owns its drivers.
  */
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
@@ -19,16 +19,26 @@ export function driverStatus(st) {
   if (st.in_use) return t('nvd.on', "On: the card runs on NVIDIA's own driver.");
   if (st.restart)
     return t('nvd.restart', 'Installed. Restart this Kiboto to start on it: Kiboto never restarts it by itself.');
-  return t('nvd.off', "Off: the card runs on Debian's open driver (nouveau), which cannot convert videos or run AI.");
+  return t('nvd.off', "Off: the card runs on Debian's built-in open driver, which cannot convert videos or run AI.");
 }
 
 /** What Secure Boot means for the driver; "" when it is off. */
 export function secureBootNote(state) {
   if (state === 'on')
-    return t('nvd.sb_on', 'Secure Boot is on: DKMS signs the driver with the key Kiboto enrolled for ZFS.');
+    return t(
+      'nvd.sb_on',
+      "Secure Boot is on: Kiboto signs the driver with this machine's own key and asks you to confirm it on screen at the next restart if needed."
+    );
   if (state === 'waiting')
     return t('nvd.sb_waiting', "Secure Boot is on and its key waits to be enrolled at this Kiboto's screen first.");
   return '';
+}
+
+/** Friendly label for the kernel driver bound to an NVIDIA card. */
+export function driverLabel(driver) {
+  if (driver === 'nvidia') return t('nvd.driver_nvidia', 'NVIDIA');
+  if (driver === 'nouveau') return t('nvd.driver_open', 'Debian open driver');
+  return driver || t('nvd.no_driver', 'none');
 }
 
 /** The page's markup for what /api/system/machine/nvidia said (null: it could not be read). */
@@ -41,10 +51,11 @@ export function graphicsHtml(st) {
   const on = Boolean(st.installed);
   const label = on ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off');
   const list = cards
-    .map(
-      (c) =>
-        `<li>${escapeHtml(t('nvd.card', 'NVIDIA {id} in slot {slot}, driver: {driver}', { id: c.pci_id, slot: c.slot, driver: c.driver || t('nvd.no_driver', 'none') }))}</li>`
-    )
+    .map((c) => {
+      const tip = [c.pci_id, c.slot].filter(Boolean).join(' · ');
+      const titleAttr = tip ? ` title="${escapeHtml(tip)}"` : '';
+      return `<li${titleAttr}>${escapeHtml(t('nvd.card', 'NVIDIA graphics card — active driver: {driver}', { driver: driverLabel(c.driver) }))}</li>`;
+    })
     .join('');
   const sb = secureBootNote(st.secure_boot);
   const steps =
@@ -95,9 +106,12 @@ export function askAndSwitch(mount, on) {
   const msg = on
     ? t(
         'nvd.ask_on',
-        "Install NVIDIA's own driver from Debian's non-free packages? It takes a few minutes, and the driver loads at the next restart, which you start yourself."
+        "Install NVIDIA's own driver and container runtime support? It takes a few minutes, and the driver loads at the next restart, which you start yourself."
       )
-    : t('nvd.ask_off', "Remove NVIDIA's own driver? The card goes back to Debian's open driver at the next restart.");
+    : t(
+        'nvd.ask_off',
+        "Remove NVIDIA's own driver? The card goes back to Debian's built-in open driver at the next restart."
+      );
   showConfirmToast(title, msg, async () => {
     try {
       await api.put(URL, { on });
