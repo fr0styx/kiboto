@@ -302,7 +302,7 @@ def test_new_and_imported_pools_name_their_device_after_the_options_end(store):
     a._run_cmd = run
     (store / "docs").mkdir()
     a._import_pool_here("docs", fs_type="ext4", target_mount=str(store / "docs"))
-    assert ["mount", "-t", "ext4", "-o", "nosuid,nodev", "-L", "docs", "--", str(store / "docs")] in run.calls
+    assert ["mount", "-t", "ext4", "-o", "ro,nosuid,nodev", "-L", "docs", "--", str(store / "docs")] in run.calls
 
 
 def test_a_failed_take_in_through_the_door_keeps_a_folder_that_was_there_before(store):

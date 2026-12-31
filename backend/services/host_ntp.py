@@ -13,6 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend import door, machine_key, runtime
+from backend.config import logger
 from backend.fsutil import atomic_write_text, resolve_within
 
 Run = Callable[[list[str]], tuple[int, str, str]]
@@ -133,6 +134,20 @@ def status_here(do: Run | None = None, conf_dir: str = TIMESYNCD_DIR) -> dict[st
     }
 
 
+def _friendly_timesyncd_error(raw: str) -> str:
+    """Maps raw systemd-timesyncd restart stderr to a plain-English operational error."""
+    low = (raw or "").lower()
+    if any(k in low for k in ("not found", "no such file", "could not be found")):
+        return "The clock synchronization service is not installed on this machine; restart failed."
+    if any(k in low for k in ("permission denied", "access denied", "not permitted")):
+        return "Permission was denied while restarting the clock synchronization service; restart failed."
+    if any(k in low for k in ("connect to bus", "not been booted with systemd", "system bus")):
+        return "The system service manager is unavailable; clock synchronization service restart failed."
+    if any(k in low for k in ("busy", "in use")):
+        return "The clock synchronization service is busy right now; restart failed."
+    return "The clock synchronization service restart failed. Check the system logs for details."
+
+
 def set_servers_here(
     servers: list[str],
     do: Run | None = None,
@@ -153,7 +168,9 @@ def set_servers_here(
     do = do or machine_key.run
     code, out, err = do(["systemctl", "restart", "systemd-timesyncd"])
     if code != 0:
-        raise RuntimeError((err or out or "systemctl restart systemd-timesyncd failed").strip())
+        raw = (err or out or "").strip()
+        logger.warning("[NTP] systemctl restart systemd-timesyncd failed (rc=%d): %s", code, raw)
+        raise RuntimeError(_friendly_timesyncd_error(raw))
 
     return status_here(do=do, conf_dir=conf_dir)
 

@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend import door, machine_key
+from backend.config import logger
 from backend.hardware.pal import drive_replace as dr
 from backend.hardware.pal import pool_rules
 
@@ -121,6 +122,23 @@ def plan_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
     }
 
 
+def _friendly_zpool_aux_error(action: str, raw: str) -> str:
+    """Maps raw `zpool add`/`zpool remove` stderr to a plain-English error message."""
+    low = (raw or "").lower()
+    if any(k in low for k in ("part of active pool", "potentially active", "in use", "busy")):
+        return "That drive is busy or already in use by another pool."
+    if "no such pool" in low:
+        return "That storage pool could not be found."
+    if any(k in low for k in ("no such device", "cannot open", "does not exist", "no such file")):
+        return "That drive could not be found. Check that it is connected."
+    if any(k in low for k in ("permission denied", "not permitted")):
+        return "Permission was denied while updating the pool."
+    if action == "remove" and any(k in low for k in ("cannot remove", "not supported", "out of space", "not enough")):
+        return "That auxiliary drive cannot be removed right now (insufficient free space or unsupported layout)."
+    verb = "add the auxiliary drive to" if action == "add" else "remove the auxiliary drive from"
+    return f"Could not {verb} the pool. Check the system logs for details."
+
+
 def add_here(pool_id: str, role: str, drives: list[str], do: Run | None = None) -> dict[str, Any]:
     """Adds one or more empty drives as a ZFS cache (L2ARC), log (SLOG), or hot spare."""
     do = do or machine_key.run
@@ -157,7 +175,9 @@ def add_here(pool_id: str, role: str, drives: list[str], do: Run | None = None) 
     cmd.extend(chosen)
     code, out, err = do(cmd)
     if code != 0:
-        raise RuntimeError((err or out or "zpool add failed").strip())
+        raw = (err or out or "").strip()
+        logger.warning("[ZFS] zpool add %s %s failed (rc=%d): %s", pool_id, role_l, code, raw)
+        raise RuntimeError(_friendly_zpool_aux_error("add", raw))
     return {"status": "added", "pool_id": pool_id, "role": role_l, "drives": chosen}
 
 
@@ -177,7 +197,9 @@ def remove_here(pool_id: str, device: str, do: Run | None = None) -> dict[str, A
     rm_arg = match["remove_target"]
     code, out, err = do(["zpool", "remove", pool_id, rm_arg])
     if code != 0:
-        raise RuntimeError((err or out or "zpool remove failed").strip())
+        raw = (err or out or "").strip()
+        logger.warning("[ZFS] zpool remove %s %s failed (rc=%d): %s", pool_id, rm_arg, code, raw)
+        raise RuntimeError(_friendly_zpool_aux_error("remove", raw))
     return {"status": "removed", "pool_id": pool_id, "role": match["role"], "device": rm_arg}
 
 

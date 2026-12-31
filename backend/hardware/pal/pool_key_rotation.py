@@ -111,7 +111,9 @@ def replacing(row: dict[str, Any], do: Run) -> bool:
 
 
 def _devices(row: dict[str, Any]) -> dict[str, str]:
-    return {u: os.path.join(pool_luks.BY_UUID, u) for u in pool_luks.uuids(row)}
+    present, _, spare = pool_luks._present_targets(row)
+    targets = [*present, *([spare] if spare else [])]
+    return {u: os.path.join(pool_luks.BY_UUID, u) for u in targets}
 
 
 def _slot_of(dev: str, key: str, do: Run) -> int | None:

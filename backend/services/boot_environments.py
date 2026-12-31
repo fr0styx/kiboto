@@ -123,6 +123,10 @@ OFFLINE_CACHE_DIR = "/var/cache/kiboto/offline"
 ESP = "/boot/efi"
 ONCE_ENV = "EFI/kiboto/grubenv"
 ONCE_VAR = "kiboto_once"
+TRIAL_ENV = "EFI/kiboto/trial.env"
+TRIAL_STATE_VAR = "kiboto_trial_state"
+TRIAL_FALLBACK_VAR = "kiboto_trial_fallback"
+TRIAL_MARK = "# kiboto: boot trial"
 _BLOCK, _BLOCK_BYTES = b"# GRUB Environment Block\n", 1024  # what such a file begins with, and its size
 ONCE_MARK = "# kiboto: start once"
 _SAFE_TAG_RE = re.compile(r"^[a-zA-Z0-9._-]{1,48}$")
@@ -410,18 +414,25 @@ def _copies_seen(top: str, runner: Run) -> list[dict[str, Any]]:
     return [{**c, "holds": boot_nested.holds(top, c["name"], here, runner)} for c in _copies(top)]
 
 
-def to_prune(copies: list[dict[str, Any]], keep: int = MAX_BOOT_ENVS, once: str = "") -> list[dict[str, Any]]:
+def to_prune(
+    copies: list[dict[str, Any]], keep: int = MAX_BOOT_ENVS, once: str = "", trial: str = ""
+) -> list[dict[str, Any]]:
     """The copies that go (newest first in, as _copies gives them): all but `keep`, where the newest
     copy made before a Kiboto update always stays (A4). Debian's daily security fixes make a copy
     every 12 hours, and after a few days they had pushed it out: the one copy most wanted when an
-    update goes wrong. The copy chosen to start once (`once`) stays too, until that start (A15). The
+    update goes wrong. The copy chosen to start once (`once`) and any active boot-trial fallback
+    (`trial`) stay too, until that start (A15). The
     system that was main before "Make permanent" (a rollback copy) stays until the owner deletes it,
     and does not count among the `keep` (OSIMAGE-2: it was pruned two days later). Nor does a copy
     of a date not known (its mark empty or unreadable): only the owner deletes it, never a prune."""
     others = [c for c in copies if c.get("kind") != "rollback" and c.get("made_at")]
     newest_kiboto = next((c for c in others if c.get("kind") == "kiboto"), None)
     chosen = next((c for c in others if once and c.get("name") == once), None)
-    kept = [c for c in (newest_kiboto, chosen) if c is not None]
+    fallback = next((c for c in others if trial and c.get("name") == trial), None)
+    kept: list[dict[str, Any]] = []
+    for c in (newest_kiboto, chosen, fallback):
+        if c is not None and c not in kept:
+            kept.append(c)
     for c in others:
         if len(kept) >= keep:
             break
@@ -472,19 +483,42 @@ def _label(copy: dict[str, Any]) -> str:
 
 
 def once_block(esp_uuid: str) -> str:
-    """GRUB reads the one-time choice from the EFI partition, makes it the default and clears it
-    before starting it (save_env works on FAT)."""
+    """GRUB reads the one-time choice and automatic boot-trial watchdog state from the FAT32 EFI
+    partition (save_env works on FAT, not btrfs). A manual one-time choice (`kiboto_once`) always
+    takes priority; otherwise an armed boot trial flips pending -> booting on the first start and
+    automatically rolls back to its pre-update copy if the new kernel reboots before confirming."""
     env = f"($kbesp)/{ONCE_ENV}"
+    trial = f"($kbesp)/{TRIAL_ENV}"
     return (
         f"{ONCE_MARK}\n"
+        f"{TRIAL_MARK}\n"
         "insmod fat\n"
         f"if search --no-floppy --fs-uuid --set=kbesp {esp_uuid}; then\n"
+        "  set kiboto_override=0\n"
         f"  if [ -f {env} ]; then\n"
         f"    load_env -f {env} {ONCE_VAR}\n"
         f'    if [ -n "${{{ONCE_VAR}}}" ]; then\n'
         f'      set default="${{kiboto_more}}kiboto-boot-envs>${{{ONCE_VAR}}}"\n'
         f"      set {ONCE_VAR}=\n"
         f"      save_env -f {env} {ONCE_VAR}\n"
+        "      set kiboto_override=1\n"
+        "    fi\n"
+        "  fi\n"
+        '  if [ "${kiboto_override}" = "0" ]; then\n'
+        f"    if [ -f {trial} ]; then\n"
+        f"      load_env -f {trial} {TRIAL_STATE_VAR} {TRIAL_FALLBACK_VAR}\n"
+        f'      if [ -n "${{{TRIAL_FALLBACK_VAR}}}" ]; then\n'
+        f'        if [ "${{{TRIAL_STATE_VAR}}}" = "pending" ]; then\n'
+        f"          set {TRIAL_STATE_VAR}=booting\n"
+        f"          save_env -f {trial} {TRIAL_STATE_VAR}\n"
+        f'        elif [ "${{{TRIAL_STATE_VAR}}}" = "booting" ]; then\n'
+        f'          set default="${{kiboto_more}}kiboto-boot-envs>${{{TRIAL_FALLBACK_VAR}}}"\n'
+        f"          set {TRIAL_STATE_VAR}=rolled_back\n"
+        f"          save_env -f {trial} {TRIAL_STATE_VAR}\n"
+        f'        elif [ "${{{TRIAL_STATE_VAR}}}" = "rolled_back" ]; then\n'
+        f'          set default="${{kiboto_more}}kiboto-boot-envs>${{{TRIAL_FALLBACK_VAR}}}"\n'
+        "        fi\n"
+        "      fi\n"
         "    fi\n"
         "  fi\n"
         "fi\n"
@@ -637,6 +671,7 @@ def _btrfs_copy(
     now: float | None,
     top: str,
     grub_script_path: str,
+    esp: str = ESP,
 ) -> dict[str, Any]:
     root_subvol = layout.get("root_subvol") or ""
     if not root_subvol:
@@ -670,7 +705,8 @@ def _btrfs_copy(
             # the copy chosen to start once is kept until that start (GRUB clears the choice then). When
             # the choice can't be read none goes this time: the next copy made takes them
             try:
-                extra = to_prune(_copies(top), once=once_choice(runner))
+                trial_copy = _active_trial_copy(runner, esp)
+                extra = to_prune(_copies(top), once=once_choice(runner, esp), trial=trial_copy)
             except (OSError, subprocess.SubprocessError) as e:
                 logger.warning(
                     "[Boot envs] no older copy is deleted: the choice for the next start is not known: %s", e
@@ -682,7 +718,7 @@ def _btrfs_copy(
             kept = _copies_seen(top, runner)
             if layout.get("menu_entries"):
                 uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(layout["root_source"])]).stdout or "").strip()
-                _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner)), 0o755)
+                _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner, esp)), 0o755)
             return {"ok": True, "name": name, "fs": "btrfs", "pruned": pruned, "kept": kept}
         finally:
             runner(["umount", top])
@@ -804,6 +840,11 @@ printf '%s\\n' '{mark}' > "$TOP/$BACKUP/{MARK}.kbpromote" && put "$TOP/$BACKUP/{
 if ! update-grub; then
   say "update-grub failed: the boot menu is the one this copy had; tried again at the next start"
   exit 1
+fi
+TRIAL="$R{ESP}/{TRIAL_ENV}"
+if [ -f "$TRIAL" ] && command -v grub-editenv >/dev/null 2>&1; then
+  grub-editenv "$TRIAL" set {TRIAL_STATE_VAR}=ok >/dev/null 2>&1 || true
+  grub-editenv "$TRIAL" unset {TRIAL_FALLBACK_VAR} >/dev/null 2>&1 || true
 fi
 flush
 # only now, with the menu on the disk: a cut before this runs the steps above again at the next start
@@ -956,6 +997,11 @@ def refresh_list(
             os.remove(boot_look.note_menu())
         except (OSError, subprocess.SubprocessError) as e:
             logger.warning("[Boot envs] update-grub failed; the menu is written again at the next start: %s", e)
+    if info.get("menu_entries"):
+        try:
+            _sync_trial_note(data_dir, read_boot_trial(runner))
+        except (OSError, subprocess.SubprocessError):
+            logger.debug("[Boot envs] boot-trial state could not be refreshed", exc_info=True)
     saved = _read_status(data_dir).get("copies")
     now = [(c["name"], _row(c).get("holds") or []) for c in copies]
     if now == [(r.get("name"), r.get("holds") or []) for r in saved or [] if isinstance(r, dict)]:
@@ -1249,6 +1295,7 @@ def create_pre_upgrade_snapshot(
     top: str = TOP,
     grub_script_path: str = GRUB_SCRIPT,
     data_dir: str = "",
+    esp: str = ESP,
 ) -> dict[str, Any]:
     """Keeps a copy of the system before an update (root only). Never raises for an unsupported disk."""
     info = detect_root_layout() if layout is None else layout
@@ -1262,14 +1309,20 @@ def create_pre_upgrade_snapshot(
         return _zfs_snapshot(dataset, name, runner, kind=kind, now=now)
     if fs != "btrfs":
         return {"ok": False, "skipped": True, "reason": f"unsupported_root_fs:{fs}"}
-    res = _btrfs_copy(info, kind, target_version, runner, now, top, grub_script_path)
+    res = _btrfs_copy(info, kind, target_version, runner, now, top, grub_script_path, esp=esp)
     if res.get("ok"):
+        grub_ok = False
         if info.get("menu_entries"):
             try:
                 runner(["update-grub"])
+                grub_ok = True
             except (OSError, subprocess.SubprocessError):
                 logger.warning("[Boot envs] update-grub failed; the menu lists the copies at its next run")
             boot_pictures.refresh_apart()
+        if kind == "apt" and grub_ok:
+            trial = arm_boot_trial(str(res["name"]), layout=info, run_fn=runner, esp=esp, data_dir=data_dir)
+            if trial.get("armed"):
+                res["boot_trial"] = trial
         if data_dir:
             save_list(data_dir, res["kept"])
     return res
@@ -1330,6 +1383,150 @@ def once_choice(runner: Run | None = None, esp: str = ESP) -> str:
     out = _editenv(runner, env, "list").stdout or ""
     m = re.search(rf"^{ONCE_VAR}=kiboto-be-(@{re.escape(BOOT_ENV_PREFIX)}[A-Za-z0-9._-]+)$", out, re.M)
     return m.group(1) if m else ""
+
+
+def _trial_file(runner: Run, esp: str) -> str:
+    """The FAT32 EFI GRUB environment file for automatic boot-trial rollback."""
+    env = os.path.join(esp, TRIAL_ENV)
+    if not os.path.isfile(env) or _damaged(env):
+        os.makedirs(os.path.dirname(env), exist_ok=True)
+        _editenv(runner, env, "create")
+    return env
+
+
+def read_boot_trial(runner: Run | None = None, esp: str = ESP) -> dict[str, str]:
+    """Reads the current boot-trial state from the EFI partition (`state`, `fallback`, `copy`).
+    Returns an empty dict when no trial file exists or the file is damaged."""
+    env, run = os.path.join(esp, TRIAL_ENV), runner or _default_run
+    if not os.path.isfile(env):
+        return {}
+    if _damaged(env):
+        logger.warning("[Boot envs] boot-trial environment file was damaged; ignoring trial state")
+        return {}
+    out = _editenv(run, env, "list").stdout or ""
+    state_m = re.search(rf"^{TRIAL_STATE_VAR}=([a-z_]+)$", out, re.M)
+    fb_m = re.search(rf"^{TRIAL_FALLBACK_VAR}=(kiboto-be-(@{re.escape(BOOT_ENV_PREFIX)}[A-Za-z0-9._+-]+))$", out, re.M)
+    if not state_m and not fb_m:
+        return {}
+    return {
+        "state": state_m.group(1) if state_m else "",
+        "fallback": fb_m.group(1) if fb_m else "",
+        "copy": fb_m.group(2) if fb_m else "",
+    }
+
+
+_ACTIVE_TRIAL_STATES = ("pending", "booting", "rolled_back")
+
+
+def _active_trial_copy(runner: Run, esp: str = ESP) -> str:
+    """Copy name reserved by an active boot trial (pending, booting, or rolled_back), else ""."""
+    trial = read_boot_trial(runner, esp)
+    return trial.get("copy", "") if trial.get("state") in _ACTIVE_TRIAL_STATES else ""
+
+
+def _sync_trial_note(data_dir: str, trial: dict[str, str]) -> None:
+    if not data_dir:
+        return
+    state = str(trial.get("state") or "")
+    copy = str(trial.get("copy") or "")
+    note = {"state": state, "copy": copy} if state in _ACTIVE_TRIAL_STATES else None
+    cur = _read_status(data_dir).get("boot_trial")
+    if cur != note:
+        _note(data_dir, "boot_trial", note)
+
+
+def noted_trial(data_dir: str = "") -> dict[str, str] | None:
+    """Web-readable summary of an active or rolled-back boot trial from boot-environments.json."""
+    raw = _read_status(data_dir).get("boot_trial")
+    if not isinstance(raw, dict):
+        return None
+    state = str(raw.get("state") or "")
+    if state not in _ACTIVE_TRIAL_STATES:
+        return None
+    return {"state": state, "copy": str(raw.get("copy") or "")}
+
+
+def arm_boot_trial(
+    name: str,
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    esp: str = ESP,
+    data_dir: str = "",
+) -> dict[str, Any]:
+    """Arms automatic boot-trial rollback on UEFI btrfs installs after a pre-apt snapshot.
+    Safe no-op on BIOS installs, encrypted /boot (menu_entries=False), or non-btrfs roots."""
+    info = detect_root_layout() if layout is None else layout
+    runner = run_fn or _default_run
+    if info.get("root_fs") != "btrfs" or not info.get("menu_entries") or info.get("started_from_copy"):
+        return {"armed": False, "reason": "unsupported"}
+    if not _COPY_NAME.fullmatch(name or ""):
+        return {"armed": False, "reason": "invalid_copy"}
+    if not esp_uuid(runner, esp):
+        return {"armed": False, "reason": "no_esp"}
+    fallback = f"kiboto-be-{name}"
+    try:
+        env = _trial_file(runner, esp)
+        res = _editenv(runner, env, "set", f"{TRIAL_STATE_VAR}=pending", f"{TRIAL_FALLBACK_VAR}={fallback}")
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.warning("[Boot envs] boot-trial watchdog could not be armed: %s", e)
+        return {"armed": False, "reason": "write_failed"}
+    if res.returncode != 0:
+        logger.warning("[Boot envs] boot-trial watchdog write failed: %s", (res.stderr or res.stdout or "").strip())
+        return {"armed": False, "reason": "write_failed"}
+    _sync_trial_note(data_dir, {"state": "pending", "copy": name})
+    logger.info("[Boot envs] armed automatic boot-trial rollback to %s", name)
+    return {"armed": True, "state": "pending", "fallback": fallback, "copy": name}
+
+
+def clear_boot_trial(
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    esp: str = ESP,
+    data_dir: str = "",
+    force: bool = False,
+) -> dict[str, Any]:
+    """Confirms a healthy boot into the main system and clears an active boot trial on the EFI
+    partition. With `force=False` (startup confirmation), never disarms `pending` before a real
+    reboot and preserves `rolled_back` while running from a copy. With `force=True` (explicit
+    headless unpin via cancel_once), clears `trial.env` even when `started_from_copy=True` so
+    the next reboot returns to `@rootfs`."""
+    info = detect_root_layout() if layout is None else layout
+    runner = run_fn or _default_run
+    if info.get("root_fs") != "btrfs" or not info.get("menu_entries"):
+        return {"cleared": False, "reason": "unsupported"}
+    env = os.path.join(esp, TRIAL_ENV)
+    if not os.path.isfile(env):
+        return {"cleared": False, "reason": "no_trial"}
+    try:
+        current = read_boot_trial(runner, esp)
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.warning("[Boot envs] could not read boot-trial state: %s", e)
+        return {"cleared": False, "reason": "read_failed"}
+    state = current.get("state", "")
+    if not force and info.get("started_from_copy"):
+        _sync_trial_note(data_dir, current)
+        return {"cleared": False, "reason": "started_from_copy", "state": state}
+    if not force and state == "pending":
+        _sync_trial_note(data_dir, current)
+        return {"cleared": False, "reason": "pending", "state": "pending"}
+    if state in ("", "ok") and not current.get("fallback"):
+        _sync_trial_note(data_dir, {})
+        return {"cleared": False, "reason": "already_ok", "state": state or "ok"}
+    try:
+        env = _trial_file(runner, esp)
+        res = _editenv(runner, env, "set", f"{TRIAL_STATE_VAR}=ok")
+        if res.returncode != 0:
+            logger.warning("[Boot envs] could not confirm boot trial: %s", (res.stderr or res.stdout or "").strip())
+            return {"cleared": False, "reason": "write_failed"}
+        _editenv(runner, env, "unset", TRIAL_FALLBACK_VAR)
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.warning("[Boot envs] could not confirm boot trial: %s", e)
+        return {"cleared": False, "reason": "write_failed"}
+    _sync_trial_note(data_dir, {})
+    logger.info("[Boot envs] confirmed healthy boot; cleared boot-trial state (was %s)", state or "unknown")
+    return {"cleared": True, "previous_state": state, "state": "ok"}
 
 
 def older_copy_refused(copy_root: str, older_ok: bool | release_floor.AdminWord) -> None:
@@ -1444,6 +1641,11 @@ def delete_copy(
         raise SaidError("There is no such copy.", "boot_once_unknown")
     if once_choice(runner, esp) == name:
         raise SaidError("This copy is chosen for the next start. Cancel that first.", "boot_delete_chosen")
+    if _active_trial_copy(runner, esp) == name:
+        raise SaidError(
+            "This copy is reserved as the automatic rollback target. Confirm or cancel the update first.",
+            "boot_delete_chosen",
+        )
     btrfs = shutil.which("btrfs") or "/usr/bin/btrfs"
     root = str(info["root_source"])
     with _acquire_top_lock():
@@ -1505,14 +1707,15 @@ def copies_to_clean(
         return []
     try:
         chosen = once_choice(runner, esp)
+        trial_copy = _active_trial_copy(runner, esp)
         with _acquire_top_lock():
             os.makedirs(top, mode=0o700, exist_ok=True)
             runner(["mount", "-o", "subvolid=5", source, top])
             try:
                 if os.path.lexists(os.path.join(top, STAGED)):
                     return []
-                extra = [c["name"] for c in to_prune(_copies(top), once=chosen)]
-                return [n for n in extra if n != chosen and not boot_nested.nested(top, n, runner)]
+                extra = [c["name"] for c in to_prune(_copies(top), once=chosen, trial=trial_copy)]
+                return [n for n in extra if n not in (chosen, trial_copy) and not boot_nested.nested(top, n, runner)]
             finally:
                 runner(["umount", top])
     except (OSError, subprocess.SubprocessError) as e:
@@ -1537,15 +1740,25 @@ def delete_extra(name: str, layout: dict[str, Any], *, run_fn: Run | None = None
         return False
 
 
-def cancel_once(run_fn: Run | None = None, esp: str = ESP, data_dir: str = "") -> dict[str, Any]:
+def cancel_once(
+    run_fn: Run | None = None,
+    esp: str = ESP,
+    data_dir: str = "",
+    layout: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Root: the next start is the usual system after all (a copy chosen to become the main system
-    included: its staged copy and menu entry go). GRUB's choice first: it alone decides the next start,
-    and needs no look at the system disk."""
+    or pinned by a rolled-back boot trial included). GRUB's choice first: it alone decides the next
+    start, and needs no look at the system disk."""
     runner = run_fn or _default_run
     _clear_choice(runner, esp)
     if _read_status(data_dir).get("once"):
         _note(data_dir, "once", None)
-    info = detect_root_layout()
+    info = detect_root_layout() if layout is None else layout
+    try:
+        if read_boot_trial(runner, esp).get("state") == "rolled_back":
+            clear_boot_trial(layout=info, run_fn=runner, esp=esp, data_dir=data_dir, force=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.warning("[Boot envs] could not unpin rolled-back boot trial: %s", e)
     if not info.get("started_from_copy"):  # looked for on the disk, whatever the page's list says
         _undo_promote(info, runner, TOP, esp, GRUB_SCRIPT, data_dir)
     return {"ok": True, "once": ""}
@@ -1579,6 +1792,8 @@ def save_list(data_dir: str, kept: list[dict[str, Any]], once: dict[str, Any] | 
         data["once"] = keep_once
     if isinstance(status.get("promote"), dict):
         data["promote"] = status["promote"]
+    if isinstance(status.get("boot_trial"), dict):
+        data["boot_trial"] = status["boot_trial"]
     try:
         _write(_status_file(data_dir), json.dumps(data, indent=1))
     except OSError:
@@ -1769,6 +1984,7 @@ def boot_environment_status(
         "started_from": started_from(info),
         "start_once": noted_once(data_dir) if info.get("menu_entries") else "",
         "promote_pending": noted_promote(data_dir) if info.get("menu_entries") else "",
+        "boot_trial": noted_trial(data_dir) if info.get("menu_entries") else None,
         "offline_cache_present": os.path.isdir(offline_cache_dir),
     }
 
@@ -1788,7 +2004,15 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) >= 2 and argv[1] == "carry-at-stop":  # the door's unit, each time it stops
         return _carry_at_stop()
-    print("usage: python -m backend.services.boot_environments before-apt|carry-at-stop")
+    if len(argv) >= 2 and argv[1] == "confirm-boot":
+        try:
+            res = clear_boot_trial()
+        except (OSError, subprocess.SubprocessError, ValueError) as e:
+            logger.warning("[Boot envs] boot trial confirmation skipped: %s", e)
+            return 0
+        print(res.get("state") or res.get("reason") or "")
+        return 0
+    print("usage: python -m backend.services.boot_environments before-apt|carry-at-stop|confirm-boot")
     return 2
 
 

@@ -143,9 +143,14 @@ def format_drives(pool: str, disks: list[str], key: str, do: Run) -> tuple[list[
 
 
 def check_key(row: dict[str, Any], key: str, do: Run) -> bool:
-    """Whether `key` opens the pool's first drive (nothing is opened)."""
-    first = uuids(row)[0]
-    code, _, _ = do(["cryptsetup", "open", "--test-passphrase", "--key-file=-", os.path.join(BY_UUID, first)], feed=key)
+    """Whether `key` opens the pool's first currently present drive (nothing is opened)."""
+    present, _, spare = _present_targets(row)
+    targets = [*present, *([spare] if spare else [])]
+    if not targets:
+        return False
+    code, _, _ = do(
+        ["cryptsetup", "open", "--test-passphrase", "--key-file=-", os.path.join(BY_UUID, targets[0])], feed=key
+    )
     return code == 0
 
 
@@ -224,17 +229,51 @@ def close_all(row: dict[str, Any], do: Run) -> None:
                 _fail("cryptsetup close", *do(["cryptsetup", "close", name]))
 
 
+def _present_targets(row: dict[str, Any]) -> tuple[list[str], list[str], str | None]:
+    """Splits a pool's LUKS member UUIDs into (present, missing) plus any present active spare
+    (`luks_copy`) UUID so degraded mirrors and in-progress replacements rotate cleanly."""
+    present: list[str] = []
+    missing: list[str] = []
+    for u in uuids(row):
+        if os.path.exists(os.path.join(BY_UUID, u)):
+            present.append(u)
+        else:
+            missing.append(u)
+    copy = copy_of(row)
+    spare_uuid: str | None = None
+    if copy and os.path.exists(os.path.join(BY_UUID, copy["uuid"])):
+        spare_uuid = str(copy["uuid"])
+    return present, missing, spare_uuid
+
+
 def remove_key(row: dict[str, Any], old: str, do: Run) -> None:
-    """Takes `old` off every drive; run only once the new key is added and kept."""
-    for dev in [os.path.join(BY_UUID, u) for u in uuids(row)]:
+    """Takes `old` off every currently present drive (and active spare); run only once the new
+    key is added and kept. Missing drives in a degraded mirror are skipped with a warning."""
+    present, missing, spare = _present_targets(row)
+    targets = [*present, *([spare] if spare else [])]
+    if not targets:
+        raise RuntimeError("None of the pool's drives is here.")
+    for u in targets:
+        dev = os.path.join(BY_UUID, u)
         _fail("cryptsetup luksRemoveKey", *do(["cryptsetup", "luksRemoveKey", "--key-file=-", dev], feed=old))
+    if missing:
+        logger.warning(
+            "[Storage] Pool %s: skipped removing old key on %d missing drive(s): %s",
+            row.get("name", ""),
+            len(missing),
+            ", ".join(missing),
+        )
 
 
-def change_key(row: dict[str, Any], old: str, new: str, do: Run, remove_old: bool = True) -> None:
-    """Every drive takes `new` in place of `old`: the new key is added to every drive first, and the
-    old one removed only once all have it, so a stop half-way leaves every drive opening with the
-    old key still. The new key waits in a file of root's own in /run (memory only) while cryptsetup
-    reads it, and is removed after."""
+def change_key(row: dict[str, Any], old: str, new: str, do: Run, remove_old: bool = True) -> dict[str, Any]:
+    """Rotates `old` -> `new` across every currently present member drive plus any active
+    `luks_copy` spare container. Missing drives on a degraded mirror are skipped and reported
+    rather than aborting the whole rotation. The new key is added to all present targets before
+    removing the old key, and rolled back on partial failure."""
+    present, missing, spare = _present_targets(row)
+    targets = [*present, *([spare] if spare else [])]
+    if not targets:
+        raise RuntimeError("None of the pool's drives is here.")
     os.makedirs(RUN_DIR, mode=0o700, exist_ok=True)
     path = os.path.join(RUN_DIR, f"newkey-{secrets.token_hex(8)}")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -243,7 +282,8 @@ def change_key(row: dict[str, Any], old: str, new: str, do: Run, remove_old: boo
             f.write(new)
         added: list[str] = []
         try:
-            for dev in [os.path.join(BY_UUID, u) for u in uuids(row)]:
+            for u in targets:
+                dev = os.path.join(BY_UUID, u)
                 _fail("cryptsetup luksAddKey", *do(["cryptsetup", "luksAddKey", "--key-file=-", dev, path], feed=old))
                 added.append(dev)
         except (RuntimeError, ValueError, OSError):
@@ -252,7 +292,21 @@ def change_key(row: dict[str, Any], old: str, new: str, do: Run, remove_old: boo
                     do(["cryptsetup", "luksRemoveKey", "--key-file=-", done_dev], feed=new)
             raise
         if remove_old:
-            remove_key(row, old, do)
+            for dev in added:
+                _fail("cryptsetup luksRemoveKey", *do(["cryptsetup", "luksRemoveKey", "--key-file=-", dev], feed=old))
+        if missing:
+            logger.warning(
+                "[Storage] Pool %s: rotated key on %d present drive(s); skipped %d missing drive(s): %s",
+                row.get("name", ""),
+                len(targets),
+                len(missing),
+                ", ".join(missing),
+            )
+        return {
+            "updated": list(targets),
+            "skipped": list(missing),
+            "spare_updated": spare is not None,
+        }
     finally:
         with contextlib.suppress(OSError):
             os.remove(path)

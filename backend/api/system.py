@@ -457,6 +457,7 @@ def usb_disks():
         "settings": usb_copy.settings(),
         "can_open": usb_mount.unmounted() if managed else [],
         "opens_disks": managed,
+        **usb_copy.capabilities(),
     }
 
 
@@ -495,7 +496,10 @@ def usb_eject(req: UsbDiskRequest):
 def usb_settings(req: UsbSettingsRequest):
     from backend.services import usb_copy
 
-    return usb_copy.save_settings(**req.model_dump())
+    try:
+        return usb_copy.save_settings(**req.model_dump())
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
 
 
 @router.post("/usb/import", dependencies=[Depends(require_scope("storage:write", "storage:admin"))])

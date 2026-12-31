@@ -50,7 +50,7 @@ EFI = "/sys/firmware/efi"
 WAS = "# kiboto-two-disks was: "
 MAY_MISS = ("nofail", "x-systemd.device-timeout=10s")
 LABEL = "Kiboto (second disk)"
-KEEP_APART = {boot_environments.ONCE_ENV}  # "start once" is read and cleared on one of them only
+KEEP_APART = {boot_environments.ONCE_ENV, boot_environments.TRIAL_ENV}  # per-ESP one-shot & trial state
 
 HELPER_TEXT = """#!/bin/sh
 # Written by Kiboto (services/system_disk_start.py) with a second system disk; goes with it.

@@ -15,6 +15,7 @@ import shutil
 import time
 from typing import Any
 
+from backend import runtime
 from backend.config import BUTTON_CFG_FILE, DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
 from backend.services.protection_status import USB_ROOT
@@ -22,17 +23,43 @@ from backend.services.protection_status import USB_ROOT
 SETTINGS_FILE = os.path.join(DATA_DIR, "usb_copy.json")
 DEFAULTS = {"offer": True, "auto_backup": False}
 MOUNTS = "/proc/self/mounts"
+AUTO_BACKUP_UNSUPPORTED_REASON = (
+    "Automatic backup on USB plug-in is not available on Kiboto OS because USB drives are only "
+    "mounted when you open them. Open the USB drive first, then start the backup."
+)
 
 _SEEN: set[str] | None = None  # None until the first look, so disks already there aren't offered
 
 
+def auto_backup_supported() -> bool:
+    """True where the host auto-mounts USB drives (Companion); False on Kiboto OS where
+    usb_mount intentionally never auto-mounts plugged-in drives."""
+    return not runtime.managed_host()
+
+
+def capabilities() -> dict[str, Any]:
+    """Capability metadata for USB plug-in automation."""
+    supported = auto_backup_supported()
+    return {
+        "auto_backup_supported": supported,
+        "auto_backup_reason": "" if supported else AUTO_BACKUP_UNSUPPORTED_REASON,
+    }
+
+
 def settings() -> dict[str, Any]:
-    return {**DEFAULTS, **{k: bool(v) for k, v in (read_json(SETTINGS_FILE, {}) or {}).items() if k in DEFAULTS}}
+    cur = {**DEFAULTS, **{k: bool(v) for k, v in (read_json(SETTINGS_FILE, {}) or {}).items() if k in DEFAULTS}}
+    if not auto_backup_supported():
+        cur["auto_backup"] = False
+    return cur
 
 
 def save_settings(**changes: Any) -> dict[str, Any]:
+    if changes.get("auto_backup") is True and not auto_backup_supported():
+        raise ValueError(AUTO_BACKUP_UNSUPPORTED_REASON)
     cur = settings()
     cur.update({k: bool(v) for k, v in changes.items() if k in DEFAULTS and v is not None})
+    if not auto_backup_supported():
+        cur["auto_backup"] = False
     atomic_write_json(SETTINGS_FILE, cur)
     return cur
 
