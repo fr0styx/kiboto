@@ -190,14 +190,22 @@ class StatsBroadcaster:
                 self._loop.call_soon_threadsafe(self._deliver_event, frame)
 
     def _deliver_event(self, payload: str) -> None:
+        snapshot: str | None = None
         dead_queues = []
         with self._lock:
             subscribers = tuple(self._subscribers)
         for q in subscribers:
             try:
                 if q.full():
-                    with contextlib.suppress(asyncio.QueueEmpty):
-                        q.get_nowait()
+                    while not q.empty():
+                        try:
+                            q.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                    if snapshot is None:
+                        snapshot = self._snapshot_payload()
+                    if snapshot:
+                        q.put_nowait(snapshot)
                 q.put_nowait(payload)
             except (RuntimeError, asyncio.QueueFull) as e:
                 logger.debug("[BROADCASTER] Failed delivering event to subscriber: %s", e)

@@ -78,6 +78,31 @@ describe('PR 3b drive hot-swap UI', () => {
     expect(btrfsHtml).toContain('data-rg-btrfs-live');
     expect(btrfsHtml).toContain('free bay');
     expect(btrfsHtml).not.toContain('data-rg-detach');
+
+    // Fixed SATA and M.2 NVMe must NEVER show live Btrfs free-bay guidance
+    const fixedBtrfsHtml = String(
+      takeOutHtml(
+        baseGuide({
+          take_out: { how: 'power_off', host_says: false },
+          can_detach: false,
+          btrfs_live_bay: true,
+          pool: { id: 'media', name: 'Media', fs: 'btrfs', profile: 'raid1', status: 'ONLINE', members: 2, missing: 0 },
+        })
+      )
+    );
+    expect(fixedBtrfsHtml).not.toContain('data-rg-btrfs-live');
+
+    const nvmeBtrfsHtml = String(
+      takeOutHtml(
+        baseGuide({
+          dev: 'nvme0n1',
+          can_detach: false,
+          btrfs_live_bay: true,
+          pool: { id: 'media', name: 'Media', fs: 'btrfs', profile: 'raid1', status: 'ONLINE', members: 2, missing: 0 },
+        })
+      )
+    );
+    expect(nvmeBtrfsHtml).not.toContain('data-rg-btrfs-live');
   });
 
   it('renders Scan for new drive on Pick step and wires detach, rescan, and disks:changed SSE refresh', async () => {
@@ -99,11 +124,7 @@ describe('PR 3b drive hot-swap UI', () => {
     expect(detachBtn).toBeTruthy();
     detachBtn.click();
     await vi.waitFor(() =>
-      expect(apiMock.post).toHaveBeenCalledWith(
-        '/api/storage/disks/sdb/detach',
-        { serial: 'SER-HOT-1' },
-        { confirmed: true }
-      )
+      expect(apiMock.post).toHaveBeenCalledWith('/api/storage/disks/sdb/detach', { serial: 'SER-HOT-1' })
     );
     expect(dlg.querySelector('[data-rg-detached]')).toBeTruthy();
 
@@ -195,10 +216,24 @@ describe('PR 3b drive hot-swap UI', () => {
       )
     );
 
+    // showDangerConfirm receives plain unescaped text (toast.js escapes it)
+    const { showDangerConfirm } = await import('../toast.js');
+    expect(showDangerConfirm).toHaveBeenCalledWith(
+      'Safe remove drive',
+      'Spin down and detach /dev/sdb so it can be pulled safely?',
+      expect.any(Function)
+    );
+
     // SSE disks:changed refreshes connected chassis container
     const reqBefore = apiMock.request.mock.calls.length;
     KibotoEventBus.emit('disks:changed', { added: ['sdd'], removed: [], timestamp: 99 });
     await vi.waitFor(() => expect(apiMock.request.mock.calls.length).toBeGreaterThan(reqBefore));
+
+    // Disconnecting container unsubscribes on next event without extra fetches
+    container.remove();
+    const reqAfterRemove = apiMock.request.mock.calls.length;
+    KibotoEventBus.emit('disks:changed', { added: ['sde'], removed: [], timestamp: 100 });
+    expect(apiMock.request.mock.calls.length).toBe(reqAfterRemove);
   });
 
   it('disables and annotates usb_auto_backup when auto_backup_supported is false on Kiboto OS', () => {

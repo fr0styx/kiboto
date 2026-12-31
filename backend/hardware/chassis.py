@@ -6,6 +6,8 @@ with persistent user bay slot mapping and Motherboard NVMe twin layout.
 
 import json
 import os
+import re
+import threading
 from collections.abc import Callable
 from typing import Any, Optional
 
@@ -123,6 +125,8 @@ def machine_names() -> dict[str, Any]:
 
 
 class ChassisEngine:
+    _BAY_MAP_LOCK = threading.Lock()
+
     """
     Parametric, responsive hardware chassis manager.
     Eliminates fixed D4/D6/D8 assumptions and enables drag-and-drop bay slot mapping.
@@ -293,8 +297,30 @@ class ChassisEngine:
             return False
 
     @staticmethod
-    def _pool_member_refs() -> set[str]:
-        """Zero-wake set of pool disk paths/basenames from pool_registry JSON."""
+    def _base_disk_token(token: str) -> set[str]:
+        """Normalizes a disk/partition path or by-id name to whole-disk identifiers."""
+        out: set[str] = set()
+        if not token:
+            return out
+        for candidate in (token, os.path.realpath(token) if token.startswith("/") else ""):
+            if not candidate:
+                continue
+            out.add(candidate)
+            base = os.path.basename(candidate)
+            out.add(base)
+            no_part = re.sub(r"-part\d+$", "", base)
+            out.add(no_part)
+            m_nvme = re.fullmatch(r"(nvme\d+n\d+|mmcblk\d+)p\d+", no_part)
+            if m_nvme:
+                out.add(m_nvme.group(1))
+            m_sd = re.fullmatch(r"(sd[a-z]+|vd[a-z]+)\d+", no_part)
+            if m_sd:
+                out.add(m_sd.group(1))
+        return out
+
+    @classmethod
+    def _pool_member_refs(cls) -> set[str]:
+        """Zero-wake set of pool disk paths/basenames (with partition suffixes normalized)."""
         from backend.hardware.pal import pool_registry
 
         refs: set[str] = set()
@@ -303,11 +329,33 @@ class ChassisEngine:
                 for raw in row.get("disks") or []:
                     token = str(raw or "").strip()
                     if token:
-                        refs.add(token)
-                        refs.add(os.path.basename(token))
+                        refs.update(cls._base_disk_token(token))
         except (OSError, ValueError, RuntimeError):
             ignored("backend.hardware.chassis.ChassisEngine._pool_member_refs")
         return refs
+
+    @staticmethod
+    def _has_sysfs_holders(dev_name: str) -> bool:
+        """Zero-wake check for active dm/LUKS/mdadm/LVM/pool holders under /sys/block/<dev>."""
+        sys_root = HOST_SYS if os.path.exists(HOST_SYS) else "/sys"
+        dev_dir = os.path.join(sys_root, "block", dev_name)
+        if not os.path.isdir(dev_dir):
+            return False
+        holder_dirs = [os.path.join(dev_dir, "holders")]
+        try:
+            for entry in os.listdir(dev_dir):
+                if entry.startswith(dev_name) and entry[len(dev_name) :].isdigit():
+                    holder_dirs.append(os.path.join(dev_dir, entry, "holders"))
+        except OSError:
+            ignored("backend.hardware.chassis.ChassisEngine._has_sysfs_holders")
+        for hdir in holder_dirs:
+            if os.path.isdir(hdir):
+                try:
+                    if os.listdir(hdir):
+                        return True
+                except OSError:
+                    ignored("backend.hardware.chassis.ChassisEngine._has_sysfs_holders")
+        return False
 
     @classmethod
     def _bay_disk(cls, d: PhysicalDiskRecord, pool_refs: set[str] | None = None) -> dict[str, Any]:
@@ -318,6 +366,7 @@ class ChassisEngine:
         refs = pool_refs if pool_refs is not None else set()
         in_pool = bool(
             d.mountpoints
+            or cls._has_sysfs_holders(d.dev_name)
             or d.dev_name in refs
             or d.dev_path in refs
             or (d.by_id_path and (d.by_id_path in refs or os.path.basename(d.by_id_path) in refs))
@@ -398,10 +447,28 @@ class ChassisEngine:
             m["canonical_id"] = replacement.canonical_id
             updated = True
         if updated and os.path.exists(CHASSIS_MAP_FILE):
-            try:
-                atomic_write_json(CHASSIS_MAP_FILE, cfg)
-            except OSError:
-                ignored("backend.hardware.chassis.ChassisEngine._inherit_vacated_ports")
+            with cls._BAY_MAP_LOCK:
+                try:
+                    fresh = cls.load_bay_mapping_config()
+                    fresh_mappings = fresh.get("mappings") or []
+                    by_slot = {
+                        m.get("slot_index"): m.get("canonical_id")
+                        for m in user_mappings
+                        if m.get("slot_index") in slot_map
+                    }
+                    changed = False
+                    for fm in fresh_mappings:
+                        sidx = fm.get("slot_index")
+                        if sidx in by_slot and fm.get("canonical_id") != by_slot[sidx]:
+                            if fm.get("port_path") == next(
+                                (u.get("port_path") for u in user_mappings if u.get("slot_index") == sidx), None
+                            ):
+                                fm["canonical_id"] = by_slot[sidx]
+                                changed = True
+                    if changed:
+                        atomic_write_json(CHASSIS_MAP_FILE, fresh)
+                except OSError:
+                    ignored("backend.hardware.chassis.ChassisEngine._inherit_vacated_ports")
 
     @classmethod
     def load_bay_mapping_config(cls) -> dict[str, Any]:
@@ -669,7 +736,8 @@ class ChassisEngine:
             "total_bays": req.total_bays,
             "mappings": dumped,
         }
-        atomic_write_json(CHASSIS_MAP_FILE, payload)
+        with cls._BAY_MAP_LOCK:
+            atomic_write_json(CHASSIS_MAP_FILE, payload)
         return {
             "success": True,
             "message": "Chassis bay mapping updated successfully",

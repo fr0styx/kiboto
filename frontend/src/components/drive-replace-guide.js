@@ -506,7 +506,11 @@ export function takeOutHtml(guide, detached = false) {
   const place = placeSaid(guide.bay) || guide.dev;
   const how = guide.take_out || { how: 'power_off', host_says: null };
   const keep = (guide.others || []).map((o) => placeSaid(o.bay) || o.dev).join(', ');
-  const btrfsLive = Boolean(guide.btrfs_live_bay || (guide.pool?.fs === 'btrfs' && guide.replaceable));
+  const btrfsLive = Boolean(
+    how.how === 'hot_swap' &&
+    /^sd[a-z]+$/.test(String(guide.dev || '')) &&
+    (guide.btrfs_live_bay ?? (guide.pool?.fs === 'btrfs' && guide.replaceable))
+  );
   const steps =
     how.how === 'hot_swap'
       ? [
@@ -1058,11 +1062,7 @@ export async function openReplaceGuide(dev, opts = {}) {
       const btn = /** @type {HTMLButtonElement | null} */ (target.closest('[data-rg-detach]'));
       if (btn) btn.disabled = true;
       try {
-        await api.post(
-          `/api/storage/disks/${encodeURIComponent(guide.dev)}/detach`,
-          { serial: guide.serial || '' },
-          { confirmed: true }
-        );
+        await api.post(`/api/storage/disks/${encodeURIComponent(guide.dev)}/detach`, { serial: guide.serial || '' });
         detached = true;
         draw('');
       } catch (err) {

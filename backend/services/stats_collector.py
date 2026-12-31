@@ -1009,7 +1009,9 @@ def detect_disk_hotplug() -> dict[str, Any] | None:
     new_devs = _physical_block_names(sig)
     added = sorted(new_devs - old_devs)
     removed = sorted(old_devs - new_devs)
-    if not added and not removed:
+    old_by_id = set(prev[1]) if len(prev) > 1 else set()
+    new_by_id = set(sig[1]) if len(sig) > 1 else set()
+    if not added and not removed and old_by_id == new_by_id:
         return None
     event = {"added": added, "removed": removed, "timestamp": time.time()}
     broadcaster.broadcast_event("disks_changed", event)

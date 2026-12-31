@@ -389,14 +389,20 @@ def _disks_detach(dev: str, serial: str) -> dict[str, Any]:
     """Flush, spin down (HDD), and unregister a SCSI/SATA drive via sysfs device/delete."""
     from backend.hardware.pal import drive_hotswap
 
-    return drive_hotswap.detach_here(dev, serial)
+    try:
+        return drive_hotswap.detach_here(dev, serial)
+    except drive_hotswap.HotswapError as e:
+        return {"detached": False, "key": e.key, "error": e.reason}
 
 
 def _disks_rescan() -> dict[str, Any]:
     """Zero-wake SCSI/SATA/SAS bus rescan for newly inserted drives."""
     from backend.hardware.pal import drive_hotswap
 
-    return drive_hotswap.rescan_here()
+    try:
+        return drive_hotswap.rescan_here()
+    except drive_hotswap.HotswapError as e:
+        return {"ok": False, "key": e.key, "error": e.reason}
 
 
 def _bundle_instead(image: str, version: str) -> Any:

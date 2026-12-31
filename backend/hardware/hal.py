@@ -173,9 +173,22 @@ class DiskDiscoveryHAL:
 
     @classmethod
     def _vpd_serial(cls, kname: str) -> str:
-        path = os.path.join(cls._resolve_sys_root(), "block", kname, "device", "vpd_pg80")
+        from backend.fsutil import resolve_within
+
+        sys_root = cls._resolve_sys_root()
+        block_dir = os.path.join(sys_root, "block")
         try:
-            with open(path, "rb") as f:
+            allowed = {entry: entry for entry in os.listdir(block_dir)}
+        except OSError:
+            return ""
+        safe_kname = allowed.get(kname)
+        if not safe_kname:
+            return ""
+        target = resolve_within(os.path.join(block_dir, safe_kname, "device", "vpd_pg80"), sys_root)
+        if not target:
+            return ""
+        try:
+            with open(target, "rb") as f:
                 raw = f.read(256)
         except OSError:
             return ""

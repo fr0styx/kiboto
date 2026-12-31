@@ -14,13 +14,22 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 import types
 
 import pytest
 
 from backend import door, helper_access, runtime
 from backend.broadcaster import StatsBroadcaster
-from backend.hardware import chassis, hal, usb_mount
+from backend.hardware import chassis, usb_mount
+
+
+def _hal():
+    import backend.hardware.hal as _h
+
+    return sys.modules["backend.hardware.hal"] if "backend.hardware.hal" in sys.modules else _h
+
+
 from backend.hardware.pal import drive_hotswap, pool_live, pool_registry
 from backend.hardware.pal.base import PlatformType, PoolMember, StoragePool
 from backend.services import drive_check as dc
@@ -151,10 +160,10 @@ def test_sas_hba_enclosure_and_virtio_scsi_detection(tmp_path, monkeypatch):
 def test_hal_distinguishes_hotplug_sata_from_removable_usb(tmp_path, monkeypatch):
     root = _make_scsi_sysfs(tmp_path, "sda", host="host0", ata="ata1", ahci_port_cmd="40006", proc_name="ahci")
     _make_scsi_sysfs(tmp_path, "sdb", host="host1", ata=None, proc_name="mpt3sas")
-    monkeypatch.setattr(hal.DiskDiscoveryHAL, "_resolve_sys_root", classmethod(lambda cls: str(root)))
-    monkeypatch.setattr(hal.DiskDiscoveryHAL, "_read_by_id_links", classmethod(lambda cls: {}))
+    monkeypatch.setattr(_hal().DiskDiscoveryHAL, "_resolve_sys_root", classmethod(lambda cls: str(root)))
+    monkeypatch.setattr(_hal().DiskDiscoveryHAL, "_read_by_id_links", classmethod(lambda cls: {}))
     monkeypatch.setattr(
-        hal.DiskDiscoveryHAL,
+        _hal().DiskDiscoveryHAL,
         "_query_lsblk_disks",
         staticmethod(
             lambda: [
@@ -213,8 +222,8 @@ def test_hal_distinguishes_hotplug_sata_from_removable_usb(tmp_path, monkeypatch
             ]
         ),
     )
-    hal.DiskDiscoveryHAL.clear_cache()
-    recs = {r.dev_name: r for r in hal.DiskDiscoveryHAL.discover_physical_disks(force=True)}
+    _hal().DiskDiscoveryHAL.clear_cache()
+    recs = {r.dev_name: r for r in _hal().DiskDiscoveryHAL.discover_physical_disks(force=True)}
     assert recs["sda"].removable is False and recs["sda"].hotplug is True
     assert recs["sda"].port_path == "devices/pci0000:00/0000:00:17.0/ata1"
     assert recs["sdb"].removable is False and recs["sdb"].hotplug is True
@@ -242,6 +251,7 @@ def _lsblk_json(disks):
 
 def test_detach_validation_and_safety_guards(tmp_path, monkeypatch):
     root = _make_scsi_sysfs(tmp_path, "sdb", host="host1", ata="ata2", rotational="1")
+    _make_scsi_sysfs(tmp_path, "sda", host="host0", ata="ata1", rotational="1")
     mounts = tmp_path / "mounts"
     swaps = tmp_path / "swaps"
     mdstat = tmp_path / "mdstat"
@@ -526,11 +536,11 @@ def test_storage_hotswap_api_routes_and_helper_never(client, auth_headers, monke
     monkeypatch.setattr(storage_api, "get_storage_platform", lambda: managed_adapter)
     monkeypatch.setattr(drive_hotswap, "rescan", lambda: {"hosts_scanned": ["host0"], "added": ["sdc"]})
     monkeypatch.setattr(
-        hal.DiskDiscoveryHAL,
+        _hal().DiskDiscoveryHAL,
         "discover_physical_disks",
         classmethod(
             lambda cls, force=False: [
-                hal.PhysicalDiskRecord(
+                _hal().PhysicalDiskRecord(
                     dev_name="sdc",
                     canonical_id="ata-New_SER-C",
                     dev_path="/dev/sdc",
@@ -646,10 +656,10 @@ def test_detect_disk_hotplug_and_broadcaster_event(monkeypatch):
         (("sda", "sdc", "loop0"), ("ata-A", "ata-C")),
     ]
     it = iter(sigs)
-    monkeypatch.setattr(hal.DiskDiscoveryHAL, "block_signature", classmethod(lambda cls: next(it)))
+    monkeypatch.setattr(_hal().DiskDiscoveryHAL, "block_signature", classmethod(lambda cls: next(it)))
     monkeypatch.setattr(stats_collector, "_LAST_BLOCK_SIG", None)
     cleared = []
-    monkeypatch.setattr(hal.DiskDiscoveryHAL, "clear_cache", classmethod(lambda cls: cleared.append(1)))
+    monkeypatch.setattr(_hal().DiskDiscoveryHAL, "clear_cache", classmethod(lambda cls: cleared.append(1)))
     emitted = []
     monkeypatch.setattr(stats_collector.broadcaster, "broadcast_event", lambda k, d: emitted.append((k, d)))
 
@@ -704,7 +714,7 @@ def test_bay_slot_continuity_inherits_vacated_physical_port(tmp_path, monkeypatc
     monkeypatch.setattr(dc, "HOST_SYS", str(root))
     monkeypatch.setattr(drive_hotswap, "HOST_SYS", str(root))
 
-    old_disk = hal.PhysicalDiskRecord(
+    old_disk = _hal().PhysicalDiskRecord(
         dev_name="sda",
         canonical_id="ata-OldDrive_OLD1",
         dev_path="/dev/sda",
@@ -714,7 +724,7 @@ def test_bay_slot_continuity_inherits_vacated_physical_port(tmp_path, monkeypatc
         hotplug=True,
         port_path="devices/pci0000:00/0000:00:17.0/ata1",
     )
-    stay_disk = hal.PhysicalDiskRecord(
+    stay_disk = _hal().PhysicalDiskRecord(
         dev_name="sdb",
         canonical_id="ata-StayDrive_STAY2",
         dev_path="/dev/sdb",
@@ -725,7 +735,7 @@ def test_bay_slot_continuity_inherits_vacated_physical_port(tmp_path, monkeypatc
         port_path="devices/pci0000:00/0000:00:17.0/ata2",
     )
     monkeypatch.setattr(
-        hal.DiskDiscoveryHAL, "discover_physical_disks", classmethod(lambda cls, force=False: [old_disk, stay_disk])
+        chassis.DiskDiscoveryHAL, "discover_physical_disks", classmethod(lambda cls, force=False: [old_disk, stay_disk])
     )
 
     # Save mapping (without specifying port_path explicitly -> auto-populated!)
@@ -741,7 +751,7 @@ def test_bay_slot_continuity_inherits_vacated_physical_port(tmp_path, monkeypatc
     assert saved["config"]["mappings"][0]["port_path"] == "devices/pci0000:00/0000:00:17.0/ata1"
 
     # Now swap OldDrive in Bay 3 for NewDrive on the exact same physical port (ata1)!
-    new_disk = hal.PhysicalDiskRecord(
+    new_disk = _hal().PhysicalDiskRecord(
         dev_name="sde",
         canonical_id="ata-NewDrive_NEW9",
         dev_path="/dev/sde",
@@ -752,7 +762,7 @@ def test_bay_slot_continuity_inherits_vacated_physical_port(tmp_path, monkeypatc
         port_path="devices/pci0000:00/0000:00:17.0/ata1",
     )
     monkeypatch.setattr(
-        hal.DiskDiscoveryHAL, "discover_physical_disks", classmethod(lambda cls, force=False: [stay_disk, new_disk])
+        chassis.DiskDiscoveryHAL, "discover_physical_disks", classmethod(lambda cls, force=False: [stay_disk, new_disk])
     )
 
     status = chassis.ChassisEngine.get_chassis_status()
@@ -767,3 +777,307 @@ def test_bay_slot_continuity_inherits_vacated_physical_port(tmp_path, monkeypatc
     m3 = next(m for m in persisted["mappings"] if m["slot_index"] == 3)
     assert m3["canonical_id"] == "ata-NewDrive_NEW9"
     assert m3["port_path"] == "devices/pci0000:00/0000:00:17.0/ata1"
+
+
+# ---------------------------------------------------------------------------
+# 7. Adversarial review & CodeQL hardening regression tests
+# ---------------------------------------------------------------------------
+
+
+def test_detach_refuses_crypt_lvm_holders_btrfs_findmnt_and_fails_closed(tmp_path, monkeypatch):
+    root = _make_scsi_sysfs(tmp_path, "sdb", host="host1", ata="ata2", rotational="1")
+    mounts = tmp_path / "mounts"
+    swaps = tmp_path / "swaps"
+    mdstat = tmp_path / "mdstat"
+    mounts.write_text("", encoding="utf-8")
+    swaps.write_text("Filename\tType\tSize\n", encoding="utf-8")
+    mdstat.write_text("Personalities : [raid1]\n", encoding="utf-8")
+
+    monkeypatch.setattr(pool_live, "system_devices", lambda _run: set())
+    monkeypatch.setattr(pool_live, "live_members", lambda _run: (set(), set()))
+
+    base = {
+        "name": "sdb",
+        "path": "/dev/sdb",
+        "type": "disk",
+        "serial": "SER-H1",
+        "model": "Drive",
+        "rota": "0",
+        "mountpoints": [None],
+    }
+
+    def runner(*, disks=None, zpool_rc=1, btrfs_rc=1, btrfs_out="", findmnt_out=""):
+        def run(cmd):
+            if cmd[0] == "lsblk":
+                return 0, _lsblk_json(disks if disks is not None else [base]), ""
+            if cmd[0] == "zpool":
+                return zpool_rc, "", "err" if zpool_rc else ""
+            if cmd[0] == "btrfs":
+                return btrfs_rc, btrfs_out, "err" if btrfs_rc else ""
+            if cmd[0] == "findmnt":
+                return (0, findmnt_out, "") if findmnt_out else (1, "", "")
+            return 0, "", ""
+
+        return run
+
+    # 1. lsblk descendant with crypt/lvm/raid1 -> in_use_holder
+    for dtype in ("crypt", "lvm", "raid1"):
+        with_desc = {
+            **base,
+            "children": [
+                {
+                    "name": "sdb1",
+                    "path": "/dev/sdb1",
+                    "type": "part",
+                    "children": [{"name": "dm-0", "path": "/dev/mapper/x", "type": dtype}],
+                }
+            ],
+        }
+        with pytest.raises(drive_hotswap.HotswapError) as exc:
+            drive_hotswap.detach_here(
+                "sdb",
+                "SER-H1",
+                do=runner(disks=[with_desc]),
+                sys_root=str(root),
+                proc_mounts=str(mounts),
+                proc_swaps=str(swaps),
+                proc_mdstat=str(mdstat),
+            )
+        assert exc.value.key == "in_use_holder"
+
+    # 2. sysfs /sys/block/sdb/holders non-empty -> in_use_holder
+    holders_dir = root / "block" / "sdb" / "holders"
+    holders_dir.mkdir(parents=True, exist_ok=True)
+    (holders_dir / "dm-0").write_text("", encoding="utf-8")
+    with pytest.raises(drive_hotswap.HotswapError) as exc:
+        drive_hotswap.detach_here(
+            "sdb",
+            "SER-H1",
+            do=runner(),
+            sys_root=str(root),
+            proc_mounts=str(mounts),
+            proc_swaps=str(swaps),
+            proc_mdstat=str(mdstat),
+        )
+    assert exc.value.key == "in_use_holder"
+    (holders_dir / "dm-0").unlink()
+
+    # Partition holder /sys/block/sdb/sdb1/holders/md0 -> in_use_holder
+    part_holders = root / "block" / "sdb" / "sdb1" / "holders"
+    part_holders.mkdir(parents=True, exist_ok=True)
+    (part_holders / "md0").write_text("", encoding="utf-8")
+    with pytest.raises(drive_hotswap.HotswapError) as exc:
+        drive_hotswap.detach_here(
+            "sdb",
+            "SER-H1",
+            do=runner(),
+            sys_root=str(root),
+            proc_mounts=str(mounts),
+            proc_swaps=str(swaps),
+            proc_mdstat=str(mdstat),
+        )
+    assert exc.value.key == "in_use_holder"
+    (part_holders / "md0").unlink()
+
+    # 3. Multi-disk Btrfs mounted outside door_places.live_pools() caught via findmnt -t btrfs
+    btrfs_out = "Label: 'other'  uuid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n\tdevid 1 size 4TiB used 1TiB path /dev/sdc\n\tdevid 2 size 4TiB used 1TiB path /dev/sdb\n"
+    findmnt_out = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee /dev/sdc\n"
+    with pytest.raises(drive_hotswap.HotswapError) as exc:
+        drive_hotswap.detach_here(
+            "sdb",
+            "SER-H1",
+            do=runner(btrfs_rc=0, btrfs_out=btrfs_out, findmnt_out=findmnt_out),
+            sys_root=str(root),
+            proc_mounts=str(mounts),
+            proc_swaps=str(swaps),
+            proc_mdstat=str(mdstat),
+        )
+    assert exc.value.key == "btrfs_active"
+
+    # 4. Fail-closed when /sys/module/zfs or /sys/module/btrfs is loaded and probe fails
+    (root / "module" / "zfs").mkdir(parents=True, exist_ok=True)
+    with pytest.raises(drive_hotswap.HotswapError) as exc:
+        drive_hotswap.detach_here(
+            "sdb",
+            "SER-H1",
+            do=runner(zpool_rc=1),
+            sys_root=str(root),
+            proc_mounts=str(mounts),
+            proc_swaps=str(swaps),
+            proc_mdstat=str(mdstat),
+        )
+    assert exc.value.key == "probe_failed"
+    (root / "module" / "zfs").rmdir()
+
+    (root / "module" / "btrfs").mkdir(parents=True, exist_ok=True)
+    with pytest.raises(drive_hotswap.HotswapError) as exc:
+        drive_hotswap.detach_here(
+            "sdb",
+            "SER-H1",
+            do=runner(btrfs_rc=1),
+            sys_root=str(root),
+            proc_mounts=str(mounts),
+            proc_swaps=str(swaps),
+            proc_mdstat=str(mdstat),
+        )
+    assert exc.value.key == "probe_failed"
+    (root / "module" / "btrfs").rmdir()
+
+    # 5. String rota="0" when rotational sysfs missing -> spun_down=False (SSD not spun down)
+    (root / "block" / "sdb" / "queue" / "rotational").unlink()
+    res = drive_hotswap.detach_here(
+        "sdb",
+        "SER-H1",
+        do=runner(),
+        sys_root=str(root),
+        proc_mounts=str(mounts),
+        proc_swaps=str(swaps),
+        proc_mdstat=str(mdstat),
+    )
+    assert res == {"detached": True, "spun_down": False, "dev": "sdb", "serial": "SER-H1"}
+
+
+@pytest.mark.real_confirmations
+def test_door_error_translation_and_api_handling(client, auth_headers, monkeypatch):
+    # host_door._disks_detach wraps HotswapError as structured dict preserving key
+    monkeypatch.setattr(
+        drive_hotswap,
+        "detach_here",
+        lambda _d, _s: (_ for _ in ()).throw(drive_hotswap.HotswapError("zfs_active", "active zfs")),
+    )
+    assert host_door._disks_detach("sdb", "SER-1") == {"detached": False, "key": "zfs_active", "error": "active zfs"}
+    monkeypatch.setattr(
+        drive_hotswap, "rescan_here", lambda: (_ for _ in ()).throw(drive_hotswap.HotswapError("rescan_failed", "bad"))
+    )
+    assert host_door._disks_rescan() == {"ok": False, "key": "rescan_failed", "error": "bad"}
+
+    # drive_hotswap.detach translates both structured door dict and DoorError into HotswapError
+    monkeypatch.setattr(door, "available", lambda: True)
+    monkeypatch.setattr(door, "call", lambda op, **kw: {"detached": False, "key": "in_use_holder", "error": "held"})
+    with pytest.raises(drive_hotswap.HotswapError) as exc:
+        drive_hotswap.detach("sdb", "SER-1")
+    assert exc.value.key == "in_use_holder"
+
+    monkeypatch.setattr(door, "call", lambda op, **kw: (_ for _ in ()).throw(door.DoorError("socket down", "runtime")))
+    with pytest.raises(drive_hotswap.HotswapError) as exc:
+        drive_hotswap.detach("sdb", "SER-1")
+    assert exc.value.key == "door_error"
+    with pytest.raises(drive_hotswap.HotswapError) as exc:
+        drive_hotswap.rescan()
+    assert exc.value.key == "door_error"
+
+    # Storage API maps DoorError -> 503 cleanly (never HTTP 500)
+    from backend.api import storage as storage_api
+
+    managed = types.SimpleNamespace(
+        get_capabilities=lambda: types.SimpleNamespace(
+            platform=PlatformType.GENERIC_LINUX, can_destroy_pools=True, is_observer_mode=False
+        )
+    )
+    monkeypatch.setattr(storage_api, "get_storage_platform", lambda: managed)
+    r_rescan = client.post("/api/storage/disks/rescan", headers=auth_headers)
+    assert r_rescan.status_code == 503 and r_rescan.json()["error"] == "drive_rescan_door_error"
+
+    tok = client.post(
+        "/api/confirmations", headers=auth_headers, json={"action": "storage.drive.detach", "target": "sdb"}
+    ).json()["token"]
+    r_det = client.post(
+        "/api/storage/disks/sdb/detach", headers={**auth_headers, "X-Confirm-Token": tok}, json={"serial": "SER-1"}
+    )
+    assert r_det.status_code == 503 and r_det.json()["error"] == "drive_detach_door_error"
+
+
+def test_btrfs_live_bay_false_on_fixed_sata_and_m2_and_chassis_in_pool_holders(tmp_path, monkeypatch):
+    from backend.hardware import pal_storage
+
+    btrfs_pool = StoragePool(
+        id="data",
+        name="Data",
+        pool_type="btrfs_raid",
+        fs_type="btrfs",
+        fs_profile="raid1",
+        used_bytes=1_000_000_000_000,
+        members=[PoolMember(name="sda", device="sda"), PoolMember(name="sdb", device="sdb")],
+    )
+    adapter = types.SimpleNamespace(
+        get_capabilities=lambda: types.SimpleNamespace(
+            platform=PlatformType.GENERIC_LINUX, can_destroy_pools=True, is_observer_mode=False
+        ),
+        list_pools=lambda: [btrfs_pool],
+        replace_plan=lambda _pid: {"fs": "btrfs", "drives": [], "progress": {}, "used": [], "members": []},
+    )
+    monkeypatch.setattr(pal_storage, "get_storage_platform", lambda: adapter)
+    monkeypatch.setattr(dc, "kernel_name", lambda dev, *_a, **_kw: dev)
+    monkeypatch.setattr(dc, "size_bytes", lambda dev: 4_000_000_000_000)
+    monkeypatch.setattr(dc, "in_use", lambda dev: "pool")
+    monkeypatch.setattr(dc, "parts", lambda dev: [dev])
+    monkeypatch.setattr(dc, "drives", lambda: [{"dev": "sda", "role": "data"}, {"dev": "sdb", "role": "data"}])
+    monkeypatch.setattr(rg.drive_write_pass, "identity", lambda dev: {"serial": "SER-A", "model": "Model"})
+    monkeypatch.setattr(rg, "_measured_rate", lambda devs: None)
+    monkeypatch.setattr(rg, "_kind", lambda name: "hdd")
+
+    # Fixed SATA -> btrfs_live_bay must be False
+    monkeypatch.setattr(rg, "bay_of", lambda dev: {"kind": "bay", "slot": 1, "label": "", "mapped": True})
+    monkeypatch.setattr(rg, "hot_swap_said", lambda dev: False)
+    assert rg.build("sda")["btrfs_live_bay"] is False
+
+    # M.2 NVMe -> btrfs_live_bay must be False even if hot_swap_said is True
+    monkeypatch.setattr(rg, "bay_of", lambda dev: {"kind": "m2", "slot": 1, "label": "", "mapped": True})
+    monkeypatch.setattr(rg, "hot_swap_said", lambda dev: True)
+    assert rg.build("nvme0n1")["btrfs_live_bay"] is False
+
+    # ChassisEngine in_pool normalizes partitions (/dev/sdb1, -part1) and checks sysfs holders
+    root = _make_scsi_sysfs(tmp_path, "sdb", host="host1", ata="ata2", ahci_port_cmd="40006", proc_name="ahci")
+    _make_scsi_sysfs(tmp_path, "sdc", host="host2", ata="ata3", ahci_port_cmd="40006", proc_name="ahci")
+    (root / "block" / "sdc" / "holders").mkdir(parents=True, exist_ok=True)
+    (root / "block" / "sdc" / "holders" / "dm-0").write_text("", encoding="utf-8")
+    monkeypatch.setattr(chassis, "HOST_SYS", str(root))
+    monkeypatch.setattr(drive_hotswap, "HOST_SYS", str(root))
+    monkeypatch.setattr(
+        pool_registry, "load", lambda: [{"name": "tank", "disks": ["/dev/sdb1", "/dev/disk/by-id/ata-X_S1-part1"]}]
+    )
+
+    refs = chassis.ChassisEngine._pool_member_refs()
+    assert "sdb" in refs and "ata-X_S1" in refs
+    d_part = _hal().PhysicalDiskRecord(
+        dev_name="sdb", canonical_id="ata-B_S2", dev_path="/dev/sdb", serial="S2", model="M", transport="sata"
+    )
+    d_held = _hal().PhysicalDiskRecord(
+        dev_name="sdc", canonical_id="ata-C_S3", dev_path="/dev/sdc", serial="S3", model="M", transport="sata"
+    )
+    assert chassis.ChassisEngine._bay_disk(d_part, refs)["in_pool"] is True
+    assert chassis.ChassisEngine._bay_disk(d_held, set())["in_pool"] is True
+
+
+def test_hotplug_by_id_change_same_dev_and_broadcaster_full_queue_resync(monkeypatch):
+    # Fast swap reusing same kernel name sdb while by-id changes still emits disks_changed
+    sigs = [
+        (("sda", "sdb"), ("ata-A", "ata-OLD")),
+        (("sda", "sdb"), ("ata-A", "ata-NEW")),
+    ]
+    it = iter(sigs)
+    monkeypatch.setattr(_hal().DiskDiscoveryHAL, "block_signature", classmethod(lambda cls: next(it)))
+    monkeypatch.setattr(stats_collector, "_LAST_BLOCK_SIG", None)
+    emitted = []
+    monkeypatch.setattr(stats_collector.broadcaster, "broadcast_event", lambda k, d: emitted.append((k, d)))
+    assert stats_collector.detect_disk_hotplug() is None
+    ev = stats_collector.detect_disk_hotplug()
+    assert ev is not None and ev["added"] == [] and ev["removed"] == []
+    assert len(emitted) == 1
+
+    # Full queue in _deliver_event drains and enqueues full snapshot resync before event frame
+    b = StatsBroadcaster()
+    b.update_snapshot({"cpu": {"temp": 45}})
+
+    async def _run():
+        q = asyncio.Queue(maxsize=2)
+        q.put_nowait("data: old1\n\n")
+        q.put_nowait("data: old2\n\n")
+        b._subscribers.add(q)
+        b._sub_versions[q] = 2
+        b._deliver_event('data: {"disks_changed":{"added":["sdd"]}}\n\n')
+        first = q.get_nowait()
+        second = q.get_nowait()
+        assert '"cpu"' in first and '"disks_changed"' in second
+
+    asyncio.run(_run())

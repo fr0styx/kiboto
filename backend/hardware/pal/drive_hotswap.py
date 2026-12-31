@@ -4,8 +4,10 @@ All detection and rescan paths uphold the zero-wake invariant:
 - hot_swap_said() and resolve_port_path() read only tiny sysfs files and symlinks (no disk I/O).
 - rescan_here() writes "- - -" ONLY to SATA/SAS/AHCI/SCSI storage hosts (never USB/iSCSI) and
   never issues SMART or sector reads to already-present sleeping drives.
-- detach_here() refuses to detach the system disk, any mounted filesystem, active swap, any
-  active ZFS/Btrfs/mdadm pool member, or a device whose serial does not uniquely match.
+- detach_here() re-binds the device name from an OS-sourced /sys/block allowlist, refuses to
+  detach the system disk, any mounted filesystem, active swap, active device-mapper/crypt/LVM/
+  RAID descendants or sysfs holders, or any active ZFS/Btrfs/mdadm member (failing closed when
+  ZFS/Btrfs kernel modules are loaded), and verifies an exact unique serial match.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from typing import Any
 
 from backend import door
 from backend.config import HOST_SYS, logger
+from backend.fsutil import resolve_within
 from backend.ignored_errors import ignored
 
 Runner = Callable[[list[str]], tuple[int, str, str]]
@@ -68,13 +71,15 @@ RESCAN_SCSI_DRIVERS = SAS_HBA_DRIVERS | frozenset(
     }
 )
 
+# lsblk descendant types that indicate an active layered holder (LUKS, LVM, dm, multipath, md RAID).
+ACTIVE_DESCENDANT_TYPES = frozenset(
+    {"crypt", "lvm", "dm", "mpath", "raid0", "raid1", "raid5", "raid6", "raid10", "linear"}
+)
+
 SCSI_DISK_RE = re.compile(r"^sd[a-z]+$")
 DEV_NAME_RE = re.compile(r"^[a-z][a-z0-9]{0,15}$")
 SERIAL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,63}$")
 HOST_PART_RE = re.compile(r"^host\d+$")
-TARGET_PART_RE = re.compile(r"^target\d+:\d+:\d+$")
-ATA_PART_RE = re.compile(r"^ata\d+$")
-SAS_PORT_RE = re.compile(r"^port-\d+:\d+(?::\d+)?$")
 
 ZFS_INACTIVE_STATES = frozenset({"OFFLINE", "REMOVED", "UNAVAIL"})
 
@@ -94,9 +99,12 @@ def _sys_root(sys_root: str | None = None) -> str:
     return HOST_SYS if os.path.exists(HOST_SYS) else "/sys"
 
 
-def _read_sysfs(path: str) -> str:
+def _read_sysfs(path: str, allowed_root: str | None = None) -> str:
+    target = resolve_within(path, allowed_root) if allowed_root else path
+    if not target:
+        return ""
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
+        with open(target, encoding="utf-8", errors="replace") as f:
             return f.read().strip()
     except OSError:
         return ""
@@ -117,9 +125,9 @@ def _scsi_host_dir(block_real: str, base: str) -> str | None:
     return None
 
 
-def _host_driver_name(host_dir: str) -> str:
+def _host_driver_name(host_dir: str, allowed_root: str | None = None) -> str:
     """Reads the SCSI host driver name from proc_name (or device/driver symlink fallback)."""
-    proc = _read_sysfs(os.path.join(host_dir, "proc_name")).lower()
+    proc = _read_sysfs(os.path.join(host_dir, "proc_name"), allowed_root).lower()
     if proc and proc != "(null)":
         return proc
     for rel in ("device/driver", "../driver"):
@@ -150,6 +158,18 @@ def _has_enclosure_or_sas(dev_dir: str, base: str) -> bool:
     return False
 
 
+def _lookup_block_name(name: str, root: str, pattern: re.Pattern[str]) -> str | None:
+    """Re-binds a block device name from /sys/block directory entries (OS-sourced allowlist)."""
+    if not name or not pattern.match(name):
+        return None
+    block_dir = os.path.join(root, "block")
+    try:
+        allowed = {entry: entry for entry in os.listdir(block_dir) if pattern.match(entry)}
+    except OSError:
+        return None
+    return allowed.get(name)
+
+
 def hot_swap_said(name: str, sys_root: str | None = None) -> bool | None:
     """Whether the host says this drive's port supports live hot-swap.
 
@@ -160,21 +180,20 @@ def hot_swap_said(name: str, sys_root: str | None = None) -> bool | None:
     4. Known SAS HBA or Virtio-SCSI host driver (`proc_name`).
     5. Fallback to `"fixed"` -> False, or None when unknown (never guesses).
     """
-    if not name or not DEV_NAME_RE.match(name):
-        return None
     root = _sys_root(sys_root)
-    base = os.path.realpath(root)
-    block_link = os.path.join(root, "block", name)
-    if not os.path.exists(block_link):
+    safe_name = _lookup_block_name(name, root, DEV_NAME_RE)
+    if not safe_name:
         return None
-    block_real = os.path.realpath(block_link)
-    if not (block_real.startswith(base + os.sep) and block_real != base):
+    base = os.path.realpath(root)
+    block_link = os.path.join(root, "block", safe_name)
+    block_real = resolve_within(block_link, base)
+    if not block_real or block_real == base:
         return None
 
     said: bool | None = None
     path = block_real
     while path.startswith(base + os.sep) and path != base:
-        word = _read_sysfs(os.path.join(path, "removable"))
+        word = _read_sysfs(os.path.join(path, "removable"), base)
         if word == "removable":
             return True
         if word == "fixed":
@@ -187,7 +206,7 @@ def hot_swap_said(name: str, sys_root: str | None = None) -> bool | None:
 
     host_dir = _scsi_host_dir(block_real, base)
     if host_dir:
-        raw_cmd = _read_sysfs(os.path.join(host_dir, "ahci_port_cmd"))
+        raw_cmd = _read_sysfs(os.path.join(host_dir, "ahci_port_cmd"), base)
         if raw_cmd:
             try:
                 cmd = int(raw_cmd, 16)
@@ -197,7 +216,7 @@ def hot_swap_said(name: str, sys_root: str | None = None) -> bool | None:
                 if cmd & (AHCI_PORT_CMD_HPCP | AHCI_PORT_CMD_ESP):
                     return True
                 said = False
-        drv = _host_driver_name(host_dir)
+        drv = _host_driver_name(host_dir, base)
         if drv in SAS_HBA_DRIVERS or drv == "virtio_scsi":
             return True
 
@@ -238,12 +257,13 @@ def _block_devices(sys_root: str) -> set[str]:
 
 
 def _write_sysfs_safe(path: str, allowed_root: str, payload: bytes) -> None:
-    """Writes to a sysfs control file after verifying its resolved parent sits under allowed_root."""
-    parent_real = os.path.realpath(os.path.dirname(path))
-    root_real = os.path.realpath(allowed_root)
-    if not (parent_real == root_real or parent_real.startswith(root_real + os.sep)):
-        raise HotswapError("unsafe_sysfs_path", f"Refused sysfs write outside {root_real}.")
-    target = os.path.join(parent_real, os.path.basename(path))
+    """Writes to a sysfs control file after canonicalizing inside allowed_root via resolve_within."""
+    parent_real = resolve_within(os.path.dirname(path), allowed_root)
+    if not parent_real:
+        raise HotswapError("unsafe_sysfs_path", f"Refused sysfs write outside {os.path.realpath(allowed_root)}.")
+    target = resolve_within(os.path.join(parent_real, os.path.basename(path)), allowed_root)
+    if not target:
+        raise HotswapError("unsafe_sysfs_path", f"Refused sysfs write outside {os.path.realpath(allowed_root)}.")
     flags = os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(target, flags)
     try:
@@ -252,20 +272,24 @@ def _write_sysfs_safe(path: str, allowed_root: str, payload: bytes) -> None:
         os.close(fd)
 
 
-def _collect_tree_devices(node: dict[str, Any]) -> tuple[set[str], set[str], list[str]]:
-    """Returns (kernel_names, device_paths, mountpoints) for a disk and all its children."""
+def _collect_tree_devices(node: dict[str, Any]) -> tuple[set[str], set[str], list[str], set[str]]:
+    """Returns (kernel_names, device_paths, mountpoints, descendant_types) for a disk and all children."""
     names: set[str] = set()
     paths: set[str] = set()
     mounts: list[str] = []
+    desc_types: set[str] = set()
 
-    def walk(item: dict[str, Any]) -> None:
+    def walk(item: dict[str, Any], is_root: bool) -> None:
         n = str(item.get("name") or "").strip()
         p = str(item.get("path") or "").strip()
+        t = str(item.get("type") or "").strip().lower()
         if n:
             names.add(n)
         if p:
             paths.add(p)
             paths.add(os.path.realpath(p))
+        if not is_root and t:
+            desc_types.add(t)
         for m in item.get("mountpoints") or []:
             if m:
                 mounts.append(str(m))
@@ -273,10 +297,32 @@ def _collect_tree_devices(node: dict[str, Any]) -> tuple[set[str], set[str], lis
         if mp:
             mounts.append(str(mp))
         for child in item.get("children") or []:
-            walk(child)
+            walk(child, False)
 
-    walk(node)
-    return names, paths, mounts
+    walk(node, True)
+    return names, paths, mounts, desc_types
+
+
+def _has_sysfs_holders(dev: str, sys_root: str) -> bool:
+    """True when /sys/block/<dev>/holders or any partition's holders directory is non-empty."""
+    dev_block = resolve_within(os.path.join(sys_root, "block", dev), sys_root)
+    if not dev_block or not os.path.isdir(dev_block):
+        return False
+    check_dirs = [os.path.join(dev_block, "holders")]
+    try:
+        for entry in os.listdir(dev_block):
+            if entry.startswith(dev) and entry[len(dev) :].isdigit():
+                check_dirs.append(os.path.join(dev_block, entry, "holders"))
+    except OSError:
+        ignored("backend.hardware.pal.drive_hotswap._has_sysfs_holders")
+    for hdir in check_dirs:
+        if os.path.isdir(hdir):
+            try:
+                if os.listdir(hdir):
+                    return True
+            except OSError:
+                ignored("backend.hardware.pal.drive_hotswap._has_sysfs_holders")
+    return False
 
 
 def _name_matches_disk(candidate: str, dev: str, names: set[str]) -> bool:
@@ -338,9 +384,16 @@ def _active_in_mdstat(dev: str, names: set[str], proc_mdstat: str) -> bool:
     return False
 
 
-def _active_in_zfs(dev: str, paths: set[str], names: set[str], run: Runner) -> bool:
+def _active_in_zfs(dev: str, paths: set[str], names: set[str], run: Runner, sys_root: str) -> bool:
     code, out, _ = run(["zpool", "status", "-P"])
-    if code != 0 or not out:
+    if code != 0:
+        if os.path.isdir(os.path.join(sys_root, "module", "zfs")):
+            raise HotswapError(
+                "probe_failed",
+                "Could not verify ZFS pool membership while ZFS is loaded; refusing to detach.",
+            )
+        return False
+    if not out:
         return False
     for line in out.splitlines():
         parts = line.split()
@@ -354,13 +407,44 @@ def _active_in_zfs(dev: str, paths: set[str], names: set[str], run: Runner) -> b
     return False
 
 
-def _active_in_btrfs(dev: str, paths: set[str], names: set[str], run: Runner, proc_mounts: str) -> bool:
-    code, out, _ = run(["btrfs", "filesystem", "show"])
+def _all_mounted_btrfs(run: Runner) -> tuple[set[str], set[str]]:
+    """Returns (source_devs, fs_uuids) for EVERY mounted Btrfs filesystem on the host."""
+    devs: set[str] = set()
+    uuids: set[str] = set()
+    code, out, _ = run(["findmnt", "-rno", "UUID,SOURCE", "-t", "btrfs"])
     if code != 0 or not out:
+        return devs, uuids
+    for line in out.splitlines():
+        parts = line.split(None, 1)
+        if not parts:
+            continue
+        if parts[0] and parts[0] != "-":
+            uuids.add(parts[0].strip())
+        if len(parts) > 1:
+            src = parts[1].strip().split("[", 1)[0]
+            if src.startswith("/dev/"):
+                devs.add(src)
+                devs.add(os.path.realpath(src))
+    return devs, uuids
+
+
+def _active_in_btrfs(dev: str, paths: set[str], names: set[str], run: Runner, proc_mounts: str, sys_root: str) -> bool:
+    code, out, _ = run(["btrfs", "filesystem", "show"])
+    if code != 0:
+        if os.path.isdir(os.path.join(sys_root, "module", "btrfs")):
+            raise HotswapError(
+                "probe_failed",
+                "Could not verify Btrfs pool membership while Btrfs is loaded; refusing to detach.",
+            )
+        return False
+    if not out:
         return False
     from backend.hardware.pal import pool_live
 
     live_devs, live_uuids = pool_live.live_members(run)
+    all_btrfs_devs, all_btrfs_uuids = _all_mounted_btrfs(run)
+    live_devs = live_devs | all_btrfs_devs
+    live_uuids = live_uuids | all_btrfs_uuids
     mounted_btrfs = _mounted_in_proc(dev, paths, names, proc_mounts)
     current_uuid = ""
     current_has_target = False
@@ -404,6 +488,40 @@ def _resolve_disk_serial(dev: str, node: dict[str, Any]) -> str:
     return "" if filled == "Unknown" else filled
 
 
+def _verify_detach_safe(
+    safe_dev: str,
+    target: dict[str, Any],
+    run: Runner,
+    root: str,
+    proc_mounts: str,
+    proc_swaps: str,
+    proc_mdstat: str,
+) -> None:
+    names, paths, lsblk_mounts, desc_types = _collect_tree_devices(target)
+    paths.add(f"/dev/{safe_dev}")
+    paths.add(os.path.realpath(f"/dev/{safe_dev}"))
+
+    from backend.hardware.pal import pool_live
+
+    if paths & pool_live.system_devices(run):
+        raise HotswapError("system_disk", "This is the system disk and cannot be detached.")
+    if desc_types & ACTIVE_DESCENDANT_TYPES or _has_sysfs_holders(safe_dev, root):
+        raise HotswapError(
+            "in_use_holder",
+            "Drive has active encryption, LVM, device-mapper, or RAID holders and cannot be detached.",
+        )
+    if lsblk_mounts or _mounted_in_proc(safe_dev, paths, names, proc_mounts):
+        raise HotswapError("mounted", "Drive or one of its partitions is still mounted. Unmount it first.")
+    if _active_in_swaps(safe_dev, paths, names, proc_swaps):
+        raise HotswapError("swap_active", "Drive is in use as swap space and cannot be detached.")
+    if _active_in_zfs(safe_dev, paths, names, run, root):
+        raise HotswapError("zfs_active", "Drive is still an active ZFS pool member. Take it out of use first.")
+    if _active_in_btrfs(safe_dev, paths, names, run, proc_mounts, root):
+        raise HotswapError("btrfs_active", "Drive is still a member of a mounted Btrfs pool.")
+    if _active_in_mdstat(safe_dev, names, proc_mdstat):
+        raise HotswapError("md_active", "Drive is still a member of an active RAID array. Remove it first.")
+
+
 def detach_here(
     dev: str,
     serial: str,
@@ -415,9 +533,9 @@ def detach_here(
     proc_mdstat: str = "/proc/mdstat",
 ) -> dict[str, Any]:
     """Safely flushes, spins down (HDD), and unregisters a SCSI/SATA drive via sysfs `device/delete`."""
-    dev = str(dev or "").strip()
+    raw_dev = str(dev or "").strip()
     serial = str(serial or "").strip()
-    if not DEV_NAME_RE.match(dev) or not SCSI_DISK_RE.match(dev):
+    if not DEV_NAME_RE.match(raw_dev) or not SCSI_DISK_RE.match(raw_dev):
         raise HotswapError(
             "unsupported_device",
             "Only whole SCSI/SATA drives (sd*) can be detached live; NVMe and virtual devices require a shutdown.",
@@ -427,6 +545,11 @@ def detach_here(
 
     run = do or _default_run
     root = _sys_root(sys_root)
+
+    # Re-bind device name from OS-sourced /sys/block allowlist (breaks HTTP path taint for CodeQL)
+    safe_dev = _lookup_block_name(raw_dev, root, SCSI_DISK_RE)
+    if safe_dev is None:
+        raise HotswapError("not_found", f"Drive {raw_dev} is not connected.")
 
     code, out, _ = run(["lsblk", "-J", "-o", "NAME,PATH,TYPE,SERIAL,MODEL,ROTA,MOUNTPOINTS"])
     if code != 0:
@@ -445,16 +568,16 @@ def detach_here(
         disk_serial = _resolve_disk_serial(kname, disk)
         if disk_serial == serial:
             serial_matches.append(kname)
-        if kname == dev:
+        if kname == safe_dev:
             target = disk
 
     if target is None:
-        raise HotswapError("not_found", f"Drive {dev} is not connected.")
-    actual_serial = _resolve_disk_serial(dev, target)
+        raise HotswapError("not_found", f"Drive {safe_dev} is not connected.")
+    actual_serial = _resolve_disk_serial(safe_dev, target)
     if actual_serial != serial:
         raise HotswapError(
             "serial_mismatch",
-            f"Drive {dev} serial does not match the requested drive; refusing to detach.",
+            f"Drive {safe_dev} serial does not match the requested drive; refusing to detach.",
         )
     if len(serial_matches) > 1:
         raise HotswapError(
@@ -462,33 +585,15 @@ def detach_here(
             "Multiple drives report the same serial number; refusing to detach live.",
         )
 
-    names, paths, lsblk_mounts = _collect_tree_devices(target)
-    paths.add(f"/dev/{dev}")
-    paths.add(os.path.realpath(f"/dev/{dev}"))
+    _verify_detach_safe(safe_dev, target, run, root, proc_mounts, proc_swaps, proc_mdstat)
 
-    from backend.hardware.pal import pool_live
-
-    sys_devs = pool_live.system_devices(run)
-    if paths & sys_devs:
-        raise HotswapError("system_disk", "This is the system disk and cannot be detached.")
-    if lsblk_mounts or _mounted_in_proc(dev, paths, names, proc_mounts):
-        raise HotswapError("mounted", "Drive or one of its partitions is still mounted. Unmount it first.")
-    if _active_in_swaps(dev, paths, names, proc_swaps):
-        raise HotswapError("swap_active", "Drive is in use as swap space and cannot be detached.")
-    if _active_in_zfs(dev, paths, names, run):
-        raise HotswapError("zfs_active", "Drive is still an active ZFS pool member. Take it out of use first.")
-    if _active_in_btrfs(dev, paths, names, run, proc_mounts):
-        raise HotswapError("btrfs_active", "Drive is still a member of a mounted Btrfs pool.")
-    if _active_in_mdstat(dev, names, proc_mdstat):
-        raise HotswapError("md_active", "Drive is still a member of an active RAID array. Remove it first.")
-
-    dev_path = f"/dev/{dev}"
+    dev_path = f"/dev/{safe_dev}"
     fcode, _, ferr = run(["blockdev", "--flushbufs", dev_path])
     if fcode != 0:
         logger.warning("[HotSwap] blockdev --flushbufs %s exited %s: %s", dev_path, fcode, ferr.strip())
 
-    rot_txt = _read_sysfs(os.path.join(root, "block", dev, "queue", "rotational"))
-    is_rot = rot_txt == "1" if rot_txt in ("0", "1") else bool(target.get("rota", False))
+    rot_txt = _read_sysfs(os.path.join(root, "block", safe_dev, "queue", "rotational"), root)
+    is_rot = rot_txt == "1" if rot_txt in ("0", "1") else target.get("rota") in (True, 1, "1")
     spun_down = False
     if is_rot:
         if do is not None or shutil.which("sdparm"):
@@ -500,25 +605,34 @@ def detach_here(
             if hcode == 0:
                 spun_down = True
 
-    delete_path = os.path.join(root, "block", dev, "device", "delete")
+    delete_path = os.path.join(root, "block", safe_dev, "device", "delete")
     try:
         _write_sysfs_safe(delete_path, os.path.join(root, "devices"), b"1\n")
     except OSError as e:
-        raise HotswapError("detach_failed", f"Kernel refused to detach {dev}: {e}") from e
+        raise HotswapError("detach_failed", f"Kernel refused to detach {safe_dev}: {e}") from e
 
     from backend.hardware.hal import DiskDiscoveryHAL
 
     DiskDiscoveryHAL.clear_cache()
-    return {"detached": True, "spun_down": spun_down, "dev": dev, "serial": serial}
+    return {"detached": True, "spun_down": spun_down, "dev": safe_dev, "serial": serial}
 
 
 def detach(dev: str, serial: str, do: Runner | None = None) -> dict[str, Any]:
     """Safe drive detach; routes through the host door where it runs (ADR 0006)."""
     if do is None and door.available():
-        res = door.call("disks.detach", dev=dev, serial=serial)
+        try:
+            res = door.call("disks.detach", dev=dev, serial=serial)
+        except door.DoorError as e:
+            key = "invalid_request" if e.kind == "value" else "door_error"
+            raise HotswapError(key, str(e)) from e
         from backend.hardware.hal import DiskDiscoveryHAL
 
         DiskDiscoveryHAL.clear_cache()
+        if isinstance(res, dict) and res.get("detached") is False:
+            raise HotswapError(
+                str(res.get("key") or "detach_failed"),
+                str(res.get("error") or "Drive detach refused."),
+            )
         return res
     return detach_here(dev, serial, do=do)
 
@@ -536,7 +650,7 @@ def rescan_here(do: Runner | None = None, *, sys_root: str | None = None) -> dic
             if not HOST_PART_RE.match(host_name):
                 continue
             host_dir = os.path.join(scsi_host_dir, host_name)
-            driver = _host_driver_name(host_dir)
+            driver = _host_driver_name(host_dir, root)
             if not _is_rescan_driver(driver):
                 continue
             scan_file = os.path.join(host_dir, "scan")
@@ -561,9 +675,17 @@ def rescan_here(do: Runner | None = None, *, sys_root: str | None = None) -> dic
 def rescan(do: Runner | None = None) -> dict[str, Any]:
     """Rescans SATA/SAS/SCSI hosts for newly inserted drives; routes through the host door (ADR 0006)."""
     if do is None and door.available():
-        res = door.call("disks.rescan")
+        try:
+            res = door.call("disks.rescan")
+        except door.DoorError as e:
+            raise HotswapError("door_error", str(e)) from e
         from backend.hardware.hal import DiskDiscoveryHAL
 
         DiskDiscoveryHAL.clear_cache()
+        if isinstance(res, dict) and res.get("ok") is False:
+            raise HotswapError(
+                str(res.get("key") or "rescan_failed"),
+                str(res.get("error") or "Drive rescan failed."),
+            )
         return res
     return rescan_here(do=do)

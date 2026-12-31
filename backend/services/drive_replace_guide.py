@@ -361,7 +361,13 @@ def build(dev: str) -> dict[str, Any]:
         and name.startswith("sd")
         and (pool is None or out.get("out"))
     )
-    btrfs_live_bay = bool(pool is not None and pool.fs_type == "btrfs" and can_replace)
+    btrfs_live_bay = bool(
+        pool is not None
+        and pool.fs_type == "btrfs"
+        and can_replace
+        and to.get("how") == "hot_swap"
+        and name.startswith("sd")
+    )
     return {
         "dev": name,
         "serial": ident.get("serial", ""),

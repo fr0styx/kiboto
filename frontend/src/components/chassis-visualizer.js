@@ -34,6 +34,7 @@ import {
 await loadTexts('chassis');
 
 addLateIcons(); // the NVMe icon is not in the first load (budgetmv)
+const _disksChangedUnsubs = new WeakMap();
 
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
@@ -518,9 +519,7 @@ export function renderChassisTwin(container, disks = [], options = {}) {
       if (!dev || !serial) return;
       showDangerConfirm(
         t('chassis.safe_remove_title', 'Safe remove drive'),
-        escapeHtml(
-          t('chassis.safe_remove_msg', 'Spin down and detach /dev/{dev} so it can be pulled safely?', { dev })
-        ),
+        t('chassis.safe_remove_msg', 'Spin down and detach /dev/{dev} so it can be pulled safely?', { dev }),
         async () => {
           el.disabled = true;
           try {
@@ -559,14 +558,17 @@ export function renderChassisTwin(container, disks = [], options = {}) {
     });
   }
 
-  if (!container.dataset.disksChangedBound) {
-    container.dataset.disksChangedBound = '1';
-    KibotoEventBus.on('disks:changed', () => {
-      if (container.isConnected) {
-        void fetchAndRenderChassisTwin(container, options);
-      }
-    });
-  }
+  const prevUnsub = _disksChangedUnsubs.get(container);
+  if (prevUnsub) prevUnsub();
+  const unsub = KibotoEventBus.on('disks:changed', () => {
+    if (!container.isConnected) {
+      unsub?.();
+      _disksChangedUnsubs.delete(container);
+      return;
+    }
+    void fetchAndRenderChassisTwin(container, options);
+  });
+  _disksChangedUnsubs.set(container, unsub);
 
   container.querySelectorAll('.chassis-bay-slot.populated, .m2-slot-card').forEach((slot) => {
     slot.addEventListener('click', (e) => {

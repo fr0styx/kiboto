@@ -460,7 +460,23 @@ def rescan_storage_disks(
             "Drive bus rescan is only available where Kiboto manages storage.",
             "drive_rescan_unsupported",
         )
-    res = drive_hotswap.rescan()
+    from backend import door
+
+    try:
+        res = drive_hotswap.rescan()
+    except (drive_hotswap.HotswapError, door.DoorError) as e:
+        why = e.key if isinstance(e, drive_hotswap.HotswapError) else "door_error"
+        msg = e.reason if isinstance(e, drive_hotswap.HotswapError) else str(e)
+        log_security_event(
+            "storage.disks_rescan",
+            "failure",
+            actor_id=getattr(principal, "user_id", None),
+            actor_username=principal.username,
+            actor_ip=client_ip(request),
+            details={"why": why},
+        )
+        status = 503 if why == "door_error" else 502
+        raise ApiError(status, msg, f"drive_rescan_{why}") from e
     invalidate_storage_cache()
     records = DiskDiscoveryHAL.discover_physical_disks(force=True)
     added = list(res.get("added") or [])
@@ -519,22 +535,28 @@ def detach_storage_disk(
             "Drive detach is only available where Kiboto manages storage.",
             "drive_detach_unsupported",
         )
+    from backend import door
+
     try:
         done = drive_hotswap.detach(dev, req.serial)
-    except drive_hotswap.HotswapError as e:
+    except (drive_hotswap.HotswapError, door.DoorError) as e:
+        why = e.key if isinstance(e, drive_hotswap.HotswapError) else "door_error"
+        msg = e.reason if isinstance(e, drive_hotswap.HotswapError) else str(e)
         log_security_event(
             "storage.drive_detach",
             "failure",
             actor_id=getattr(principal, "user_id", None),
             actor_username=principal.username,
             actor_ip=client_ip(request),
-            details={"dev": dev, "why": e.key},
+            details={"dev": dev, "why": why},
         )
-        if e.key == "not_found":
-            raise ApiError(404, e.reason, "drive_not_found") from e
-        if e.key in ("unsupported_device", "invalid_serial"):
-            raise ApiError(400, e.reason, f"drive_detach_{e.key}") from e
-        raise ApiError(409, e.reason, f"drive_detach_{e.key}") from e
+        if why == "not_found":
+            raise ApiError(404, msg, "drive_not_found") from e
+        if why in ("unsupported_device", "invalid_serial", "invalid_request"):
+            raise ApiError(400, msg, f"drive_detach_{why}") from e
+        if why == "door_error":
+            raise ApiError(503, msg, "drive_detach_door_error") from e
+        raise ApiError(409, msg, f"drive_detach_{why}") from e
     invalidate_storage_cache()
     broadcaster.broadcast_event("disks_changed", {"added": [], "removed": [dev], "timestamp": time.time()})
     log_security_event(
