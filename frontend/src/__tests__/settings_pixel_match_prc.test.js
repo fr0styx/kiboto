@@ -269,9 +269,11 @@ describe('PR C Pixel-Match — Screens 17..26 + 17b (Cinema, Network, Away, Secu
 
     const doc = new DOMParser().parseFromString(mgmtHtml, 'text/html');
     const setupRows = doc.querySelectorAll('#mgmt-pane-sys-power .sys-setup-card .kb-group-card > .kb-group-row');
-    expect(setupRows.length).toBe(2);
+    expect(setupRows.length).toBe(3);
     expect(setupRows[0].querySelector('#btn-launch-setup-wizard')).not.toBeNull();
     expect(setupRows[1].querySelector('#btn-open-getting-started')).not.toBeNull();
+    expect(setupRows[2].hasAttribute('data-machine-only')).toBe(true);
+    expect(setupRows[2].querySelector('#btn-open-reset-settings')).not.toBeNull();
 
     expect(mgmtCss).not.toMatch(/\.mgmt-sidebar-page\s+\.mgmt-sidebar-text\s*\{[^}]*text-overflow:\s*ellipsis;/);
   });

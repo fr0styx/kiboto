@@ -81,6 +81,27 @@ export const DRAWN = [
   ['machine-boot-mount', 'hbe.btn_label', 'Copies before updates', '', ''],
   ['system-disk-mount', 'sysdisk.clean_disk', 'Clean up the system disk', '', ''],
   [
+    'system-disk-mount',
+    'sysdisk.manage_new',
+    'Reset settings',
+    'sysdisk.manage_resetinfo',
+    'Review what will change before resetting this machine.',
+  ],
+  [
+    'system-disk-mount',
+    'sysdisk.manage_add',
+    'Add mirror',
+    'sysdisk.manage_summary',
+    'Add a second disk or move Kiboto to another drive.',
+  ],
+  [
+    'system-disk-mount',
+    'sysdisk.manage_move',
+    'Move Kiboto',
+    'sysdisk.manage_summary',
+    'Add a second disk or move Kiboto to another drive.',
+  ],
+  [
     'apps-list-mount',
     'setb.open_settings',
     'Open settings',
@@ -342,4 +363,7 @@ export const SYNONYMS = {
   'mgmt.subtab_look': 'appearance, theme, wallpaper',
   'setx.m_scrub': 'scrub, pool check, data errors, bit rot',
   'setx.m_locate': 'locate, blink, which drive, bay light',
+  'sysdisk.manage_new': 'factory reset, start over, wipe settings, reset',
+  'sysdisk.manage_add': 'system disk mirror, raid1, second system disk',
+  'sysdisk.manage_move': 'migrate system disk, replace system disk, clone',
 };

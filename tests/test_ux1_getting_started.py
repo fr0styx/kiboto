@@ -102,3 +102,26 @@ def test_password_progress_belongs_to_the_person_signed_in(monkeypatch):
     monkeypatch.setattr(config, "is_using_default_password", lambda: False)
     assert gs._password_changed("owner") is True
     assert gs.checklist("sam", scopes=[])["items"][0]["done"] is False
+
+
+def test_pool_step_prepended_when_waiting_for_pool(monkeypatch):
+    from backend.hardware.pal import system_disk
+
+    monkeypatch.setattr(system_disk, "waits_for_pool", lambda: True)
+    assert gs._waits_for_pool() is True
+    data = gs.checklist("admin", is_admin=True)
+    ids = [i["id"] for i in data["items"]]
+    assert "pool" in ids
+    assert ids.index("pool") < ids.index("share") < ids.index("app")
+    pool_row = next(i for i in data["items"] if i["id"] == "pool")
+    assert pool_row == {"id": "pool", "open": "settings/storage/storage", "done": False, "host": ""}
+
+    # Non-admins and users without storage:admin do not see the pool step
+    assert "pool" not in [i["id"] for i in gs.checklist("eve", is_admin=False)["items"]]
+    assert "pool" not in [i["id"] for i in gs.checklist("eve", scopes=["shares:manage"])["items"]]
+    assert "pool" in [i["id"] for i in gs.checklist("eve", scopes=["storage:admin"])["items"]]
+
+    # Once a pool exists, the pool step is omitted
+    monkeypatch.setattr(system_disk, "waits_for_pool", lambda: False)
+    assert gs._waits_for_pool() is False
+    assert "pool" not in [i["id"] for i in gs.checklist("admin", is_admin=True)["items"]]

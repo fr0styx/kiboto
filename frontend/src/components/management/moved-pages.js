@@ -49,6 +49,7 @@ export const PAGE_LOADERS = {
     import('./scripts-card.js').then((m) => m.renderScriptsCard()).catch(() => {});
   },
   'mgmt-pane-sys-power': () => {
+    renderMachineCard();
     import('./power-switch.js')
       .then((m) => m.renderPowerSwitch(document.getElementById('power-switch')))
       .catch(() => {});
@@ -68,6 +69,9 @@ export function wireSetupAgain(doc = document) {
   doc
     .getElementById('btn-open-getting-started')
     ?.addEventListener('click', () => import('../getting-started.js').then((m) => m.openChecklist()));
+  doc
+    .getElementById('btn-open-reset-settings')
+    ?.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('settings/system/disk'));
   return true;
 }
 

@@ -174,7 +174,11 @@ def _row(s: State, g: list[Disk]) -> Page:
     return {
         "id": d.id if not d.why else "",
         "name": many + disk_name(d, lang),
-        "under": [*under, [on_it(d, lang), False]],
+        "under": [
+            *under,
+            [on_it(d, lang), False],
+            *([[" · ", False], [t(s, "small_recommended"), False]] if not d.why and d.below_recommended else []),
+        ],
         "tag": [t(s, tag[0]), tag[1]],
         "kind": "sel" if d.id == s.a.disk and not d.why else kind,
     }
@@ -317,11 +321,14 @@ def _others(s: State, most: int) -> list[list[str]]:
 def gone(s: State, one: Disk) -> Page:
     lang = s.lang
     has = t(s, "nothing_on_it") if one.has == "empty" else t(s, "all_goes", has=on_it(one, lang))
+    said = has[:1].upper() + has[1:]
+    if one.below_recommended:
+        said = f"{said} · {t(s, 'small_recommended')}"
     return {
         "head": t(s, "gone"),
         "name": disk_name(one, lang),
         "under": where_is(one, lang),
-        "say": has[:1].upper() + has[1:],
+        "say": said,
     }
 
 

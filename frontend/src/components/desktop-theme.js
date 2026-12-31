@@ -20,6 +20,7 @@ import {
 } from '../look.js';
 import { fitAccent } from '../accent-fit.js';
 import { syncLiveLayer } from './wallpapers.js';
+import { syncEditionBadge } from '../edition-badge.js';
 
 const $ = (id) => document.getElementById(id);
 // the drive trays are drawn by the dashboard: asked for when it is there, never loaded for this
@@ -31,6 +32,8 @@ const updateChassisImageForTheme = () =>
  * the rest of the look). customAccent: a colour, '' for the theme's
  * own, or null to keep the current one.
  */
+export { syncEditionBadge };
+
 export function applyDesktopTheme(themeName, customAccent = null) {
   const current = loadLook();
   const look = normalizeLook({
@@ -46,12 +49,9 @@ export function applyDesktopTheme(themeName, customAccent = null) {
   if (typeof document !== 'undefined' && document.body) applyLook(look, document);
 
   const title = $('suite-brand-title');
-  const badge = $('suite-brand-badge');
-  const drawerSub = $('drawer-sub-badge');
 
   if (title) title.textContent = 'KIBOTO';
-  if (badge) badge.textContent = t('nav.badge', 'Beta');
-  if (drawerSub) drawerSub.textContent = t('settings.drawer_badge', 'Beta');
+  syncEditionBadge();
 
   updateChassisImageForTheme();
   syncDesktopTwinPreview({ theme: themeName, accent: customAccent });

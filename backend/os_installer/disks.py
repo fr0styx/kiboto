@@ -25,7 +25,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-LEAST = 16 * 10**9
+LEAST = 16 * 10**9  # hard floor (keeps small test VMs installable)
+RECOMMENDED = 64 * 10**9  # matches docs/KIBOTO_OS.md; disks below this warn in the installer
 LOOK_SECS = 20.0  # for one program that looks
 DISK_SECS = 60.0  # for everything about the disks, which are looked at side by side
 ENDS, PLACES = 16 << 20, 1000  # of a disk without a mark: what is read whole at its ends, and places between
@@ -98,7 +99,11 @@ class Disk:
 
     @property
     def best(self) -> bool:
-        return not self.why and self.has == "empty" and not self.spins
+        return not self.why and self.has == "empty" and not self.spins and not self.below_recommended
+
+    @property
+    def below_recommended(self) -> bool:
+        return 0 < self.size < RECOMMENDED
 
 
 def _read(path: str) -> str:

@@ -16,11 +16,14 @@ You can start with Companion and move later. Kiboto OS is in beta: read
 
 ## Before you move
 
-- **The pools must be ones Kiboto OS can take: ZFS pools, and btrfs, ext4 or XFS file systems with
-  a label.** Unraid's array keeps each drive as a file system of its own, protected by a parity
-  drive. Kiboto OS can take each of those drives as a pool of its own, but it does not keep Unraid's
-  parity, so they would lose their protection: move their files onto a pool that keeps two copies
-  (a ZFS mirror or btrfs RAID1) first, or stay on Companion.
+- **The pools must be ones Kiboto OS can take: ZFS pools, btrfs, ext4 or XFS file systems with
+  a label, or Media pools (SnapRAID + mergerfs).** Unraid's array keeps each drive as a file system
+  of its own protected by a parity drive. Kiboto OS can import each Unraid data drive individually,
+  but it does not read Unraid's proprietary parity format directly. For Unraid switchers who want
+  mixed-size drives with dedicated parity protection, Kiboto OS offers **Media pools (SnapRAID +
+  mergerfs)** (preview) alongside **Btrfs mixed-drive mirrors** (two copies of every file across
+  unequal drives) and **OpenZFS pools** (RAIDZ / mirrors). Move your files onto one of those pool
+  layouts, or keep running Kiboto Companion beside Unraid.
 - **Kiboto OS needs a system disk of its own.** It is never a drive of a pool: the install wipes it.
 - **Have a copy of your files outside this machine**, as before any change of system.
 

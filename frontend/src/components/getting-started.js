@@ -19,6 +19,12 @@ const ITEMS = {
     'gs.two_factor_desc',
     'A code from your phone, on top of the password.',
   ],
+  pool: [
+    'gs.pool',
+    'Create a storage pool',
+    'gs.pool_desc',
+    'Set up your drives so you can create shared folders and install apps.',
+  ],
   share: [
     'gs.share',
     'Create a share',
@@ -94,7 +100,7 @@ const hostName = (h) => {
 
 // Keep the server's permission-filtered set. A shared folder can be assigned while
 // inviting a person, and a copy elsewhere comes before optional apps.
-const FIRST = ['password', 'two_factor', 'share', 'share_host', 'invite', 'backup', 'alerts'];
+const FIRST = ['password', 'two_factor', 'pool', 'share', 'share_host', 'invite', 'backup', 'alerts'];
 function order(item) {
   const i = FIRST.indexOf(item.id);
   return item.done ? FIRST.length + 1 : i < 0 ? FIRST.length : i;

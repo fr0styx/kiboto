@@ -11,7 +11,7 @@ that run finishes, the release is a pre-release (its image is tagged `:beta`).
 |---|---|---|
 | `:edge`, `:main` | every commit on `main` that passes CI | the Edge channel |
 | `:preview` | once a day, the newest commit on `main` that passed every check, the Kiboto OS install, update and Secure Boot tests included (`.github/workflows/os-nightly.yml`) | the Preview channel |
-| `:beta`, `:X.Y.Z` | the newest version tag, once its checks pass and it is approved | installs from before Preview that chose Beta, until they update |
+| `:beta`, `:X.Y.Z` | the newest version tag while promotion checks run (once approved) | legacy Beta installs from before Preview until they switch to Stable or Preview |
 | `:latest`, `:stable`, `:X.Y` | the newest release whose promotion passed | the Stable channel (default) and Compose files that pin `:latest` |
 
 Each tag also exists with `-core` for the core image. The channel is chosen under Settings →
@@ -73,12 +73,12 @@ For Kiboto OS beta exit, review the [qualification register](OS_QUALIFICATION.md
    it, and installs it once more with Secure Boot on. Only when all three passed does it wait for
    the owner's approval (the `release` environment: Actions, the run, **Review deployments**; the
    job is **Sign & publish release image tags**). Once approved it signs them for the
-   tag and publishes `:beta` and `:X.Y.Z`. The GitHub release is created as a pre-release named
-   "… (beta)". A machine Kiboto runs installs only images signed for a version tag, so a push
-   to main alone cannot sign what it installs (`KIBOTO_ACCEPT_MAIN_BUILDS=1` lets a test machine
-   take main builds).
-3. Until its promotion finishes, the release is on the Beta channel only (Settings → System →
-   Updates → Beta).
+   tag and publishes `:X.Y.Z` (and legacy `:beta`). The GitHub release is created as a pre-release
+   while promotion checks run. A machine Kiboto runs installs only images signed for a version tag,
+   so a push to main alone cannot sign what it installs (`KIBOTO_ACCEPT_MAIN_BUILDS=1` lets a test
+   machine take main builds).
+3. Once **Promote release** passes, the release is offered immediately on **Stable** (no 3-day wait).
+   Nightly `main` testing lives on **Settings → System → Updates → Preview**.
 4. The release job's last step starts **Promote release** for the new version. It installs the
    release's install image for real, verifies the image signature, moves `:latest`, `:stable` and
    `:X.Y` to it, and marks the GitHub release as the latest, so the app's Stable channel offers it.

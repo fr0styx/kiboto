@@ -107,10 +107,34 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
     const lightbar = document.getElementById('virtual-chassis-lightbar');
 
     // 1. Apply a desktop theme saved before APP-B (Amber: Canyon now)
+    delete document.documentElement.dataset.edition;
+    localStorage.removeItem('kiboto_update_channel');
     applyDesktopTheme('amber', '#ffbe40');
-    // the badge beside KIBOTO and in the drawer says Beta while 2.0 is a beta
+    // Stable GA Companion hides the Beta badge
+    expect(document.getElementById('suite-brand-badge').hidden).toBe(true);
+    expect(document.getElementById('drawer-sub-badge').hidden).toBe(true);
+
+    // Kiboto OS shows Beta; non-stable Companion channels show Preview or Edge
+    document.documentElement.dataset.edition = 'os';
+    applyDesktopTheme('amber', '#ffbe40');
     expect(document.getElementById('suite-brand-badge').textContent).toBe('Beta');
+    expect(document.getElementById('suite-brand-badge').hidden).toBe(false);
     expect(document.getElementById('drawer-sub-badge').textContent).toBe('Beta');
+    expect(document.getElementById('drawer-sub-badge').hidden).toBe(false);
+
+    document.documentElement.dataset.edition = 'companion';
+    localStorage.setItem('kiboto_update_channel', 'preview');
+    applyDesktopTheme('amber', '#ffbe40');
+    expect(document.getElementById('drawer-sub-badge').textContent).toBe('Preview');
+    expect(document.getElementById('drawer-sub-badge').hidden).toBe(false);
+
+    localStorage.setItem('kiboto_update_channel', 'edge');
+    applyDesktopTheme('amber', '#ffbe40');
+    expect(document.getElementById('drawer-sub-badge').textContent).toBe('Edge');
+    expect(document.getElementById('drawer-sub-badge').hidden).toBe(false);
+
+    localStorage.removeItem('kiboto_update_channel');
+    delete document.documentElement.dataset.edition;
 
     // Desktop body is themed
     expect(document.body.classList.contains('kb-theme-canyon')).toBe(true);
