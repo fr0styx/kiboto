@@ -302,3 +302,114 @@ def test_nightly_workflow_and_drills_script_isolation_and_mode() -> None:
     for forbidden in ("os_image", "KB_ISO_ROOT", "os-image", "KIBOTO_OS_ROOT"):
         assert forbidden not in nightly_text, f"os-nightly.yml must not reference {forbidden}"
     assert os.access(DRILLS_SH, os.X_OK), "scripts/os_kvm_drills.sh should be executable"
+
+
+def _extract_between(text: str, start_marker: str, end_marker: str) -> str:
+    start = text.index(start_marker) + len(start_marker)
+    end = text.index(end_marker, start)
+    return text[start:end]
+
+
+def test_q135_and_q136_subvolume_exclusions_and_prefix_against_real_backend() -> None:
+    from backend.services import boot_environments, system_disk_home, system_disk_measure, system_disk_start
+
+    text = DRILLS_SH.read_text(encoding="utf-8")
+    assert boot_environments.BOOT_ENV_PREFIX == "kiboto-pre-"
+    assert "btrfs subvolume snapshot -r /mnt/kb-q135/@rootfs /mnt/kb-q135/@kiboto-pre-20260101" in text
+    assert "btrfs subvolume create /mnt/kb-q135/.kiboto-move" in text
+    assert 's.startswith(\\"@kiboto-pre-\\")' in text
+    assert 's.put_in_place(set(), \\"/opt/kiboto\\", \\"/var/lib/kiboto\\")' in text
+    assert 's.put_in_place(set(), \\"/opt/kiboto/current\\"' not in text
+
+    hook = system_disk_start.hook_text("/opt/kiboto", "/var/lib/kiboto")
+    assert "/opt/kiboto/current/venv/bin/python" in hook
+    assert "/current/current" not in hook
+
+    listing = "\n".join(
+        [
+            "ID 256 gen 10 top level 5 path @rootfs",
+            "ID 257 gen 10 top level 5 path @docker",
+            "ID 258 gen 11 top level 5 path @kiboto-pre-20260101",
+            "ID 259 gen 12 top level 5 path .kiboto-move",
+        ]
+    )
+    assert system_disk_measure._roots(listing) == ["@docker", "@rootfs"]
+    assert sorted(system_disk_home.subvolumes(listing)) == ["@docker", "@rootfs"]
+
+
+def test_embedded_q137_script_executes_real_system_reset_rollback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from backend.services import boot_environments
+
+    text = DRILLS_SH.read_text(encoding="utf-8")
+    assert "PYTHONPATH=/opt/kiboto/current DATA_DIR=/var/lib/kiboto ./venv/bin/python /tmp/kb-drill-q137.py" in text
+    assert 'mounts="/proc/self/mountinfo"' in text
+
+    # Avoid probing the unprivileged test container rootfs (btrfs loop mount fails without CAP_SYS_ADMIN)
+    monkeypatch.setattr(
+        boot_environments,
+        "detect_root_layout",
+        lambda: {"root_fs": "ext4", "started_from_copy": False},
+    )
+    q137_src = _extract_between(text, "$SSH \"cat > /tmp/kb-drill-q137.py\" <<'Q137_PY'\n", "\nQ137_PY")
+    exec(compile(q137_src, "kb-drill-q137.py", "exec"), {"__name__": "__main__"})  # noqa: S102
+    assert "Q137 rollback verified" in capsys.readouterr().out
+
+
+def test_embedded_hmp_helper_drains_large_echo_and_detects_errors(tmp_path: Path) -> None:
+    import socket
+    import threading
+
+    text = DRILLS_SH.read_text(encoding="utf-8")
+    assert 'hmp_check "monitor: drive_add drive_hs2 + device_add scsi-hd hs2 (serial=KBHS2)"' in text
+    assert 'hmp_check "monitor: device_del hs1"' in text
+    assert 'hmp_check "monitor: device_del sysm1"' in text
+
+    hmp_src = _extract_between(text, 'docker exec "$NAME" python3 -c \'\n', '\n\' "$@"')
+
+    def _run_hmp(reply_chunks: list[bytes], cmd: str) -> subprocess.CompletedProcess[str]:
+        sock_path = tmp_path / f"mon-{abs(hash(cmd)) % 100000}.sock"
+        if sock_path.exists():
+            sock_path.unlink()
+        srv = socket.socket(socket.AF_UNIX)
+        srv.bind(str(sock_path))
+        srv.listen(1)
+
+        def serve() -> None:
+            conn, _ = srv.accept()
+            with conn:
+                conn.sendall(b"QEMU 9.2.0 monitor - type 'help' for more information\r\n(qemu) ")
+                conn.recv(4096)
+                for chunk in reply_chunks:
+                    conn.sendall(chunk)
+            srv.close()
+
+        t = threading.Thread(target=serve, daemon=True)
+        t.start()
+        env = {**os.environ, "KB_HMP_SOCK": str(sock_path)}
+        res = subprocess.run(
+            [shutil.which("python3") or "python3", "-c", hmp_src, cmd],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )  # noqa: S603
+        t.join(timeout=5)
+        return res
+
+    # Multi-chunk >8 KiB echo drained until "(qemu) " prompt -> succeeds
+    ok = _run_hmp([b"x" * 5000, b"y" * 5000 + b"\r\nOK\r\n(qemu) "], "device_add scsi-hd")
+    assert ok.returncode == 0, ok.stderr
+    assert "OK" in ok.stdout
+
+    # HMP "Error:" response -> fails non-zero and prints diagnostic
+    bad = _run_hmp([b"Error: Device 'hs2' could not be added\r\n(qemu) "], "device_add bad")
+    assert bad.returncode != 0
+    assert "Error: Device 'hs2' could not be added" in bad.stdout
+
+
+def test_nightly_workflow_clean_steps_without_unused_buildx() -> None:
+    wf = _load_yaml(NIGHTLY_YML)
+    iso_uses = [str(s.get("uses", "")) for s in wf["jobs"]["os-iso-btrfs-luks"]["steps"]]
+    assert not any("setup-buildx-action" in u for u in iso_uses)

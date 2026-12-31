@@ -181,25 +181,56 @@ check() {
 
 hmp() {
   docker exec "$NAME" python3 -c '
-import socket, sys, time
+import os, socket, sys, time
+
+PROMPT = b"(qemu) "
+sock_path = os.environ.get("KB_HMP_SOCK", "/vm/monitor.sock")
 s = socket.socket(socket.AF_UNIX)
-s.connect("/vm/monitor.sock")
-s.settimeout(5)
-try:
-    s.recv(4096)
-except OSError:
-    pass
+s.connect(sock_path)
+s.settimeout(0.5)
+
+def drain(timeout=10.0):
+    buf = b""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            chunk = s.recv(4096)
+        except TimeoutError:
+            if PROMPT in buf:
+                break
+            continue
+        if not chunk:
+            break
+        buf += chunk
+        if buf.rstrip().endswith(b"(qemu)") or PROMPT in buf:
+            break
+    return buf.decode(errors="replace")
+
+drain(5.0)
+rc = 0
 for cmd in sys.argv[1:]:
     s.sendall((cmd + "\n").encode())
-    time.sleep(0.5)
-    try:
-        out = s.recv(4096).decode(errors="replace")
-        if out.strip():
-            print(out.strip())
-    except OSError:
-        pass
+    out = drain(15.0)
+    cleaned = out.replace("\r", "").strip()
+    if cleaned:
+        print(cleaned)
+    if "Error:" in cleaned:
+        rc = 1
 s.close()
+sys.exit(rc)
 ' "$@"
+}
+
+hmp_check() {
+  what=$1
+  shift
+  if out=$(hmp "$@" 2>&1); then
+    say "  ok      $what"
+  else
+    failed=$((failed + 1))
+    say "  FAILED  $what"
+    printf '%s\n' "$out" | hide | tail -10 | sed 's/^/            /'
+  fi
 }
 
 stage "Preparing Debian 13 OVMF UEFI image"
@@ -365,8 +396,8 @@ run_hotswap_drill() {
     '
   fi
 
-  say "  monitor: device_del hs1 + drive_del drive_hs1"
-  hmp "device_del hs1" "drive_del drive_hs1" >/dev/null || true
+  hmp_check "monitor: device_del hs1" "device_del hs1"
+  hmp "drive_del drive_hs1" >/dev/null 2>&1 || true
   sleep 2
 
   check "KBHS1 removed cleanly and degraded mirror payload still verifies" '
@@ -375,9 +406,9 @@ run_hotswap_drill() {
     sha256sum -c /tmp/kb-hotswap.sha256 >/dev/null
   '
 
-  say "  monitor: drive_add drive_hs2 + device_add scsi-hd hs2 (serial=KBHS2)"
-  hmp "drive_add 0 if=none,id=drive_hs2,file=/vm/hs2.raw,format=raw,cache=unsafe" \
-      "device_add scsi-hd,drive=drive_hs2,bus=scsi0.0,id=hs2,serial=KBHS2" >/dev/null || true
+  hmp_check "monitor: drive_add drive_hs2 + device_add scsi-hd hs2 (serial=KBHS2)" \
+    "drive_add 0 if=none,id=drive_hs2,file=/vm/hs2.raw,format=raw,cache=unsafe" \
+    "device_add scsi-hd,drive=drive_hs2,bus=scsi0.0,id=hs2,serial=KBHS2"
   sleep 2
 
   check "SCSI host rescan detects hot-inserted drive KBHS2" '
@@ -441,8 +472,9 @@ run_sysdisk_drills() {
     mount "${d0}2" /mnt/kb-q135
     btrfs subvolume create /mnt/kb-q135/@rootfs >/dev/null
     btrfs subvolume create /mnt/kb-q135/@docker >/dev/null
-    btrfs subvolume snapshot -r /mnt/kb-q135/@rootfs /mnt/kb-q135/@kiboto-20260101 >/dev/null
-    mkdir -p /mnt/kb-q135/.kiboto-move /mnt/kb-q135/@rootfs/etc /mnt/kb-q135/@docker/data
+    btrfs subvolume snapshot -r /mnt/kb-q135/@rootfs /mnt/kb-q135/@kiboto-pre-20260101 >/dev/null
+    btrfs subvolume create /mnt/kb-q135/.kiboto-move >/dev/null
+    mkdir -p /mnt/kb-q135/@rootfs/etc /mnt/kb-q135/@docker/data
     printf "q135-degraded-ok\n" > /mnt/kb-q135/@rootfs/etc/kiboto-q135-sentinel
     dd if=/dev/zero of=/mnt/kb-q135/@docker/data/blob bs=1M count=2 status=none
     btrfs filesystem sync /mnt/kb-q135
@@ -454,7 +486,7 @@ run_sysdisk_drills() {
     cd /opt/kiboto/current
     DATA_DIR=/var/lib/kiboto ./venv/bin/python -c "
 from backend.services import system_disk_start as s
-s.put_in_place(set(), \"/opt/kiboto/current\", \"/var/lib/kiboto\")
+s.put_in_place(set(), \"/opt/kiboto\", \"/var/lib/kiboto\")
 "
     test -x /etc/initramfs-tools/scripts/local-premount/kiboto-one-disk
     sh -n /etc/initramfs-tools/scripts/local-premount/kiboto-one-disk
@@ -477,8 +509,8 @@ s.put_in_place(set(), \"/opt/kiboto/current\", \"/var/lib/kiboto\")
     umount /mnt/kb-q135-deg
   '
 
-  say "  monitor: device_del sysm1 + drive_del drive_sysm1"
-  hmp "device_del sysm1" "drive_del drive_sysm1" >/dev/null || true
+  hmp_check "monitor: device_del sysm1" "device_del sysm1"
+  hmp "drive_del drive_sysm1" >/dev/null 2>&1 || true
 
   check "Q135 cleanup: system_disk_start.take_out removes kiboto-one-disk cleanly" '
     set -eu
@@ -506,7 +538,7 @@ roots = system_disk_measure._roots(listing)
 assert roots == [\"@docker\", \"@rootfs\"], f\"unexpected roots: {roots}\"
 move_subs = system_disk_home.subvolumes(listing)
 assert sorted(move_subs) == [\"@docker\", \"@rootfs\"], move_subs
-assert not any(s.startswith(\"@kiboto-\") or s == \".kiboto-move\" for s in move_subs)
+assert not any(s.startswith(\"@kiboto-pre-\") or s == \".kiboto-move\" for s in move_subs)
 size_bytes = system_disk_measure._size(\"/mnt/kb-q136-top\")
 assert size_bytes > 0, f\"expected positive size, got {size_bytes}\"
 assert \"ExecStop=\" in system_disk_home.LAST_TEXT and \"system_disk_home last\" in system_disk_home.LAST_TEXT
@@ -565,7 +597,7 @@ try:
         door=door,
         state=os.path.join(etc, "system-reset.json"),
         unit=unit,
-        mounts="/dev/null",
+        mounts="/proc/self/mountinfo",
         hold=os.path.join(etc, "system-reset-half"),
         holds=(),
         exports=os.path.join(tmp, "exports"),
@@ -576,7 +608,7 @@ try:
 
     def stub_run(cmd, timeout=60):
         if cmd[:2] == ["systemctl", "is-active"]:
-            return 3, "inactive\ninactive\n"
+            return 3, "\n".join(["inactive"] * len(cmd[2:])) + "\n"
         return 0, ""
 
     now = int(time.time())
@@ -614,7 +646,7 @@ finally:
     shutil.rmtree(tmp, ignore_errors=True)
 Q137_PY
   check "Q137 rollback: simulated failed boot health check restores original settings and clears hold" \
-    "cd /opt/kiboto/current && DATA_DIR=/var/lib/kiboto ./venv/bin/python /tmp/kb-drill-q137.py && rm -f /tmp/kb-drill-q137.py"
+    "cd /opt/kiboto/current && PYTHONPATH=/opt/kiboto/current DATA_DIR=/var/lib/kiboto ./venv/bin/python /tmp/kb-drill-q137.py && rm -f /tmp/kb-drill-q137.py"
 }
 
 if [ "$MODE" = hotswap ] || [ "$MODE" = all ]; then

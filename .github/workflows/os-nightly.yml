@@ -178,9 +178,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-
       - name: Install Kiboto OS from ISO (${{ matrix.profile }})
         env:
           GH_TOKEN: ${{ github.token }}
@@ -193,7 +190,8 @@ jobs:
           bundle=$RUNNER_TEMP/kiboto-native-amd64.tar.zst
           run=$(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b main -c "$GITHUB_SHA" --json databaseId -q '.[0].databaseId' || true)
           got=$RUNNER_TEMP/native-bundle
-          if [ -n "$run" ] && gh run download "$run" -R "$GITHUB_REPOSITORY" -n native-bundle -D "$got"             && zstd -dcq "$got/kiboto-native-amd64.tar.zst" | tar -xOf - native.env | grep -x "IMAGE=$IMAGE_REF" >/dev/null; then
+          if [ -n "$run" ] && gh run download "$run" -R "$GITHUB_REPOSITORY" -n native-bundle -D "$got" \
+            && zstd -dcq "$got/kiboto-native-amd64.tar.zst" | tar -xOf - native.env | grep -x "IMAGE=$IMAGE_REF" >/dev/null; then
             mv "$got/kiboto-native-amd64.tar.zst" "$bundle"
             echo "- native bundle from CI run $run" | tee -a "$GITHUB_STEP_SUMMARY"
           else
@@ -202,10 +200,12 @@ jobs:
           fi
           case "$PROFILE" in
             btrfs-boot-env)
-              env KB_ISO_MAIN=1 KB_ISO_BUNDLE="$bundle" KB_ISO_UEFI=1 KB_ISO_COPIES=1                 sh scripts/iso_install_check.sh "$IMAGE_REF" | tee "$RUNNER_TEMP/iso-check-${PROFILE}.log" | tee -a "$GITHUB_STEP_SUMMARY"
+              env KB_ISO_MAIN=1 KB_ISO_BUNDLE="$bundle" KB_ISO_UEFI=1 KB_ISO_COPIES=1 \
+                sh scripts/iso_install_check.sh "$IMAGE_REF" | tee "$RUNNER_TEMP/iso-check-${PROFILE}.log" | tee -a "$GITHUB_STEP_SUMMARY"
               ;;
             luks-uefi)
-              env KB_ISO_MAIN=1 KB_ISO_BUNDLE="$bundle" KB_ISO_DISK=luks KB_ISO_UEFI=1                 sh scripts/iso_install_check.sh "$IMAGE_REF" | tee "$RUNNER_TEMP/iso-check-${PROFILE}.log" | tee -a "$GITHUB_STEP_SUMMARY"
+              env KB_ISO_MAIN=1 KB_ISO_BUNDLE="$bundle" KB_ISO_DISK=luks KB_ISO_UEFI=1 \
+                sh scripts/iso_install_check.sh "$IMAGE_REF" | tee "$RUNNER_TEMP/iso-check-${PROFILE}.log" | tee -a "$GITHUB_STEP_SUMMARY"
               ;;
             *)
               echo "unknown profile: $PROFILE" >&2
@@ -259,7 +259,8 @@ jobs:
         id: key
         run: |
           set -euo pipefail
-          debian=$(curl -fsSL --retry 5 --retry-delay 10 https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS             | grep ' debian-13-generic-amd64.qcow2$' | cut -c1-16)
+          debian=$(curl -fsSL --retry 5 --retry-delay 10 https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS \
+            | grep ' debian-13-generic-amd64.qcow2$' | cut -c1-16)
           [ -n "$debian" ]
           ours=$(cat packaging/install.sh scripts/os_install_check.sh scripts/update_start.py | sha256sum | cut -c1-16)
           echo "key=kb-os-prepared-v1-$ours-$debian" >> "$GITHUB_OUTPUT"
