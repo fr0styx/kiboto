@@ -669,6 +669,9 @@ if [ "$OWN" = 1 ]; then
   check "root signs in with the password typed on the page, kept as a yescrypt hash" "perl -e 'chomp(my \$p = <STDIN>); my \$h = (getpwnam(\"root\"))[1]; exit(\$h =~ /^\\\$y\\\$/ && crypt(\$p, \$h) eq \$h ? 0 : 1)'" < "$WORK/root.pass"
   check "nothing that was typed is in the installer's logs" "! grep -rqF -f - /var/log/installer /var/log/kiboto-install.log" < "$WORK/typed.pass"
 fi
+if grep -q '@docker' "$SRC/packaging/image/late.sh" 2>/dev/null; then
+  check "the Btrfs system disk mounts @rootfs at / and @docker at /var/lib/docker" "test \"\$(findmnt -no FSTYPE /)\" = btrfs && test \"\$(findmnt -no FSROOT /)\" = /@rootfs && test \"\$(findmnt -no FSTYPE /var/lib/docker)\" = btrfs && test \"\$(findmnt -no FSROOT /var/lib/docker)\" = /@docker"
+fi
 if [ "$DISK" = luks ]; then
   check "the system disk is encrypted: / is on LUKS" "lsblk -nrso TYPE \"\$(findmnt -nvo SOURCE / | sed 's/\[.*//')\" | grep -qx crypt"
 fi
