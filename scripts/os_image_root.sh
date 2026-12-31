@@ -70,14 +70,14 @@ cat > "$work/debian.sources" <<SRC
 Types: deb
 URIs: https://snapshot.debian.org/archive/debian/$snapshot
 Suites: trixie trixie-updates
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: $KEYS
 Check-Valid-Until: no
 
 Types: deb
 URIs: https://snapshot.debian.org/archive/debian-security/$snapshot
 Suites: trixie-security
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: $KEYS
 Check-Valid-Until: no
 SRC

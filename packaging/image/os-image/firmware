@@ -1,11 +1,13 @@
-# Firmware for network cards, wired and Wi-Fi, from Debian's non-free-firmware section: on every machine
-# installed from the image-based install image, so that a card added or swapped later works too.
+# Firmware for network cards (wired and Wi-Fi), Intel/AMD graphics, and Intel/AMD CPU microcode, from
+# Debian's non-free-firmware section: on every machine installed from the image-based install image, so
+# that hardware works out of the box and a card added or swapped later works too.
 # Each package's licence was read and allows passing the files on unchanged with the licence beside them
 # (/usr/share/doc/<package>/copyright, which the build checks is there).
 firmware-bnx2 firmware-bnx2x firmware-cavium firmware-intel-misc firmware-myricom firmware-netxen
 firmware-qlogic firmware-realtek firmware-misc-nonfree
 atmel-firmware firmware-atheros firmware-brcm80211 firmware-iwlwifi firmware-libertas firmware-mediatek
 firmware-ti-connectivity
+firmware-intel-graphics firmware-amd-graphics intel-microcode amd64-microcode
 # Left out for their licence:
 #   firmware-ipw2x00   Intel allows passing it on only under an agreement each person accepts
 #   firmware-zd1211    under the GPL, but its source does not exist, so the GPL cannot be kept

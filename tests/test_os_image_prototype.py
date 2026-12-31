@@ -475,6 +475,10 @@ def test_network_firmware_is_in_with_its_licences_and_three_packages_are_not():
         "firmware-qlogic",
         "firmware-realtek",
         "firmware-ti-connectivity",
+        "firmware-intel-graphics",
+        "firmware-amd-graphics",
+        "intel-microcode",
+        "amd64-microcode",
     }
     assert set(listed) == expected
     for left_out in ("firmware-ipw2x00", "firmware-zd1211", "firmware-netronome"):
@@ -482,7 +486,7 @@ def test_network_firmware_is_in_with_its_licences_and_three_packages_are_not():
     sh = (ROOT / "scripts" / "os_image_root.sh").read_text(encoding="utf-8")
     assert "without its licence" in sh
     check = (ROOT / "scripts" / "iso_install_check.sh").read_text(encoding="utf-8")
-    assert "every network firmware package and its copyright file are installed" in check
+    assert "every firmware package and its copyright file are installed" in check
     assert "packaging/image/os-image/firmware" in check
 
 

@@ -104,8 +104,8 @@ def _now():
 def evaluate(candidate, review, hardware, observations):
     now = _now()
     today = now.date()
-    # Nightly is scheduled at 03:17 UTC. An unfinished run holds the review.
-    scheduled = today if (now.hour, now.minute) >= (3, 17) else today - timedelta(days=1)
+    # Nightly is scheduled at 02:40 UTC (.github/workflows/os-nightly.yml). An unfinished run holds the review.
+    scheduled = today if (now.hour, now.minute) >= (2, 40) else today - timedelta(days=1)
     review = resources.object_or_empty(review)
     if not resources.candidate_id(candidate) or review.get("candidate") != candidate:
         return ["candidate"]

@@ -7,6 +7,7 @@ the code lines that allocated the most.
 """
 
 import collections
+import ctypes
 import gc
 import os
 import sqlite3 as _std_sqlite3
@@ -15,12 +16,48 @@ import tracemalloc
 
 from backend.config import logger
 from backend.db_crypto import sqlite3
+from backend.ignored_errors import ignored
 
 SAMPLE_SECS = 600
 KEEP_SECS = 30 * 86400
 TRACE_FRAMES = 5
 _STARTED = time.time()
 _STATE = {"at": 0.0, "pruned": 0.0}
+_LIBC: ctypes.CDLL | None = None
+_LIBC_CHECKED = False
+
+
+def malloc_trim() -> bool:
+    """Returns freed glibc heap pages to the OS so burst high-water marks do not linger at idle."""
+    global _LIBC, _LIBC_CHECKED
+    if not _LIBC_CHECKED:
+        _LIBC_CHECKED = True
+        try:
+            libc = ctypes.CDLL("libc.so.6")
+            trim = libc.malloc_trim
+            trim.argtypes = [ctypes.c_size_t]
+            trim.restype = ctypes.c_int
+            _LIBC = libc
+        except (OSError, AttributeError):
+            ignored("backend.services.memory_watch.malloc_trim")
+            _LIBC = None
+    if _LIBC is None:
+        return False
+    try:
+        return bool(_LIBC.malloc_trim(0))
+    except (OSError, ctypes.ArgumentError):
+        ignored("backend.services.memory_watch.malloc_trim")
+        return False
+
+
+def reclaim_idle_memory(*, sweep_sqlite: bool = True) -> bool:
+    """Sweeps idle SQLite pools, collects Python cycles, and trims freed glibc arenas."""
+    if sweep_sqlite:
+        from backend import sqlite_conn
+
+        sqlite_conn.sweep_idle_ro_pools()
+    gc.collect()
+    return malloc_trim()
 
 
 def read_status(path: str = "/proc/self/status") -> dict[str, int]:
@@ -51,6 +88,7 @@ def sample(now: float | None = None, read=current) -> dict | None:
     if now - _STATE["at"] < SAMPLE_SECS:
         return None
     _STATE["at"] = now
+    reclaim_idle_memory()
     row = read(now)
     try:
         with history_session() as conn:

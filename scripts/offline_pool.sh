@@ -93,13 +93,13 @@ cat > "$work/debian.sources" <<SRC
 Types: deb
 URIs: $DEBIAN
 Suites: trixie trixie-updates
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: $KEYS
 
 Types: deb
 URIs: $SECURITY
 Suites: trixie-security
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: $KEYS
 SRC
 conf "$work/debian.sources" "$work/lists" > "$work/apt.conf"
@@ -229,7 +229,7 @@ index_files() {  # index_files <folder> <suite> <server>
   d=$out/$1/dists/$2
   mkdir -p "$d"
   cp "$(lists "$3" "$2")" "$d/InRelease"
-  for comp in main contrib non-free-firmware; do
+  for comp in main contrib non-free non-free-firmware; do
     sum=$(awk -v f="$comp/binary-amd64/Packages.xz" '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == f { print $1; exit }' "$d/InRelease")
     [ -n "$sum" ] || die "Debian's $2 list names no $comp/binary-amd64/Packages.xz"
     mkdir -p "$d/$comp/binary-amd64"
@@ -251,7 +251,7 @@ cat > "$work/medium.sources" <<SRC
 Types: deb
 URIs: file:$out/debian
 Suites: trixie
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: $KEYS
 By-Hash: no
 Languages: none
@@ -259,7 +259,7 @@ Languages: none
 Types: deb
 URIs: file:$out/debian
 Suites: trixie-updates
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: $KEYS
 By-Hash: no
 Languages: none
@@ -268,7 +268,7 @@ Check-Valid-Until: no
 Types: deb
 URIs: file:$out/debian-security
 Suites: trixie-security
-Components: main contrib non-free-firmware
+Components: main contrib non-free non-free-firmware
 Signed-By: $KEYS
 By-Hash: no
 Languages: none

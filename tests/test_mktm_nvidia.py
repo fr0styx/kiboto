@@ -89,7 +89,10 @@ def test_off_by_default_with_the_commands_by_hand(sysfs, tmp_path, managed):
     cmds = st["commands"]
     assert "Suites: forky forky-updates" in cmds[0] and "Components: non-free" in cmds[0]
     assert cmds[0].endswith("sudo tee /etc/apt/sources.list.d/kiboto-nvidia.sources")
-    assert cmds[-1] == "sudo apt-get install -y nvidia-kernel-dkms nvidia-driver firmware-misc-nonfree"
+    assert any("nvidia-container-toolkit-keyring.gpg" in c for c in cmds)
+    assert any("nvidia-container-toolkit" in c and "linux-headers-amd64" in c for c in cmds)
+    assert "sudo nvidia-ctk runtime configure --runtime=docker" in cmds
+    assert cmds[-1] == "sudo systemctl restart docker"
     assert not any("reboot" in c for c in cmds)  # the person restarts the NAS; Kiboto never does
     assert st["docs"].endswith("HARDWARE.md#nvidia-graphics-cards")
 
@@ -166,24 +169,86 @@ def test_start_goes_through_the_door_with_on_only(door_fake):
     assert fake.calls == [("packages.nvidia", {"on": True}), ("packages.nvidia", {"on": False})]
 
 
+def _fake_pgp_armored(body: bytes | None = None, *, new_format: bool = False) -> tuple[bytes, str]:
+    import base64
+    import hashlib
+
+    key_body = body or (b"\x04\x5a\xcd\x58\x31\x01" + b"\x11" * 16)
+    plen = len(key_body)
+    if new_format:
+        raw = bytes([0xC6, plen]) + key_body
+    else:
+        raw = b"\x99" + plen.to_bytes(2, "big") + key_body
+    fpr = hashlib.sha1(b"\x99" + plen.to_bytes(2, "big") + key_body).hexdigest().upper()
+    b64 = base64.b64encode(raw).decode("ascii")
+    armored = f"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n{b64}\n=AAAA\n-----END PGP PUBLIC KEY BLOCK-----\n".encode()
+    return armored, fpr
+
+
 def test_the_unit_installs_exactly_the_fixed_list(tmp_path, monkeypatch):
     monkeypatch.setattr(nvidia_driver, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(secure_boot, "on", lambda efivars=None: False)
+    armored, fpr = _fake_pgp_armored()
+    monkeypatch.setattr(nvidia_driver, "TOOLKIT_KEY_FPR", fpr)
     src, rel = tmp_path / "kiboto-nvidia.sources", tmp_path / "os-release"
+    tk_src = tmp_path / "kiboto-nvidia-container-toolkit.sources"
+    keyring = tmp_path / "nvidia-container-toolkit-keyring.gpg"
+    dpkg_info = tmp_path / "dpkg"
+    dpkg_info.mkdir()
     rel.write_text("VERSION_CODENAME=trixie\n")
-    run = Runner()
-    done = nvidia_driver.apply(True, run, str(src), str(rel))
+
+    run = Runner(active=True)
+    done = nvidia_driver.apply(
+        True,
+        run,
+        str(src),
+        str(rel),
+        toolkit_sources_path=str(tk_src),
+        keyring_path=str(keyring),
+        dpkg_info=str(dpkg_info),
+        fetch_key=lambda _u: armored,
+    )
     assert done["result"] == "done" and "Components: non-free\n" in src.read_text()
     assert oct(src.stat().st_mode & 0o777) == "0o644"
+    assert tk_src.exists() and f"Signed-By: {keyring}" in tk_src.read_text()
+    assert keyring.exists() and oct(keyring.stat().st_mode & 0o777) == "0o644"
     assert run.seen[0] == ["apt-get", "update", "-qq"]
-    assert run.seen[1][-3:] == list(nvidia_driver.PACKAGES) and run.seen[1][:4] == ["apt-get", "install", "-y", "-qq"]
+    assert run.seen[1][:4] == ["apt-get", "install", "-y", "-qq"]
+    assert list(nvidia_driver.PACKAGES) + [nvidia_driver.TOOLKIT_PACKAGE] == run.seen[1][-4:]
+    assert nvidia_driver.HEADERS in run.seen[1]
+    assert ["nvidia-ctk", "runtime", "configure", "--runtime=docker"] in run.seen
+    assert ["systemctl", "restart", "docker"] in run.seen
     assert nvidia_driver.last()["action"] == "install"
 
+    # Removal takes back driver + toolkit (when installed) and cleans up all added source/keyring files
+    (dpkg_info / f"{nvidia_driver.TOOLKIT_PACKAGE}.list").write_text("")
     run = Runner()
-    assert nvidia_driver.apply(False, run, str(src), str(rel))["result"] == "done"
-    assert run.seen[0][:2] == ["apt-get", "remove"] and run.seen[0][-2:] == list(nvidia_driver.REMOVE)
-    assert not src.exists() and run.seen[-1] == ["apt-get", "update", "-qq"]
+    assert (
+        nvidia_driver.apply(
+            False,
+            run,
+            str(src),
+            str(rel),
+            toolkit_sources_path=str(tk_src),
+            keyring_path=str(keyring),
+            dpkg_info=str(dpkg_info),
+        )["result"]
+        == "done"
+    )
+    assert run.seen[0][:2] == ["apt-get", "remove"]
+    assert run.seen[0][-3:] == [*nvidia_driver.REMOVE, nvidia_driver.TOOLKIT_PACKAGE]
+    assert not src.exists() and not tk_src.exists() and not keyring.exists()
+    assert run.seen[-1] == ["apt-get", "update", "-qq"]
 
-    failed = nvidia_driver.apply(True, Runner(fail=("install",)), str(src), str(rel))
+    failed = nvidia_driver.apply(
+        True,
+        Runner(fail=("install",)),
+        str(src),
+        str(rel),
+        toolkit_sources_path=str(tk_src),
+        keyring_path=str(keyring),
+        fetch_key=lambda _u: armored,
+    )
     assert failed["result"] == "failed" and "Unable to locate" in failed["error"]
     assert json.loads((tmp_path / "nvidia_driver_result.json").read_text())["result"] == "failed"
     monkeypatch.setattr(runtime, "managed_host", lambda: True)
@@ -192,6 +257,83 @@ def test_the_unit_installs_exactly_the_fixed_list(tmp_path, monkeypatch):
     _dev(sysfs, "0000:01:00.0", "10de", "030000", "2504", "nouveau")
     assert "Unable to locate" in _status(sysfs, tmp_path)["failed"]
     assert _status(sysfs, tmp_path, have=("nvidia-kernel-dkms",))["failed"] == ""  # installed by hand since
+
+
+def test_toolkit_key_verification_rejects_bad_keys_and_urls(tmp_path, monkeypatch):
+    monkeypatch.setattr(nvidia_driver, "DATA_DIR", str(tmp_path))
+    armored_new, fpr_new = _fake_pgp_armored(new_format=True)
+    assert nvidia_driver._dearmor_and_verify_key(armored_new, expected_fpr=fpr_new)
+    with pytest.raises(ValueError, match="mismatch"):
+        nvidia_driver._dearmor_and_verify_key(armored_new, expected_fpr="0" * 40)
+    with pytest.raises(ValueError, match="empty"):
+        nvidia_driver._dearmor_and_verify_key(b"not a key")
+    with pytest.raises(ValueError, match="Unexpected"):
+        nvidia_driver._fetch_toolkit_key("https://evil.example/key")
+    src, rel = tmp_path / "s.sources", tmp_path / "os-release"
+    rel.write_text("VERSION_CODENAME=trixie\n")
+    res = nvidia_driver.apply(
+        True,
+        Runner(),
+        str(src),
+        str(rel),
+        toolkit_sources_path=str(tmp_path / "tk.sources"),
+        keyring_path=str(tmp_path / "tk.gpg"),
+        fetch_key=lambda _u: b"bad",
+    )
+    assert res["result"] == "failed" and "signing key" in res["error"]
+
+
+def test_standalone_secure_boot_mok_enrolls_without_zfs(tmp_path, monkeypatch):
+    monkeypatch.setattr(nvidia_driver, "DATA_DIR", str(tmp_path))
+    mok_key = tmp_path / "mok.pub"
+    monkeypatch.setattr(secure_boot, "KEY", str(mok_key))
+    monkeypatch.setattr(secure_boot, "on", lambda efivars=None: True)
+    monkeypatch.setattr(secure_boot, "waiting", lambda: False)
+    enrolled = []
+    monkeypatch.setattr(secure_boot, "start_enrolling", lambda do: enrolled.append(True) or True)
+
+    seen = []
+
+    def runner(cmd, timeout=60):
+        seen.append(cmd)
+        if cmd == ["dkms", "generate_mok"]:
+            mok_key.write_bytes(b"mok")
+            return 0, ""
+        if cmd[:2] == ["mokutil", "--test-key"]:
+            return 1, "not enrolled"
+        return 0, ""
+
+    assert nvidia_driver._ensure_secure_boot_mok(runner) == ""
+    assert ["dkms", "generate_mok"] in seen
+    assert enrolled == [True]
+
+    # Already enrolled: nothing queued
+    enrolled.clear()
+    assert nvidia_driver._ensure_secure_boot_mok(lambda cmd, timeout=60: (0, "already enrolled")) == ""
+    assert enrolled == []
+
+    # Stale request revoked before re-enrolling
+    revoked = []
+    monkeypatch.setattr(secure_boot, "start_enrolling", lambda do: False)
+    err = nvidia_driver._ensure_secure_boot_mok(
+        lambda cmd, timeout=60: (
+            (revoked.append(cmd) or (0, "enrollment request"))
+            if cmd[:2] == ["mokutil", "--test-key"]
+            else (revoked.append(cmd) or (0, ""))
+        )
+    )
+    assert "could not be queued" in err
+    assert ["mokutil", "--revoke-import"] in revoked
+
+    # Missing MOK key when dkms generate_mok fails
+    mok_key.unlink()
+    assert "no signing key" in nvidia_driver._ensure_secure_boot_mok(lambda cmd, timeout=60: (1, "boom"))
+
+    # Docker runtime configure failure and restart failure
+    assert "configure failed" in nvidia_driver._configure_docker_runtime(lambda cmd, timeout=60: (1, ""))
+    assert "restart failed" in nvidia_driver._configure_docker_runtime(
+        lambda cmd, timeout=60: (0, "") if cmd[0] == "nvidia-ctk" or cmd[1] == "is-active" else (1, "")
+    )
 
 
 def test_main_takes_install_or_remove_only(monkeypatch):

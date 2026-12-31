@@ -31,7 +31,8 @@ vi.mock('../toast.js', () => ({
   },
 }));
 
-const { renderGraphics, driverStatus, secureBootNote } = await import('../components/management/nvidia-driver.js');
+const { renderGraphics, driverStatus, driverLabel, secureBootNote } =
+  await import('../components/management/nvidia-driver.js');
 
 const CARD = { slot: '0000:01:00.0', pci_id: '10de:2504', driver: 'nouveau' };
 const OS = {
@@ -64,10 +65,13 @@ describe('Graphics: NVIDIA driver switch', () => {
     const btn = /** @type {HTMLButtonElement} */ (mount.querySelector('.nvd-toggle'));
     expect(btn.disabled).toBe(false);
     expect(btn.getAttribute('aria-pressed')).toBe('false');
-    expect(mount.querySelector('#nvd-status')?.textContent).toContain('nouveau');
+    expect(mount.querySelector('#nvd-status')?.textContent).toContain('built-in open driver');
+    expect(mount.querySelector('#nvd-status')?.textContent).not.toContain('nouveau');
     expect(mount.querySelector('.nvd-hand summary')?.textContent).toContain('by hand');
     expect(mount.querySelector('.nvd-cmds')?.textContent).toBe(OS.commands.join('\n'));
-    expect(mount.querySelector('.nvd-cards')?.textContent).toContain('10de:2504');
+    expect(mount.querySelector('.nvd-cards')?.textContent).toContain('Debian open driver');
+    expect(mount.querySelector('.nvd-cards')?.textContent).not.toContain('10de:2504');
+    expect(mount.querySelector('.nvd-cards li')?.getAttribute('title')).toContain('10de:2504');
     const link = /** @type {HTMLAnchorElement} */ (mount.querySelector('.nvd-docs'));
     expect(link.href).toBe(OS.docs);
     expect(link.rel).toContain('noopener');
@@ -116,11 +120,16 @@ describe('Graphics: NVIDIA driver switch', () => {
     expect(mount.querySelector('.nvd-toggle')?.getAttribute('aria-pressed')).toBe('true');
     expect(mount.querySelector('#nvd-status')?.textContent).toContain('never restarts');
     expect(mount.querySelector('.nvd-cmds')).toBeNull();
-    expect(mount.textContent).toContain('DKMS signs the driver');
+    expect(mount.textContent).toContain("this machine's own key");
+    expect(mount.textContent).not.toContain('ZFS');
+    expect(mount.textContent).not.toContain('DKMS');
   });
 
-  it('says what the status and Secure Boot lines mean', () => {
+  it('says what the status, driver label and Secure Boot lines mean', () => {
     expect(driverStatus({ in_use: true })).toContain("NVIDIA's own driver");
+    expect(driverLabel('nvidia')).toBe('NVIDIA');
+    expect(driverLabel('nouveau')).toBe('Debian open driver');
+    expect(driverLabel('')).toBe('none');
     expect(secureBootNote('waiting')).toContain('enrolled');
     expect(secureBootNote('off')).toBe('');
   });

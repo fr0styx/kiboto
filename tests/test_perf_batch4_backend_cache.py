@@ -622,3 +622,18 @@ def test_catalog_logo_and_avatar_preset_etags_return_304(monkeypatch):
     assert a1.status_code == 200 and a1.headers.get("etag")
     a2 = client.get(f"/api/auth/avatar-presets/{preset_id}", headers={"If-None-Match": a1.headers["etag"]})
     assert a2.status_code == 304
+
+
+def test_sqlite_sweep_idle_ro_pools_closes_expired(tmp_path):
+    db_file = tmp_path / "history.db"
+    c = sqlite3.connect(str(db_file))
+    c.execute("CREATE TABLE m (v INT)")
+    c.commit()
+    c.close()
+
+    sqlite_conn.close_ro_pools()
+    with sqlite_conn.pooled_readonly("history", str(db_file)) as conn:
+        assert conn.execute("PRAGMA mmap_size;").fetchone()[0] == 0
+        assert conn.execute("PRAGMA cache_size;").fetchone()[0] == -4000
+    assert sqlite_conn.sweep_idle_ro_pools(now=time.monotonic() + sqlite_conn.RO_POOL_IDLE_SECS + 5) == 1
+    assert sqlite_conn.sweep_idle_ro_pools(now=time.monotonic() + sqlite_conn.RO_POOL_IDLE_SECS + 10) == 0
