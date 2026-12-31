@@ -32,14 +32,18 @@ the two containers differ (backend/services/docker_box.py).
 
 import asyncio
 import contextlib
+import grp
 import hashlib
 import hmac
 import json
 import logging
 import os
+import pwd
 import re
 import secrets
+import socket
 import stat
+import struct
 import time
 import urllib.parse
 from collections.abc import Callable
@@ -48,6 +52,7 @@ from typing import Any
 from backend import legacy_names
 
 logger = logging.getLogger("Kiboto.docker_proxy")
+USER = "kiboto"
 UPSTREAM = legacy_names.getenv("KIBOTO_DOCKER_UPSTREAM", "/var/run/docker.sock")
 LISTEN = legacy_names.getenv("KIBOTO_DOCKER_PROXY_SOCK", "/run/kiboto/docker.sock")
 ELEVATED_HEADER = "x-kiboto-elevated"
@@ -1215,9 +1220,45 @@ def _forward_head(out_lines: list[str], forward: bytes | None) -> list[str]:
     return [out_lines[0], *kept, f"Content-Length: {len(forward)}"]
 
 
-async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter, upstream: str = UPSTREAM) -> None:
+def allowed_uids() -> set[int]:
+    """UIDs permitted to connect: root, the kiboto web user, and this process's own euid."""
+    uids = {0, os.geteuid()}
+    try:
+        uids.add(pwd.getpwnam(USER).pw_uid)
+    except KeyError:
+        logger.debug("docker_proxy: no %s user yet", USER)
+    return uids
+
+
+def peer_uid(sock: socket.socket) -> int | None:
+    """Peer UID via SO_PEERCRED on Unix sockets, or None when unsupported by the OS."""
+    if not hasattr(socket, "SO_PEERCRED"):
+        return None
+    creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+    _pid, uid, _gid = struct.unpack("3i", creds)
+    return uid
+
+
+async def handle(
+    client_r: asyncio.StreamReader,
+    client_w: asyncio.StreamWriter,
+    upstream: str = UPSTREAM,
+    allowed: set[int] | None = None,
+) -> None:
     up_w = None
     try:
+        sock = client_w.get_extra_info("socket")
+        if sock is not None and hasattr(sock, "getsockopt"):
+            uid = peer_uid(sock)
+            if uid is not None:
+                uids = allowed if allowed is not None else allowed_uids()
+                if uid not in uids:
+                    uids = allowed_uids()
+                if uid not in uids:
+                    logger.warning("docker_proxy: refused connection from uid %s", uid)
+                    client_w.write(_refusal(403, "peer uid not allowed"))
+                    await client_w.drain()
+                    return
         try:
             head = await client_r.readuntil(b"\r\n\r\n")
         except (asyncio.IncompleteReadError, asyncio.LimitOverrunError):
@@ -1313,7 +1354,16 @@ async def serve(listen: str = LISTEN, upstream: str = UPSTREAM) -> asyncio.Abstr
     os.makedirs(os.path.dirname(listen), exist_ok=True)
     if os.path.exists(listen):
         os.unlink(listen)
-    server = await asyncio.start_unix_server(lambda r, w: handle(r, w, upstream), path=listen, limit=MAX_HEAD)
+    uids = allowed_uids()
+    old_umask = os.umask(0o117)
+    try:
+        server = await asyncio.start_unix_server(lambda r, w: handle(r, w, upstream, uids), path=listen, limit=MAX_HEAD)
+    finally:
+        os.umask(old_umask)
+    try:
+        os.lchown(listen, -1, grp.getgrnam(USER).gr_gid)
+    except (KeyError, PermissionError, OSError):
+        logger.debug("docker_proxy: socket group unchanged")
     os.chmod(listen, 0o660)
     return server
 
