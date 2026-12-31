@@ -1234,8 +1234,8 @@ def peer_uid(sock: socket.socket) -> int | None:
     """Peer UID via SO_PEERCRED on Unix sockets, or None when unsupported by the OS."""
     if not hasattr(socket, "SO_PEERCRED"):
         return None
-    creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-    _pid, uid, _gid = struct.unpack("3i", creds)
+    creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
+    _pid, uid, _gid = struct.unpack("iII", creds)
     return uid
 
 
@@ -1350,8 +1350,24 @@ async def handle(
                 logger.debug("docker_proxy: connection closed early", exc_info=True)
 
 
+def _ensure_socket_dir(parent: str) -> None:
+    """Ensures the socket's parent directory exists with 0750 root:kiboto permissions (skips shared dirs)."""
+    if not parent:
+        return
+    os.makedirs(parent, mode=0o750, exist_ok=True)
+    norm = os.path.normpath(parent)
+    if norm in ("/", "/tmp", "/var/tmp", "/run") or (os.lstat(norm).st_mode & stat.S_ISVTX):
+        return
+    try:
+        os.lchown(norm, -1, grp.getgrnam(USER).gr_gid)
+    except (KeyError, PermissionError, OSError):
+        logger.debug("docker_proxy: socket parent directory group unchanged: %s", norm)
+    with contextlib.suppress(PermissionError, OSError):
+        os.chmod(norm, 0o750)
+
+
 async def serve(listen: str = LISTEN, upstream: str = UPSTREAM) -> asyncio.AbstractServer:
-    os.makedirs(os.path.dirname(listen), exist_ok=True)
+    _ensure_socket_dir(os.path.dirname(listen))
     if os.path.exists(listen):
         os.unlink(listen)
     uids = allowed_uids()

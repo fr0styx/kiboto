@@ -42,7 +42,7 @@ AUDIT_BACKUPS = 2
 MAX_REQUEST = 64 * 1024
 MAX_CONCURRENT_REQUESTS = 32
 MAX_NESTING_DEPTH = 8
-MAX_COLLECTION_ITEMS = 1024
+MAX_COLLECTION_ITEMS = 4096
 USER = "kiboto"  # the user the web process will run as
 _AUDIT_LOCK = threading.RLock()
 _UNEXPECTED_ERRORS = (
@@ -1194,18 +1194,22 @@ def _dmesg(max_lines: int) -> dict[str, Any]:
     return kernel_telemetry.dmesg_here(max(1, min(int(max_lines), 1000)))
 
 
-def _is_board_handback(hw: str, channel: str, value: int) -> bool:
-    """True when restoring a remembered non-manual board mode (enable >= 2) during fan hand-back."""
+def _is_board_handback(hw: str, channel: str, is_enable: bool, value: int) -> bool:
+    """True when restoring a remembered board mode or fixed speed from fan_modes.json during hand-back."""
     from backend.fsutil import read_json
     from backend.hardware import fan_board
 
-    if value < 2:
-        return False
     saved = read_json(fan_board.modes_file(), {})
     if not isinstance(saved, dict):
         return False
     entry = saved.get(fan_board._key(hw, channel))
-    return isinstance(entry, dict) and str(entry.get("enable") or "") == str(value)
+    if not isinstance(entry, dict):
+        return False
+    saved_enable = str(entry.get("enable") or "")
+    saved_pwm = str(entry.get("pwm") or "")
+    if is_enable:
+        return saved_enable.isdigit() and int(saved_enable) >= 1 and int(saved_enable) == value
+    return saved_enable == "1" and saved_pwm.isdigit() and int(saved_pwm) == value
 
 
 def _fan_file(path: str, value: int) -> bool:
@@ -1220,14 +1224,15 @@ def _fan_file(path: str, value: int) -> bool:
     fname = os.path.basename(path)
     is_enable = fname.endswith("_enable")
     channel = fname[:-7] if is_enable else fname
-    driven = fan_board.driven(fans.known_board(hw))
-    if driven is not None and channel not in driven:
-        if not (is_enable and _is_board_handback(hw, channel, value)):
-            raise ValueError(f"fan channel {channel} is not driven on this board")
+    # CPU fan (pwm3) floor is enforced unconditionally across every board regardless of fan_state.json
     if fname == "pwm3" and value < FAN_MIN_PWM:
         raise ValueError(f"CPU fan (pwm3) PWM must be at least {FAN_MIN_PWM}")
-    if fname == "pwm3_enable" and driven is None and value < 2:
-        raise ValueError("CPU fan (pwm3) must remain under firmware control")
+    if fname == "pwm3_enable" and value < 1:
+        raise ValueError("CPU fan (pwm3) enable must be at least 1")
+    driven = fan_board.driven(fans.known_board(hw))
+    if driven is not None and channel not in driven:
+        if not _is_board_handback(hw, channel, is_enable, value):
+            raise ValueError(f"fan channel {channel} is not driven on this board")
     return bool(fans._write_sysfs(path, value))
 
 
@@ -2773,8 +2778,8 @@ def allowed_uids() -> set[int]:
 
 
 def peer_uid(conn: socket.socket) -> int:
-    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-    _pid, uid, _gid = struct.unpack("3i", creds)
+    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
+    _pid, uid, _gid = struct.unpack("iII", creds)
     return uid
 
 
@@ -2814,9 +2819,25 @@ def _serve_one(conn: socket.socket, uids: set[int]) -> None:
             logger.warning("[Door] %s finished after its caller had gone; the answer was not sent", name)
 
 
+def _ensure_socket_dir(parent: str) -> None:
+    """Ensures the socket's parent directory exists with 0750 root:kiboto permissions (skips shared dirs)."""
+    if not parent:
+        return
+    os.makedirs(parent, mode=0o750, exist_ok=True)
+    norm = os.path.normpath(parent)
+    if norm in ("/", "/tmp", "/var/tmp", "/run") or (os.lstat(norm).st_mode & stat.S_ISVTX):
+        return
+    try:
+        os.lchown(norm, 0, grp.getgrnam(USER).gr_gid)
+    except (KeyError, PermissionError, OSError):
+        logger.debug("[Door] socket parent directory group unchanged: %s", norm)
+    with contextlib.suppress(PermissionError, OSError):
+        os.chmod(norm, 0o750)
+
+
 def listen(path: str = door.SOCK) -> socket.socket:
     """The listening socket: only its owner and the web process's group may connect."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    _ensure_socket_dir(os.path.dirname(path))
     if os.path.exists(path):
         os.remove(path)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -2841,9 +2862,9 @@ def _serve_bounded(conn: socket.socket, uids: set[int], sem: threading.BoundedSe
         sem.release()
 
 
-def serve(path: str = door.SOCK, rounds: int | None = None) -> None:
+def serve(path: str = door.SOCK, rounds: int | None = None, *, server: socket.socket | None = None) -> None:
     """Answers requests until stopped; `rounds` ends it after that many connections (tests)."""
-    server = listen(path)
+    server = server if server is not None else listen(path)
     uids = allowed_uids()
     sem = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
     logger.info("[Door] open on %s for uids %s", path, sorted(uids))
@@ -3094,6 +3115,8 @@ def main() -> int:
     samba_private_at_start()
     samba_logs_at_start()
     people_accounts_at_start()
+    # Bind the listening socket before launching daemon threads so os.umask(0o117) runs single-threaded
+    prebound = listen() if serve is _REAL_SERVE else None
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
     threading.Thread(target=short_address_at_start, name="ShortAddress", daemon=True).start()
     from backend.services import machine_forwarding
@@ -3105,8 +3128,14 @@ def main() -> int:
         threading.Thread(target=keep_docker_proxy, name="DockerProxy", daemon=True).start()
     threading.Thread(target=fan_watchdog, name="FanWatchdog", daemon=True).start()
     threading.Thread(target=watch_unfinished_updates, name="UpdateWatch", daemon=True).start()
-    serve()
+    if prebound is not None:
+        serve(server=prebound)
+    else:
+        serve()
     return 0
+
+
+_REAL_SERVE = serve
 
 
 if __name__ == "__main__":

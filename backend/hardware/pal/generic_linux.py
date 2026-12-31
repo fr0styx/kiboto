@@ -1872,7 +1872,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         follows the pool's new name, as root's does in the door."""
         res = _through_door("storage.rename_pool", self._rename_pool_here, pool_id=pool_id, new_name=new_name)
         if isinstance(res, dict) and res.get("status") == "renamed" and not door.inside():
-            old_n, new_n = str(res.get("pool_id") or pool_id), str(res.get("name") or new_name).strip()
+            old_n = str(res.get("old_name") or res.get("pool_id") or pool_id)
+            new_n = str(res.get("new_name") or res.get("name") or new_name).strip()
             with contextlib.suppress(OSError):  # the lock files beside the snapshots moved with the pool
                 worm_locks.web_rename_pool(old_n, new_n, _renamed_pool_folder(self, new_n, res))
         return res
@@ -1889,7 +1890,11 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 worm_locks.rename_pool(old_n, new_n, _renamed_pool_folder(self, new_n, res))
             from backend.hardware.pal import pool_encryption
 
-            pool_encryption.move_key(old_n, new_n)
+            try:
+                pool_encryption.move_key(old_n, new_n)
+            except (RuntimeError, ValueError, OSError) as e:
+                logger.warning("[PAL] Could not move saved key for renamed pool %s -> %s: %s", old_n, new_n, e)
+                res["key_move_error"] = str(e)
             if res.get("fs_type") == "zfs":
                 _restore_encrypted_zfs_after_rename(self._run_cmd, new_n, res)
         return res
