@@ -1,7 +1,7 @@
 """Tests for Kiboto OS v2.1.7 PR 3:
 1. Automatic kernel/apt boot-failure rollback watchdog on UEFI btrfs.
 2. Safe UUID-based foreign pool discovery and read-only non-ZFS import + allow_changes remount.
-3. pool_luks.change_key() / remove_key() on degraded mirrors and active spares.
+3. pool_luks.change_key() / remove_key() / check_key() & pool_key_rotation on degraded mirrors and active spares.
 4. Honest USB auto_backup guard on Kiboto OS.
 5. Plain-English error mapping for raw stderr leaks across host_ntp, zfs_aux, host_door, generic_linux.
 """
@@ -19,7 +19,17 @@ import pytest
 
 from backend import config, door
 from backend import main as app_main
-from backend.hardware.pal import generic_linux, pool_live, pool_luks, pool_probe, pool_registry, zfs_aux
+from backend.errors import SaidError
+from backend.hardware.pal import (
+    generic_linux,
+    pool_encryption,
+    pool_key_rotation,
+    pool_live,
+    pool_luks,
+    pool_probe,
+    pool_registry,
+    zfs_aux,
+)
 from backend.hardware.pal.generic_linux import GenericLinuxStorageAdapter
 from backend.services import boot_environments as be
 from backend.services import host_door, host_ntp, system_disk_start, usb_copy
@@ -110,7 +120,7 @@ class _GrubEnvRig:
 # ==============================================================================
 
 
-def test_once_block_includes_boot_trial_state_machine_and_manual_priority():
+def test_once_block_includes_boot_trial_state_machine_and_rolled_back_pin():
     cfg = be.once_block("EF01-2345")
     assert be.ONCE_MARK in cfg
     assert be.TRIAL_MARK in cfg
@@ -120,12 +130,14 @@ def test_once_block_includes_boot_trial_state_machine_and_manual_priority():
     assert f'if [ "${{{be.TRIAL_STATE_VAR}}}" = "pending" ]; then' in cfg
     assert f"set {be.TRIAL_STATE_VAR}=booting" in cfg
     assert f'elif [ "${{{be.TRIAL_STATE_VAR}}}" = "booting" ]; then' in cfg
-    assert f'set default="${{kiboto_more}}kiboto-boot-envs>${{{be.TRIAL_FALLBACK_VAR}}}"' in cfg
+    assert f'elif [ "${{{be.TRIAL_STATE_VAR}}}" = "rolled_back" ]; then' in cfg
+    # Both booting->rolled_back and rolled_back keep default pinned to the fallback entry
+    assert cfg.count(f'set default="${{kiboto_more}}kiboto-boot-envs>${{{be.TRIAL_FALLBACK_VAR}}}"') == 2
     assert f"set {be.TRIAL_STATE_VAR}=rolled_back" in cfg
     assert be.TRIAL_ENV in system_disk_start.KEEP_APART
 
 
-def test_pre_apt_snapshot_arms_trial_and_clear_confirms_boot(tmp_path):
+def test_pre_apt_snapshot_arms_trial_does_not_disarm_pending_and_clears_booting(tmp_path):
     top = _make_btrfs_disk(tmp_path)
     esp = tmp_path / "esp"
     esp.mkdir()
@@ -152,29 +164,70 @@ def test_pre_apt_snapshot_arms_trial_and_clear_confirms_boot(tmp_path):
     snap_name = res["name"]
     assert res["boot_trial"]["fallback"] == f"kiboto-be-{snap_name}"
 
-    state = be.read_boot_trial(rig, esp=str(esp))
-    assert state == {"state": "pending", "fallback": f"kiboto-be-{snap_name}", "copy": snap_name}
+    # Status exposes active boot_trial summary to the web UI
+    status = be.boot_environment_status(layout=layout, run_fn=rig, data_dir=str(data))
+    assert status["boot_trial"] == {"state": "pending", "copy": snap_name}
 
-    # Simulate GRUB flipping pending -> booting on first boot of new kernel
+    # Service restart before reboot MUST NOT disarm pending!
+    not_yet = be.clear_boot_trial(layout=layout, run_fn=rig, esp=str(esp), data_dir=str(data))
+    assert not_yet == {"cleared": False, "reason": "pending", "state": "pending"}
+    assert be.read_boot_trial(rig, esp=str(esp))["state"] == "pending"
+
+    # Simulate GRUB flipping pending -> booting on first real reboot into the new kernel
     trial_path = str(esp / be.TRIAL_ENV)
     rig.envs[trial_path][be.TRIAL_STATE_VAR] = "booting"
     assert be.read_boot_trial(rig, esp=str(esp))["state"] == "booting"
 
     # Healthy boot into @rootfs clears the trial permanently
-    cleared = be.clear_boot_trial(layout=layout, run_fn=rig, esp=str(esp))
+    cleared = be.clear_boot_trial(layout=layout, run_fn=rig, esp=str(esp), data_dir=str(data))
     assert cleared == {"cleared": True, "previous_state": "booting", "state": "ok"}
     assert rig.envs[trial_path][be.TRIAL_STATE_VAR] == "ok"
     assert be.TRIAL_FALLBACK_VAR not in rig.envs[trial_path]
+    assert be.boot_environment_status(layout=layout, run_fn=rig, data_dir=str(data))["boot_trial"] is None
 
     # Calling clear again when already ok is a clean no-op
-    again = be.clear_boot_trial(layout=layout, run_fn=rig, esp=str(esp))
+    again = be.clear_boot_trial(layout=layout, run_fn=rig, esp=str(esp), data_dir=str(data))
     assert again == {"cleared": False, "reason": "already_ok", "state": "ok"}
+
+
+def test_delete_copy_and_copies_to_clean_protect_armed_trial_fallback(tmp_path):
+    top = _make_btrfs_disk(tmp_path)
+    esp = tmp_path / "esp"
+    esp.mkdir()
+    grub = tmp_path / "42_kiboto_boot_envs"
+    data = tmp_path / "data"
+    data.mkdir()
+    rig = _GrubEnvRig(top, esp_uuid="EF01-2345")
+    layout = be.detect_root_layout(mounts_text=MOUNTS_UEFI, mdstat_text="")
+
+    # Create 7 snapshots on disk, arm the oldest as the active boot-trial fallback
+    names = []
+    for i in range(7):
+        name = f"@kiboto-pre-packages-2025110{i + 1}-000000"
+        shutil.copytree(top / "@rootfs", top / name)
+        (top / name / "etc" / "kiboto").mkdir(parents=True, exist_ok=True)
+        (top / name / be.MARK).write_text(
+            json.dumps({"name": name, "made_at": 1000.0 + i * 100, "kind": "apt", "before": "packages"})
+        )
+        names.append(name)
+    oldest = names[0]
+    assert be.arm_boot_trial(oldest, layout=layout, run_fn=rig, esp=str(esp), data_dir=str(data))["armed"] is True
+
+    # delete_copy refuses deleting the reserved rollback target
+    with pytest.raises(SaidError, match="automatic rollback target"):
+        be.delete_copy(oldest, layout=layout, run_fn=rig, esp=str(esp), top=str(top), grub_script_path=str(grub))
+
+    # copies_to_clean excludes the reserved rollback target even though it is oldest
+    cleanable = be.copies_to_clean(layout, run_fn=rig, esp=str(esp), top=str(top))
+    assert oldest not in cleanable and len(cleanable) == 2
 
 
 def test_boot_trial_noop_on_bios_encrypted_boot_and_preserves_rolled_back_in_copy(tmp_path):
     top = _make_btrfs_disk(tmp_path)
     esp = tmp_path / "esp"
     esp.mkdir()
+    data = tmp_path / "data"
+    data.mkdir()
     uefi_layout = be.detect_root_layout(mounts_text=MOUNTS_UEFI, mdstat_text="")
     apart_boot = be.detect_root_layout(mounts_text=MOUNTS_UEFI + "/dev/vda3 /boot ext4 rw 0 0\n", mdstat_text="")
     copy_layout = be.detect_root_layout(
@@ -202,13 +255,23 @@ def test_boot_trial_noop_on_bios_encrypted_boot_and_preserves_rolled_back_in_cop
     assert be.clear_boot_trial(layout=apart_boot, run_fn=rig, esp=str(esp))["reason"] == "unsupported"
     assert be.clear_boot_trial(layout=uefi_layout, run_fn=rig, esp=str(esp))["reason"] == "no_trial"
 
-    # Arm and simulate rollback boot (started_from_copy=True): clear_boot_trial preserves rolled_back
-    assert be.arm_boot_trial("@kiboto-pre-packages-1", layout=uefi_layout, run_fn=rig, esp=str(esp))["armed"] is True
+    # Arm and simulate rollback boot (started_from_copy=True): clear_boot_trial preserves rolled_back & notes status
+    assert (
+        be.arm_boot_trial("@kiboto-pre-packages-1", layout=uefi_layout, run_fn=rig, esp=str(esp), data_dir=str(data))[
+            "armed"
+        ]
+        is True
+    )
     trial_path = str(esp / be.TRIAL_ENV)
     rig.envs[trial_path][be.TRIAL_STATE_VAR] = "rolled_back"
-    kept = be.clear_boot_trial(layout=copy_layout, run_fn=rig, esp=str(esp))
+    kept = be.clear_boot_trial(layout=copy_layout, run_fn=rig, esp=str(esp), data_dir=str(data))
     assert kept == {"cleared": False, "reason": "started_from_copy", "state": "rolled_back"}
     assert rig.envs[trial_path][be.TRIAL_STATE_VAR] == "rolled_back"
+    assert be.noted_trial(str(data)) == {"state": "rolled_back", "copy": "@kiboto-pre-packages-1"}
+
+    # Explicitly booting back into @rootfs clears rolled_back -> ok
+    cleared_rb = be.clear_boot_trial(layout=uefi_layout, run_fn=rig, esp=str(esp), data_dir=str(data))
+    assert cleared_rb == {"cleared": True, "previous_state": "rolled_back", "state": "ok"}
 
     # Damaged trial.env returns {} safely on read
     Path(trial_path).write_bytes(b"corrupt")
@@ -227,7 +290,6 @@ def test_boot_trial_noop_on_bios_encrypted_boot_and_preserves_rolled_back_in_cop
     }
     assert be.clear_boot_trial(layout=uefi_layout, run_fn=rig_fail, esp=str(esp))["reason"] == "write_failed"
 
-    # Subprocess error on read/write is handled without crashing
     def raising_run(cmd):
         if cmd[:3] == ["findmnt", "-no", "UUID"]:
             return subprocess.CompletedProcess(cmd, 0, stdout="EF01-2345\n", stderr="")
@@ -246,18 +308,16 @@ def test_to_prune_protects_armed_trial_fallback_and_cli_and_door_confirm_boot(mo
     pruned = [c["name"] for c in be.to_prune(copies, keep=5, trial=oldest)]
     assert oldest not in pruned and len(pruned) == 2
 
-    # CLI confirm-boot + host_door op + main._confirm_boot_trial hook
     assert "boot.clear_trial" in host_door.OPERATIONS
     called = []
-    monkeypatch.setattr(be, "clear_boot_trial", lambda: called.append(True) or {"cleared": True, "state": "ok"})
+    monkeypatch.setattr(be, "clear_boot_trial", lambda **kw: called.append(kw) or {"cleared": True, "state": "ok"})
     assert host_door.OPERATIONS["boot.clear_trial"].run() == {"cleared": True, "state": "ok"}
     assert be.main(["boot_environments", "confirm-boot"]) == 0
     assert len(called) == 2
 
-    monkeypatch.setattr(be, "clear_boot_trial", lambda: (_ for _ in ()).throw(OSError("io")))
+    monkeypatch.setattr(be, "clear_boot_trial", lambda **kw: (_ for _ in ()).throw(OSError("io")))
     assert be.main(["boot_environments", "confirm-boot"]) == 0
 
-    # main._confirm_boot_trial when door is available vs unavailable vs raising DoorError
     via_calls = []
     monkeypatch.setattr(door, "available", lambda: True)
     monkeypatch.setattr(door, "via", lambda op, fn: via_calls.append(op) or {"cleared": True})
@@ -272,8 +332,51 @@ def test_to_prune_protects_armed_trial_fallback_and_cli_and_door_confirm_boot(mo
 
 
 # ==============================================================================
-# 2. Safe UUID-based foreign pool discovery & read-only import + allow_changes
+# 2. Safe UUID-based foreign pool discovery, guid validation, RO import & allow_changes
 # ==============================================================================
+
+
+def test_guid_flag_injection_and_trailing_newline_rejected(client, auth_headers, tmp_path, monkeypatch):
+    store = tmp_path / "storage"
+    store.mkdir()
+    monkeypatch.setattr(config, "POOL_PATH", str(store))
+    adapter = GenericLinuxStorageAdapter(pool_path=str(store))
+    adapter._run_cmd = lambda cmd: (0, "", "")
+
+    # Leading hyphen flag injection & trailing newline rejected in host_door._imported
+    for bad_fs, bad_guid in [
+        ("ext4", "-f0000000"),
+        ("ext4", "--option"),
+        ("ext4", f"{U2}\n"),
+        ("zfs", "4711\n"),
+        ("zfs", "-f"),
+        ("zfs", U2),  # hex UUID rejected for ZFS numeric GUID
+    ]:
+        with pytest.raises(ValueError):
+            host_door._imported(
+                {"pool_id": "vault", "fs_type": bad_fs, "guid": bad_guid, "target_mount": None, "force": False}
+            )
+
+    # Direct adapter _import_pool_here enforces strict fullmatch for both ZFS and non-ZFS
+    with pytest.raises(ValueError, match="numeric"):
+        adapter._import_pool_here("vault", fs_type="zfs", guid="-f")
+    with pytest.raises(ValueError, match="numeric"):
+        adapter._import_pool_here("vault", fs_type="zfs", guid="4711\n")
+    with pytest.raises(ValueError, match="hyphen"):
+        adapter._import_pool_here("-o", fs_type="zfs", guid="")
+    with pytest.raises(ValueError, match="valid format"):
+        adapter._import_pool_here("vault", fs_type="ext4", guid="-f1234567")
+    with pytest.raises(ValueError, match="valid format"):
+        adapter._import_pool_here("vault", fs_type="ext4", guid=f"{U2}\n")
+
+    # API Pydantic schema rejects leading hyphen and trailing newline with 422
+    for bad in ("-f1234567", "--evilflag", f"{U2}\n"):
+        r = client.post(
+            "/api/storage/pools/import",
+            json={"pool_id": "vault", "fs_type": "ext4", "guid": bad},
+            headers=auth_headers,
+        )
+        assert r.status_code == 422
 
 
 def test_pool_probe_foreign_filesystems_covers_btrfs_ext4_xfs_mdadm_and_excludes_system(monkeypatch, tmp_path):
@@ -382,11 +485,9 @@ def test_pool_probe_foreign_filesystems_covers_btrfs_ext4_xfs_mdadm_and_excludes
     assert by_uuid["55555555-0000-4000-8000-000000000005"]["md_array"] is True
     assert by_uuid["55555555-0000-4000-8000-000000000005"]["disks"] == ["/dev/md0"]
 
-    # Bad JSON / failing lsblk -> []
     assert pool_probe.foreign_filesystems(lambda cmd: (0, "not-json", "")) == []
     assert pool_probe.foreign_filesystems(lambda cmd: (1, "", "err")) == []
 
-    # XFS read-only probe fallback when kernel rejects norecovery
     seen_probe = []
 
     def probe_run(cmd):
@@ -406,7 +507,7 @@ def test_pool_probe_foreign_filesystems_covers_btrfs_ext4_xfs_mdadm_and_excludes
     assert any("ro,nosuid,nodev,noexec" in " ".join(c) for c in seen_probe)
 
 
-def test_discover_import_by_uuid_read_only_and_allow_changes_remount(tmp_path, monkeypatch):
+def test_discover_import_by_uuid_read_only_and_allow_changes_guards(tmp_path, monkeypatch):
     store = tmp_path / "storage"
     store.mkdir()
     monkeypatch.setattr(config, "POOL_PATH", str(store))
@@ -414,8 +515,8 @@ def test_discover_import_by_uuid_read_only_and_allow_changes_remount(tmp_path, m
     monkeypatch.setattr(pool_live, "system_uuids", lambda run: set())
     monkeypatch.setattr(pool_live, "system_devices", lambda run: set())
 
-    # Pre-register one ejected pool and present two foreign pools sharing label "Data" + one mdadm array
-    pool_registry.record("oldpool", "ext4", "single", U1, ["/dev/sdx"], str(store / "oldpool"))
+    # Register an ejected pool with uppercase UUID to verify case-insensitive deduplication
+    pool_registry.record("oldpool", "ext4", "single", U1.upper(), ["/dev/sdx"], str(store / "oldpool"))
     pool_registry.set_ejected("oldpool", True)
 
     lsblk_doc = {
@@ -424,7 +525,7 @@ def test_discover_import_by_uuid_read_only_and_allow_changes_remount(tmp_path, m
                 "path": "/dev/sdx",
                 "type": "disk",
                 "fstype": "ext4",
-                "uuid": U1,
+                "uuid": U1.lower(),
                 "label": "oldpool",
                 "mountpoints": [None],
             },
@@ -454,14 +555,15 @@ def test_discover_import_by_uuid_read_only_and_allow_changes_remount(tmp_path, m
     adapter._run_cmd = fake_run
 
     found = adapter._discover_here()
-    by_uuid = {d["uuid"]: d for d in found}
-    assert by_uuid[U1]["status"] == "EJECTED" and by_uuid[U1]["pool_id"] == "oldpool"
-    assert by_uuid[U2]["foreign"] is True and by_uuid[U2]["fs_type"] == "btrfs" and by_uuid[U2]["pool_id"] == "Data"
+    # Ejected pool matches exact legacy contract (no extra uuid key) and is NOT duplicated as foreign
+    assert {"pool_id": "oldpool", "fs_type": "ext4", "status": "EJECTED", "detachable": True} in found
+    foreign = {d["uuid"]: d for d in found if d.get("foreign")}
+    assert U1.lower() not in foreign
+    assert foreign[U2]["fs_type"] == "btrfs" and foreign[U2]["pool_id"] == "Data"
     assert (
-        by_uuid[U3]["foreign"] is True
-        and by_uuid[U3]["fs_type"] == "xfs"
-        and by_uuid[U3]["md_array"] is True
-        and by_uuid[U3]["pool_id"].startswith("Data_")
+        foreign[U3]["fs_type"] == "xfs"
+        and foreign[U3]["md_array"] is True
+        and foreign[U3]["pool_id"].startswith("Data_")
     )
 
     # Import foreign btrfs by UUID -> mounted read-only (ro,nosuid,nodev) via /dev/disk/by-uuid fallback
@@ -472,42 +574,47 @@ def test_discover_import_by_uuid_read_only_and_allow_changes_remount(tmp_path, m
     row = pool_registry.find("Data")
     assert row is not None and row["options"] == "ro" and row["uuid"] == U2
 
-    # Invalid UUID format is rejected
-    with pytest.raises(ValueError, match="valid format"):
-        adapter._import_pool_here("Bad", fs_type="ext4", guid="--evil-flag")
+    # Attach extra registry metadata (luks_copy) to verify set_options preserves it without wiping!
+    pool_registry.set_luks_copy("Data", {"slot": 0, "uuid": U3, "old": U2})
 
-    # _recorded_pool reports read_only=True, and allow_changes remounts rw,nosuid,nodev and clears "ro"
+    # Degraded btrfs pool MUST NOT be remounted writable by allow_changes
     monkeypatch.setattr(pool_registry, "is_there", lambda r, run: True)
-    pool = adapter._recorded_pool(row, {})
+    pool = adapter._recorded_pool(pool_registry.find("Data"), {})
     assert pool.read_only is True
-    monkeypatch.setattr(adapter, "resolve_pool", lambda pid: pool)
+    degraded_pool = pool.model_copy(update={"status": "DEGRADED"})
+    monkeypatch.setattr(adapter, "resolve_pool", lambda pid: degraded_pool)
+    with pytest.raises(RuntimeError, match="degraded"):
+        adapter._allow_changes_here("Data")
 
+    # Healthy foreign RO pool remounts rw,nosuid,nodev and preserves luks_copy via set_options()
+    healthy_pool = pool.model_copy(update={"status": "HEALTHY"})
+    monkeypatch.setattr(adapter, "resolve_pool", lambda pid: healthy_pool)
     allow_res = adapter._allow_changes_here("Data")
     assert allow_res == {"status": "writable", "pool_id": "Data"}
     assert ["mount", "-o", "remount,rw,nosuid,nodev", "--", str(store / "Data")] in calls
     updated_row = pool_registry.find("Data")
-    assert updated_row is not None and "ro" not in str(updated_row.get("options") or "").split(",")
+    assert updated_row is not None and updated_row["options"] == ""
+    assert updated_row.get("luks_copy") == {"slot": 0, "uuid": U3, "old": U2}
+    assert pool_registry.set_options("no-such-pool", "") is False
 
-    # Calling allow_changes again when already writable returns unchanged
+    # A pool forced read-only by kernel (not "ro" in registry options) is refused by allow_changes
+    kernel_ro_pool = pool.model_copy(update={"read_only": True, "status": "HEALTHY"})
+    monkeypatch.setattr(adapter, "resolve_pool", lambda pid: kernel_ro_pool)
+    with pytest.raises(RuntimeError, match="set read-only by the system"):
+        adapter._allow_changes_here("Data")
+
+    # Already writable pool returns unchanged
     pool_rw = adapter._recorded_pool(updated_row, {})
     assert pool_rw.read_only is False
     monkeypatch.setattr(adapter, "resolve_pool", lambda pid: pool_rw)
     assert adapter._allow_changes_here("Data") == {"status": "unchanged", "pool_id": "Data"}
 
     # Remount failure maps raw stderr to plain English
+    pool_registry.set_options("Data", "ro")
     adapter._run_cmd = lambda cmd: (32, "", "mount: /mnt: permission denied")
-    monkeypatch.setattr(adapter, "resolve_pool", lambda pid: pool)
+    monkeypatch.setattr(adapter, "resolve_pool", lambda pid: healthy_pool)
     with pytest.raises(RuntimeError, match="Permission was denied"):
         adapter._allow_changes_here("Data")
-
-    # host_door._imported accepts filesystem UUID for non-ZFS and rejects bad UUID
-    kw = {"pool_id": "Data", "fs_type": "xfs", "guid": U3, "target_mount": None, "force": False}
-    host_door._imported(kw)
-    assert kw["guid"] == U3
-    with pytest.raises(ValueError):
-        host_door._imported(
-            {"pool_id": "Data", "fs_type": "xfs", "guid": "../bad", "target_mount": None, "force": False}
-        )
 
 
 def test_api_storage_import_accepts_filesystem_uuid_guid(client, auth_headers, monkeypatch):
@@ -533,43 +640,67 @@ def test_api_storage_import_accepts_filesystem_uuid_guid(client, auth_headers, m
 
 
 # ==============================================================================
-# 3. pool_luks.change_key() on degraded mirrors & active spare
+# 3. pool_luks & pool_key_rotation on degraded mirrors & active spare
 # ==============================================================================
 
 
-def test_pool_luks_change_key_degraded_mirror_and_active_spare(tmp_path, monkeypatch):
+def test_pool_luks_and_key_rotation_on_degraded_mirror_and_active_spare(tmp_path, monkeypatch):
     by_uuid = tmp_path / "by-uuid"
     by_uuid.mkdir()
     monkeypatch.setattr(pool_luks, "BY_UUID", str(by_uuid))
     monkeypatch.setattr(pool_luks, "RUN_DIR", str(tmp_path / "run"))
 
-    # Only U1 and active spare U3 are present; mirror partner U2 is missing/degraded
-    (by_uuid / U1).write_text("")
+    # Drive 0 (U1) is MISSING; drive 1 (U2) and active spare (U3) are present!
+    (by_uuid / U2).write_text("")
     (by_uuid / U3).write_text("")
     row = {
         "name": "vault",
         "fs_type": "btrfs",
         "profile": "raid1",
         "luks": [U1, U2],
-        "luks_copy": {"slot": 1, "uuid": U3},
+        "luks_copy": {"slot": 0, "uuid": U3},
     }
     seen: list[tuple[list[str], str | None]] = []
 
     def ok_do(cmd, feed=None, timeout=60):
         seen.append((cmd, feed))
+        if cmd[:2] == ["cryptsetup", "open"] and "--test-passphrase" in cmd:
+            if "--verbose" in cmd:
+                slot = "1" if feed == "NEWKEY" else "0"
+                return 0, f"Key slot {slot} unlocked.\n", ""
+            return (0 if feed in ("OLDKEY", "NEWKEY") else 2), "", ""
         return 0, "", ""
 
-    res = pool_luks.change_key(row, "OLDKEY", "NEWKEY", ok_do, remove_old=True)
-    assert res == {"updated": [U1, U3], "skipped": [U2], "spare_updated": True}
-    added_devs = [c[3] for c, _ in seen if c[:2] == ["cryptsetup", "luksAddKey"]]
-    removed_devs = [c[3] for c, _ in seen if c[:2] == ["cryptsetup", "luksRemoveKey"]]
-    assert added_devs == [str(by_uuid / U1), str(by_uuid / U3)]
-    assert removed_devs == [str(by_uuid / U1), str(by_uuid / U3)]
+    # check_key checks first PRESENT target (U2) instead of missing U1
+    assert pool_luks.check_key(row, "OLDKEY", ok_do) is True
+    assert any(c[-1].endswith(U2) for c, _ in seen)
 
-    # remove_key also skips missing U2 cleanly
+    # Full two-step rotation via pool_key_rotation works across present member U2 + present spare U3
+    slots = pool_key_rotation.add_luks_key(row, "OLDKEY", "NEWKEY", ok_do)
+    assert set(slots) == {U2, U3}
+    rec = {"slots": slots, "cleared": []}
+    pool_key_rotation.remove_old_slots(row, rec, "NEWKEY", ok_do, lambda: None)
+    assert set(rec["cleared"]) == {U2, U3}
+    pool_key_rotation.remove_new_slots(row, rec, "OLDKEY", ok_do)
+
+    # pool_encryption.rotate_key_here allows rotation when active spare is present in BY_UUID
+    monkeypatch.setattr(pool_encryption, "encryption_status", lambda pid, do=None: (True, False))
+    monkeypatch.setattr(pool_encryption, "_settle_new_key", lambda pid, do: None)
+    monkeypatch.setattr(pool_encryption, "_luks_row", lambda pid: row)
+    monkeypatch.setattr(pool_encryption, "_old_luks_key", lambda pid, cur, do: "OLDKEY")
+    monkeypatch.setattr(pool_encryption, "_save_note", lambda pid, r: None)
+    monkeypatch.setattr(pool_key_rotation, "replacing", lambda r, do: False)
+    monkeypatch.setattr(pool_encryption.machine_key, "new_recovery_key", lambda: "NEWKEY")
+    rot_res = pool_encryption.rotate_key_here("vault", do=ok_do, current_key="OLDKEY")
+    assert rot_res["status"] == "pending"
+
+    # Direct change_key and remove_key return/handle updated, skipped, spare_updated
+    seen.clear()
+    res = pool_luks.change_key(row, "OLDKEY", "NEWKEY", ok_do, remove_old=True)
+    assert res == {"updated": [U2, U3], "skipped": [U1], "spare_updated": True}
     seen.clear()
     pool_luks.remove_key(row, "OLDKEY", ok_do)
-    assert [c[3] for c, _ in seen] == [str(by_uuid / U1), str(by_uuid / U3)]
+    assert [c[3] for c, _ in seen] == [str(by_uuid / U2), str(by_uuid / U3)]
 
     # Rollback when second present target fails luksAddKey
     rb_calls: list[tuple[list[str], str | None]] = []
@@ -582,11 +713,12 @@ def test_pool_luks_change_key_degraded_mirror_and_active_spare(tmp_path, monkeyp
 
     with pytest.raises(RuntimeError):
         pool_luks.change_key(row, "OLDKEY", "NEWKEY", fail_second, remove_old=True)
-    assert any(c[:2] == ["cryptsetup", "luksRemoveKey"] and c[3].endswith(U1) and f == "NEWKEY" for c, f in rb_calls)
+    assert any(c[:2] == ["cryptsetup", "luksRemoveKey"] and c[3].endswith(U2) and f == "NEWKEY" for c, f in rb_calls)
 
-    # Zero drives present raises clearly
-    (by_uuid / U1).unlink()
+    # Zero drives present returns False on check_key and raises clearly on change_key/remove_key
+    (by_uuid / U2).unlink()
     (by_uuid / U3).unlink()
+    assert pool_luks.check_key(row, "OLDKEY", ok_do) is False
     with pytest.raises(RuntimeError, match="None of the pool's drives is here"):
         pool_luks.change_key(row, "OLDKEY", "NEWKEY", ok_do)
     with pytest.raises(RuntimeError, match="None of the pool's drives is here"):
@@ -612,15 +744,11 @@ def test_usb_auto_backup_guard_on_kiboto_os(client, auth_headers, tmp_path, monk
     assert caps["auto_backup_supported"] is False
     assert "only mounted when you open them" in caps["auto_backup_reason"]
 
-    # Even if file had auto_backup=True, Kiboto OS reports False
     assert usb_copy.settings() == {"offer": True, "auto_backup": False}
-
-    # Saving offer=False still works, while enabling auto_backup=True fails clearly
     assert usb_copy.save_settings(offer=False) == {"offer": False, "auto_backup": False}
     with pytest.raises(ValueError, match="not available on Kiboto OS"):
         usb_copy.save_settings(auto_backup=True)
 
-    # API GET /api/usb/disks surfaces capability metadata, PUT rejects auto_backup=True with 409
     r_get = client.get("/api/usb/disks", headers=auth_headers)
     assert r_get.status_code == 200
     assert r_get.json()["auto_backup_supported"] is False
@@ -630,7 +758,6 @@ def test_usb_auto_backup_guard_on_kiboto_os(client, auth_headers, tmp_path, monk
     assert r_put.status_code == 409
     assert "Kiboto OS" in r_put.json()["detail"]
 
-    # Companion (unmanaged) still supports auto_backup
     monkeypatch.setattr(usb_copy.runtime, "managed_host", lambda: False)
     assert usb_copy.capabilities() == {"auto_backup_supported": True, "auto_backup_reason": ""}
 
@@ -743,6 +870,7 @@ def test_host_door_vm_tap_maps_raw_ip_stderr(raw, expected, monkeypatch):
         ("mount", "mount: permission denied", "Permission was denied"),
         ("mount", "mount: /dev/sdb: Input/output error", "disk read error"),
         ("mount", "kernel ext4_fill_super error -22", "could not be mounted"),
+        ("zfs_import", "cannot import 'vault': one or more devices is currently unavailable", "currently unavailable"),
         ("zfs_import", "zfs kernel ioctl fail -5", "could not be imported"),
         ("remount", "remount kernel err -30", "could not be switched to writable mode"),
     ],

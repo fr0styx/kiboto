@@ -350,6 +350,8 @@ def _friendly_storage_error(action: str, raw: str, pool_id: str) -> str:
     if any(k in low for k in ("i/o error", "input/output error")):
         return f"A disk read error occurred while opening '{pool_id}'."
     if action == "zfs_import":
+        if any(k in low for k in ("currently unavailable", "faulted", "missing", "corrupted data")):
+            return f"OpenZFS pool '{pool_id}' cannot be imported because one or more devices is currently unavailable."
         return f"OpenZFS pool '{pool_id}' could not be imported. Check the system logs for details."
     if action == "remount":
         return f"Pool '{pool_id}' could not be switched to writable mode. Check the system logs for details."
@@ -2440,26 +2442,25 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             mnt = pool.mountpoint
             if not mnt:
                 raise RuntimeError(f"{pool.name} is not mounted and could not be switched to writable mode.")
+            row = pool_registry.find(pool.id)
+            row_opts = [o.strip() for o in str((row or {}).get("options") or "").split(",") if o.strip()]
+            if pool.status == "DEGRADED" or "degraded" in row_opts:
+                raise RuntimeError(
+                    f"{pool.name} is degraded and cannot be switched to writable mode until its drives are healthy."
+                )
+            if row is not None and "ro" not in row_opts:
+                raise RuntimeError(
+                    f"{pool.name} was set read-only by the system and cannot be switched to writable mode here."
+                )
             remount_opts = "remount,rw," + pool_registry.safe_options()
             code, out, err = self._run_cmd(["mount", "-o", remount_opts, "--", mnt])
             if code != 0:
                 raw = (err or out or "").strip()
                 logger.warning("[Storage] remount rw failed for %s (%s): %s", pool.id, mnt, raw)
                 raise RuntimeError(_friendly_storage_error("remount", raw, pool.name))
-            row = pool_registry.find(pool.id)
             if row:
-                opts = ",".join(o for o in str(row.get("options") or "").split(",") if o and o.strip() != "ro")
-                pool_registry.record(
-                    row["name"],
-                    row["fs_type"],
-                    str(row.get("profile") or "single"),
-                    str(row.get("uuid") or ""),
-                    list(row.get("members") or []),
-                    str(row.get("mountpoint") or mnt),
-                    options=opts,
-                    origin=str(row.get("origin") or "imported"),
-                    luks=row.get("luks"),
-                )
+                opts = ",".join(o for o in row_opts if o != "ro")
+                pool_registry.set_options(pool.id, opts)
             return {"status": "writable", "pool_id": pool.id}
         own = os.path.join(self._pool_path, pool.id)
         outside = zfs_mounts_outside(pool.id, own, self._run_cmd)
@@ -2549,7 +2550,12 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             # A pool from elsewhere is opened for reading only and is not kept across a restart:
             # nothing on it changes until the person allows changes (allow_changes). Its datasets are
             # mounted without set-user-ID files or devices (DOOR-19), for this import only.
-            code, out, err = self._look_at(pool_id, guid or pool_id, force)
+            zfs_guid = str(guid or "")
+            if zfs_guid and not re.fullmatch(r"[0-9]{1,24}", zfs_guid):
+                raise ValueError("OpenZFS pool ID must be numeric.")
+            if not zfs_guid and str(pool_id).startswith("-"):
+                raise ValueError("OpenZFS pool name cannot start with a hyphen.")
+            code, out, err = self._look_at(pool_id, zfs_guid or pool_id, force)
             if code != 0:
                 why = (err or out).strip()
                 if not force and _used_elsewhere(why):
@@ -2587,8 +2593,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             made = not os.path.isdir(mnt) or (pool_rules.made_for_take_in(mnt) and pool_registry.unclaimed_folder(mnt))
             os.makedirs(mnt, exist_ok=True)
             pool_registry.protect(mnt, self._run_cmd)
-            fs_uuid = str(guid or "").strip()
-            if fs_uuid and not re.fullmatch(r"[0-9A-Fa-f-]{8,40}", fs_uuid):
+            fs_uuid = str(guid or "")
+            if fs_uuid and not re.fullmatch(r"[0-9A-Fa-f][0-9A-Fa-f-]{7,39}", fs_uuid):
                 raise ValueError("Filesystem UUID is not in a valid format.")
             # Foreign non-ZFS pools open read-only by default (matching ZFS import safety) until allow_changes.
             safe = ["-o", pool_registry.safe_options("ro")]  # DOOR-19
@@ -2673,27 +2679,21 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
         # a btrfs or ext4 pool that was ejected here can be found again by its record
         known_rows = pool_registry.load()
-        known_uuids = {str(r.get("uuid") or "") for r in known_rows if r.get("uuid")}
+        known_uuids = {str(r.get("uuid") or "").lower() for r in known_rows if r.get("uuid")}
         used_ids = {str(d.get("pool_id") or "") for d in discovered} | {str(r.get("name") or "") for r in known_rows}
         for row in known_rows:
             if row.get("ejected") and row["fs_type"] != "zfs" and row.get("uuid"):
                 code, _, _ = self._run_cmd(["blkid", "-U", row["uuid"]])
                 if code == 0:
                     discovered.append(
-                        {
-                            "pool_id": row["name"],
-                            "fs_type": row["fs_type"],
-                            "status": "EJECTED",
-                            "uuid": row["uuid"],
-                            "detachable": True,
-                        }
+                        {"pool_id": row["name"], "fs_type": row["fs_type"], "status": "EJECTED", "detachable": True}
                     )
                     used_ids.add(row["name"])
 
         # Unmounted foreign btrfs, ext4, xfs, and assembled mdadm filesystems off the system disk
         for item in pool_probe.foreign_filesystems(self._run_cmd):
             uuid = item["uuid"]
-            if uuid in known_uuids:
+            if uuid.lower() in known_uuids:
                 continue
             pid = _foreign_pool_id(item["label"], item["fs_type"], uuid, used_ids)
             used_ids.add(pid)

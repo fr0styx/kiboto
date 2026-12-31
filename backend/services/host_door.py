@@ -305,11 +305,11 @@ def _imported(kw: dict[str, Any]) -> None:
 
     pool_rules.pool_name(kw["pool_id"])
     guid_ok = (
-        re.match(r"^[0-9]{0,24}$", kw["guid"])
+        re.fullmatch(r"[0-9]{0,24}", kw["guid"])
         if kw["fs_type"] == "zfs"
-        else re.match(r"^(?:[0-9A-Fa-f-]{8,40})?$", kw["guid"])
+        else re.fullmatch(r"(?:[0-9A-Fa-f][0-9A-Fa-f-]{7,39})?", kw["guid"])
     )
-    if not re.match(r"^[a-z0-9]{1,16}$", kw["fs_type"]) or not guid_ok:
+    if not re.fullmatch(r"[a-z0-9]{1,16}", kw["fs_type"]) or not guid_ok:
         raise ValueError("fs_type and guid are as the pool list shows them")
     kw["target_mount"] = pool_rules.import_mount(kw["target_mount"])
     if kw["fs_type"] != "zfs":  # ZFS mounts where its pool says; the others on a folder the door makes
@@ -1711,7 +1711,7 @@ def _boot_cancel_once() -> dict[str, Any]:
 def _boot_clear_trial() -> dict[str, Any]:
     from backend.services import boot_environments
 
-    return boot_environments.clear_boot_trial()
+    return boot_environments.clear_boot_trial(data_dir=DATA_DIR)
 
 
 def _boot_delete_copy(name: str) -> dict[str, Any]:

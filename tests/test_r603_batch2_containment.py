@@ -248,6 +248,11 @@ def test_pool_encryption_per_pool_mount_and_luks_rollback(tmp_path, monkeypatch)
     assert not any(c == ["zfs", "mount", "-a"] for c in cmds)
 
     # LUKS mid-loop failure rolls back luksAddKey on already-updated drives
+    by_uuid = tmp_path / "by-uuid"
+    by_uuid.mkdir()
+    for u in ("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"):
+        (by_uuid / u).write_text("")
+    monkeypatch.setattr(pool_luks, "BY_UUID", str(by_uuid))
     monkeypatch.setattr(pool_luks, "RUN_DIR", str(tmp_path))
     luks_cmds = []
 

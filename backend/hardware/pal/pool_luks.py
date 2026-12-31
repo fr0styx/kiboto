@@ -143,9 +143,14 @@ def format_drives(pool: str, disks: list[str], key: str, do: Run) -> tuple[list[
 
 
 def check_key(row: dict[str, Any], key: str, do: Run) -> bool:
-    """Whether `key` opens the pool's first drive (nothing is opened)."""
-    first = uuids(row)[0]
-    code, _, _ = do(["cryptsetup", "open", "--test-passphrase", "--key-file=-", os.path.join(BY_UUID, first)], feed=key)
+    """Whether `key` opens the pool's first currently present drive (nothing is opened)."""
+    present, _, spare = _present_targets(row)
+    targets = [*present, *([spare] if spare else [])]
+    if not targets:
+        return False
+    code, _, _ = do(
+        ["cryptsetup", "open", "--test-passphrase", "--key-file=-", os.path.join(BY_UUID, targets[0])], feed=key
+    )
     return code == 0
 
 

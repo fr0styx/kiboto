@@ -268,6 +268,19 @@ def finish_change(name: str, change: dict[str, Any], members: list[str]) -> bool
     return False
 
 
+def set_options(name: str, options: str) -> bool:
+    """Updates only a recorded pool's mount options in place, preserving all other fields
+    (such as luks_copy, pending_change, root_mounts, and ejected)."""
+    with locked_json(_file()):
+        rows = load(strict=True)
+        for row in rows:
+            if row["name"] == name:
+                row["options"] = str(options or "")
+                _save(rows)
+                return True
+    return False
+
+
 def set_members(name: str, members: list[str], profile: str = "") -> None:
     """The drives a pool is on now: after one was replaced or added from the app. `profile` when the
     pool's kind changed with it (a btrfs drive made a mirror)."""
