@@ -437,6 +437,7 @@ export default {
   "confirm.snapshot_rollback.title": "Roll back",
   "confirm.storage_drive_copy_to_spare.title": "Copy to the spare",
   "confirm.storage_drive_copy_to_spare_auto.title": "Turn it on",
+  "confirm.storage_drive_detach.title": "Spin down and detach",
   "confirm.storage_drive_erase.title": "Erase the drive",
   "confirm.storage_drive_out_of_use.title": "Take it out of use",
   "confirm.storage_drive_replace.title": "Replace the drive",

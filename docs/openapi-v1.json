@@ -4167,6 +4167,18 @@
       ],
       "title": "Custom Label"
      },
+     "port_path": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Port Path"
+     },
      "slot_index": {
       "description": "Physical chassis slot number (1-based)",
       "maximum": 48.0,
@@ -12650,6 +12662,34 @@
     "title": "DiskLocateEndpointResponse",
     "type": "object"
    },
+   "DiskRescanResponse": {
+    "properties": {
+     "added": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Added",
+      "type": "array"
+     },
+     "disks": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Disks",
+      "type": "array"
+     },
+     "hosts_scanned": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Hosts Scanned",
+      "type": "array"
+     }
+    },
+    "title": "DiskRescanResponse",
+    "type": "object"
+   },
    "DiskSmartTestRequest": {
     "properties": {
      "dev": {
@@ -13979,6 +14019,50 @@
      "code"
     ],
     "title": "DriveAckForget",
+    "type": "object"
+   },
+   "DriveDetachRequest": {
+    "properties": {
+     "serial": {
+      "description": "Exact drive serial number to verify before detach.",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Serial",
+      "type": "string"
+     }
+    },
+    "required": [
+     "serial"
+    ],
+    "title": "DriveDetachRequest",
+    "type": "object"
+   },
+   "DriveDetachResponse": {
+    "properties": {
+     "detached": {
+      "default": true,
+      "title": "Detached",
+      "type": "boolean"
+     },
+     "dev": {
+      "title": "Dev",
+      "type": "string"
+     },
+     "serial": {
+      "title": "Serial",
+      "type": "string"
+     },
+     "spun_down": {
+      "default": false,
+      "title": "Spun Down",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "dev",
+     "serial"
+    ],
+    "title": "DriveDetachResponse",
     "type": "object"
    },
    "DriveEraseRequest": {
@@ -160398,6 +160482,37 @@
     ]
    }
   },
+  "/api/v1/storage/disks/rescan": {
+   "post": {
+    "description": "Triggers a zero-wake SCSI/SATA/SAS bus rescan for newly inserted hot-swap drives.",
+    "operationId": "rescan_storage_disks_api_v1_storage_disks_rescan_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DiskRescanResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Rescan Storage Disks",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/storage/disks/topology": {
    "get": {
     "description": "Returns read-only Linux block device, partition table, filesystem, and mountpoint tree (`lsblk -J`).",
@@ -160443,6 +160558,65 @@
     ],
     "x-required-scopes": [
      "storage:read"
+    ]
+   }
+  },
+  "/api/v1/storage/disks/{dev}/detach": {
+   "post": {
+    "description": "Flushes buffers, spins down a rotational drive, and unregisters it via sysfs device/delete.",
+    "operationId": "detach_storage_disk_api_v1_storage_disks__dev__detach_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dev",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-z][a-z0-9]{0,15}$",
+       "title": "Dev",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DriveDetachRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DriveDetachResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Detach Storage Disk",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
     ]
    }
   },

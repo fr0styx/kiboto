@@ -128,6 +128,8 @@ NEVER = (
     "/api/storage/analysis",
     "/api/storage/damaged-files",
     "/api/storage/share-access",
+    "/api/storage/disks/{x}/detach",
+    "/api/storage/disks/rescan",
     "/api/backup/apps",
     "/api/offsite/repos",
     # terminals and screens

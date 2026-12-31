@@ -18,6 +18,11 @@ const ACTIONS = {
     true,
   ],
   'storage.drive.erase': ['Erase the drive', 'Erase {target}? Everything on it is gone for good.', true],
+  'storage.drive.detach': [
+    'Spin down and detach',
+    'Spin down and detach {target} from the kernel so it can be pulled safely?',
+    false,
+  ],
   'storage.drive.out_of_use': ['Take it out of use', 'Take {target} out of use?', false],
   'storage.drive.replace': [
     'Replace the drive',

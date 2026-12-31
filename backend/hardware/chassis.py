@@ -6,6 +6,8 @@ with persistent user bay slot mapping and Motherboard NVMe twin layout.
 
 import json
 import os
+import re
+import threading
 from collections.abc import Callable
 from typing import Any, Optional
 
@@ -24,6 +26,7 @@ class BaySlotMapping(BaseModel):
     slot_index: int = Field(..., ge=1, le=48, description="Physical chassis slot number (1-based)")
     canonical_id: str = Field(..., description="Canonical persistent drive ID or serial")
     custom_label: str | None = Field(default=None, max_length=64)
+    port_path: str | None = Field(default=None, max_length=256)
 
 
 class ChassisBayMapRequest(BaseModel):
@@ -122,6 +125,8 @@ def machine_names() -> dict[str, Any]:
 
 
 class ChassisEngine:
+    _BAY_MAP_LOCK = threading.Lock()
+
     """
     Parametric, responsive hardware chassis manager.
     Eliminates fixed D4/D6/D8 assumptions and enables drag-and-drop bay slot mapping.
@@ -292,9 +297,81 @@ class ChassisEngine:
             return False
 
     @staticmethod
-    def _bay_disk(d: PhysicalDiskRecord) -> dict[str, Any]:
+    def _base_disk_token(token: str) -> set[str]:
+        """Normalizes a disk/partition path or by-id name to whole-disk identifiers."""
+        out: set[str] = set()
+        if not token:
+            return out
+        for candidate in (token, os.path.realpath(token) if token.startswith("/") else ""):
+            if not candidate:
+                continue
+            out.add(candidate)
+            base = os.path.basename(candidate)
+            out.add(base)
+            no_part = re.sub(r"-part\d+$", "", base)
+            out.add(no_part)
+            m_nvme = re.fullmatch(r"(nvme\d+n\d+|mmcblk\d+)p\d+", no_part)
+            if m_nvme:
+                out.add(m_nvme.group(1))
+            m_sd = re.fullmatch(r"(sd[a-z]+|vd[a-z]+)\d+", no_part)
+            if m_sd:
+                out.add(m_sd.group(1))
+        return out
+
+    @classmethod
+    def _pool_member_refs(cls) -> set[str]:
+        """Zero-wake set of pool disk paths/basenames (with partition suffixes normalized)."""
+        from backend.hardware.pal import pool_registry
+
+        refs: set[str] = set()
+        try:
+            for row in pool_registry.load():
+                for raw in row.get("disks") or []:
+                    token = str(raw or "").strip()
+                    if token:
+                        refs.update(cls._base_disk_token(token))
+        except (OSError, ValueError, RuntimeError):
+            ignored("backend.hardware.chassis.ChassisEngine._pool_member_refs")
+        return refs
+
+    @staticmethod
+    def _has_sysfs_holders(dev_name: str) -> bool:
+        """Zero-wake check for active dm/LUKS/mdadm/LVM/pool holders under /sys/block/<dev>."""
+        sys_root = HOST_SYS if os.path.exists(HOST_SYS) else "/sys"
+        dev_dir = os.path.join(sys_root, "block", dev_name)
+        if not os.path.isdir(dev_dir):
+            return False
+        holder_dirs = [os.path.join(dev_dir, "holders")]
+        try:
+            for entry in os.listdir(dev_dir):
+                if entry.startswith(dev_name) and entry[len(dev_name) :].isdigit():
+                    holder_dirs.append(os.path.join(dev_dir, entry, "holders"))
+        except OSError:
+            ignored("backend.hardware.chassis.ChassisEngine._has_sysfs_holders")
+        for hdir in holder_dirs:
+            if os.path.isdir(hdir):
+                try:
+                    if os.listdir(hdir):
+                        return True
+                except OSError:
+                    ignored("backend.hardware.chassis.ChassisEngine._has_sysfs_holders")
+        return False
+
+    @classmethod
+    def _bay_disk(cls, d: PhysicalDiskRecord, pool_refs: set[str] | None = None) -> dict[str, Any]:
         """A drive in a bay, with its last temperature and health from memory (no drive is read)."""
+        from backend.hardware.pal import drive_hotswap
+
         cached_temp, cached_health = Z_STATE.cached_smart_data.get(d.dev_name, (None, "ok"))
+        refs = pool_refs if pool_refs is not None else set()
+        in_pool = bool(
+            d.mountpoints
+            or cls._has_sysfs_holders(d.dev_name)
+            or d.dev_name in refs
+            or d.dev_path in refs
+            or (d.by_id_path and (d.by_id_path in refs or os.path.basename(d.by_id_path) in refs))
+            or d.canonical_id in refs
+        )
         return {
             "dev": d.dev_name,
             "canonical_id": d.canonical_id,
@@ -309,8 +386,89 @@ class ChassisEngine:
             "temp": cached_temp,
             "health": cached_health,
             "standby": cached_health == "standby",
+            "hotplug": bool(d.hotplug),
+            "hot_swap": bool(drive_hotswap.hot_swap_said(d.dev_name)),
+            "in_pool": in_pool,
+            "port_path": d.port_path,
             "is_nvme": False,
         }
+
+    @classmethod
+    def _match_user_mappings(
+        cls,
+        user_mappings: list[dict[str, Any]],
+        hdds: list[PhysicalDiskRecord],
+        cfg: dict[str, Any],
+    ) -> tuple[dict[int, dict[str, Any]], set[str]]:
+        disk_by_canonical = {r.canonical_id: r for r in hdds}
+        disk_by_dev = {r.dev_name: r for r in hdds}
+        disk_by_serial = {r.serial: r for r in hdds if r.serial and r.serial != "Unknown"}
+        slot_map: dict[int, dict[str, Any]] = {}
+        assigned_canonical: set[str] = set()
+        for m in user_mappings:
+            slot_idx = m.get("slot_index")
+            cid = m.get("canonical_id")
+            if not slot_idx or not cid:
+                continue
+            matched = disk_by_canonical.get(cid) or disk_by_dev.get(cid) or disk_by_serial.get(cid)
+            if matched:
+                slot_map[slot_idx] = {"disk": matched, "custom_label": m.get("custom_label")}
+                assigned_canonical.add(matched.canonical_id)
+        cls._inherit_vacated_ports(user_mappings, hdds, slot_map, assigned_canonical, cfg)
+        return slot_map, assigned_canonical
+
+    @classmethod
+    def _inherit_vacated_ports(
+        cls,
+        user_mappings: list[dict[str, Any]],
+        hdds: list[PhysicalDiskRecord],
+        slot_map: dict[int, dict[str, Any]],
+        assigned_canonical: set[str],
+        cfg: dict[str, Any],
+    ) -> None:
+        """When a mapped drive is gone and an unassigned drive sits on the exact same physical port,
+        inherit that bay slot automatically and persist the updated mapping."""
+        port_groups: dict[str, list[PhysicalDiskRecord]] = {}
+        for d in hdds:
+            if d.canonical_id not in assigned_canonical and d.port_path:
+                port_groups.setdefault(d.port_path, []).append(d)
+        updated = False
+        for m in user_mappings:
+            slot_idx = m.get("slot_index")
+            port = m.get("port_path")
+            if not slot_idx or slot_idx in slot_map or not port:
+                continue
+            candidates = [d for d in port_groups.get(port, []) if d.canonical_id not in assigned_canonical]
+            if len(candidates) != 1:
+                continue
+            replacement = candidates[0]
+            slot_map[slot_idx] = {"disk": replacement, "custom_label": m.get("custom_label")}
+            assigned_canonical.add(replacement.canonical_id)
+            m["canonical_id"] = replacement.canonical_id
+            updated = True
+        if updated and os.path.exists(CHASSIS_MAP_FILE):
+            with cls._BAY_MAP_LOCK:
+                try:
+                    fresh = cls.load_bay_mapping_config()
+                    fresh_mappings = fresh.get("mappings") or []
+                    by_slot = {
+                        m.get("slot_index"): m.get("canonical_id")
+                        for m in user_mappings
+                        if m.get("slot_index") in slot_map
+                    }
+                    changed = False
+                    for fm in fresh_mappings:
+                        sidx = fm.get("slot_index")
+                        if sidx in by_slot and fm.get("canonical_id") != by_slot[sidx]:
+                            if fm.get("port_path") == next(
+                                (u.get("port_path") for u in user_mappings if u.get("slot_index") == sidx), None
+                            ):
+                                fm["canonical_id"] = by_slot[sidx]
+                                changed = True
+                    if changed:
+                        atomic_write_json(CHASSIS_MAP_FILE, fresh)
+                except OSError:
+                    ignored("backend.hardware.chassis.ChassisEngine._inherit_vacated_ports")
 
     @classmethod
     def load_bay_mapping_config(cls) -> dict[str, Any]:
@@ -463,31 +621,9 @@ class ChassisEngine:
         if not known:
             chassis_model = friendly_label = f"{_CASES.get(profile, 'STORAGE ENCLOSURE')} ({total_bays}-BAY)"
 
-        # 3. Build Drive Lookup Tables
-        disk_by_canonical: dict[str, PhysicalDiskRecord] = {r.canonical_id: r for r in hdds}
-        disk_by_dev: dict[str, PhysicalDiskRecord] = {r.dev_name: r for r in hdds}
-        disk_by_serial: dict[str, PhysicalDiskRecord] = {
-            r.serial: r for r in hdds if r.serial and r.serial != "Unknown"
-        }
-
-        # 4. Map Disks to Bays
-        slot_map: dict[int, dict[str, Any]] = {}
-        assigned_canonical: set = set()
-
-        # Apply user mappings first
-        for m in user_mappings:
-            slot_idx = m.get("slot_index")
-            cid = m.get("canonical_id")
-            if not slot_idx or not cid:
-                continue
-            matched_disk = disk_by_canonical.get(cid) or disk_by_dev.get(cid) or disk_by_serial.get(cid)
-            if matched_disk:
-                slot_map[slot_idx] = {
-                    "disk": matched_disk,
-                    "custom_label": m.get("custom_label"),
-                }
-                assigned_canonical.add(matched_disk.canonical_id)
-
+        # 3-4. Map Disks to Bays (explicit user mappings, then physical-port inheritance)
+        slot_map, assigned_canonical = cls._match_user_mappings(user_mappings, hdds, cfg)
+        pool_refs = cls._pool_member_refs()
         # Auto-assign remaining disks sequentially to unmapped vacant slots
         unassigned_hdds = [d for d in hdds if d.canonical_id not in assigned_canonical]
         next_unassigned_idx = 0
@@ -513,7 +649,7 @@ class ChassisEngine:
                         "is_populated": True,
                         "custom_label": custom_label,
                         "mapped": slot in slot_map,  # False: put here by guess (SET-22, Storage decision 4 a)
-                        "disk": cls._bay_disk(d),
+                        "disk": cls._bay_disk(d, pool_refs),
                     }
                 )
             else:
@@ -552,9 +688,12 @@ class ChassisEngine:
                 }
             )
 
+        from backend import runtime
+
         return {
             "profile": profile,
             "total_bays": total_bays,
+            "managed": bool(runtime.managed_host()),
             "chassis_model": chassis_model,
             "chassis_label": friendly_label,
             "chassis_known": known,
@@ -578,12 +717,27 @@ class ChassisEngine:
         """
         Persists user custom chassis profile and bay slot ordering.
         """
+        records = DiskDiscoveryHAL.discover_physical_disks()
+        port_lookup: dict[str, str] = {}
+        for r in records:
+            if not r.port_path:
+                continue
+            for key in (r.canonical_id, r.dev_name, r.serial):
+                if key and key != "Unknown":
+                    port_lookup[key] = r.port_path
+        dumped: list[dict[str, Any]] = []
+        for m in req.mappings:
+            row = m.model_dump()
+            if not row.get("port_path") and row.get("canonical_id") in port_lookup:
+                row["port_path"] = port_lookup[row["canonical_id"]]
+            dumped.append(row)
         payload = {
             "profile": req.profile,
             "total_bays": req.total_bays,
-            "mappings": [m.model_dump() for m in req.mappings],
+            "mappings": dumped,
         }
-        atomic_write_json(CHASSIS_MAP_FILE, payload)
+        with cls._BAY_MAP_LOCK:
+            atomic_write_json(CHASSIS_MAP_FILE, payload)
         return {
             "success": True,
             "message": "Chassis bay mapping updated successfully",

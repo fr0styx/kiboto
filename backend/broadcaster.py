@@ -174,6 +174,48 @@ class StatsBroadcaster:
         if v2_data and self.has_subscribers(2):
             self._dispatch(v2_data, version=2)
 
+    def broadcast_event(self, event_key: str, payload_data: dict[str, Any]) -> None:
+        """Deliver a one-shot event frame to all connected SSE subscribers without overwriting snapshots."""
+        if not event_key or not isinstance(payload_data, dict):
+            return
+        if not self.has_subscribers() and self._loop and self._loop.is_running():
+            return
+        try:
+            frame = f"data: {fast_dumps({event_key: payload_data})}\n\n"
+        except (TypeError, ValueError) as e:
+            logger.warning("[BROADCASTER] Event serialization error: %s", e)
+            return
+        if self._loop and self._loop.is_running():
+            with contextlib.suppress(RuntimeError):
+                self._loop.call_soon_threadsafe(self._deliver_event, frame)
+
+    def _deliver_event(self, payload: str) -> None:
+        snapshot: str | None = None
+        dead_queues = []
+        with self._lock:
+            subscribers = tuple(self._subscribers)
+        for q in subscribers:
+            try:
+                if q.full():
+                    while not q.empty():
+                        try:
+                            q.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                    if snapshot is None:
+                        snapshot = self._snapshot_payload()
+                    if snapshot:
+                        q.put_nowait(snapshot)
+                q.put_nowait(payload)
+            except (RuntimeError, asyncio.QueueFull) as e:
+                logger.debug("[BROADCASTER] Failed delivering event to subscriber: %s", e)
+                dead_queues.append(q)
+        if dead_queues:
+            with self._lock:
+                for q in dead_queues:
+                    self._subscribers.discard(q)
+                    self._sub_versions.pop(q, None)
+
 
 # Global singleton broadcaster
 broadcaster = StatsBroadcaster()

@@ -166,22 +166,12 @@ def _spares(plan: dict[str, Any] | None, dev: str, size: int) -> tuple[list[dict
 
 
 def hot_swap_said(name: str) -> bool | None:
-    """Whether the host says the drive's port takes a drive out while it runs: the kernel marks a
-    hot-plug capable port (AHCI's hot-plug bit, a hot-plug PCIe slot, USB) "removable" on the
-    device it hangs from, the flag lsblk shows as HOTPLUG. True when one says "removable", False
-    when they say "fixed", None when none says (the guide then asks to shut down first: never a
-    guess). Reads sysfs only: no drive is woken."""
-    base = os.path.realpath(drive_check.HOST_SYS)
-    path = os.path.realpath(os.path.join(drive_check.HOST_SYS, "block", name))
-    said = None
-    while path.startswith(base + os.sep) and path != base:
-        word = drive_check._read(os.path.join(path, "removable")).strip()
-        if word == "removable":
-            return True
-        if word == "fixed":
-            said = False
-        path = os.path.dirname(path)
-    return said
+    """Whether the host says the drive's port takes a drive out while it runs: checks sysfs
+    `removable`, SATA AHCI `ahci_port_cmd` (`HPCP`/`ESP`), SAS HBA/enclosure links, and
+    Virtio-SCSI hosts. Reads sysfs only: no drive is woken."""
+    from backend.hardware.pal import drive_hotswap
+
+    return drive_hotswap.hot_swap_said(name, sys_root=drive_check.HOST_SYS)
 
 
 def take_out(name: str, bay: dict[str, Any] | None) -> dict[str, Any]:
@@ -361,6 +351,23 @@ def build(dev: str) -> dict[str, Any]:
     swap = swap_estimate(pool, _pool_record(adapter, pool, plan) if pool is not None else None, size)
     bay = bay_of(name)
     system = drive_check.in_use(name) == "os"
+    managed = bool(caps.can_destroy_pools and not caps.is_observer_mode)
+    to = take_out(name, bay)
+    out = out_state(str(ident.get("serial") or ""), pool, plan, system)
+    can_detach = bool(
+        managed
+        and to.get("how") == "hot_swap"
+        and not system
+        and name.startswith("sd")
+        and (pool is None or out.get("out"))
+    )
+    btrfs_live_bay = bool(
+        pool is not None
+        and pool.fs_type == "btrfs"
+        and can_replace
+        and to.get("how") == "hot_swap"
+        and name.startswith("sd")
+    )
     return {
         "dev": name,
         "serial": ident.get("serial", ""),
@@ -369,12 +376,14 @@ def build(dev: str) -> dict[str, Any]:
         "verdict": (Z_STATE.smart.snapshot("verdicts").get(name) or {}).get("verdict", "unknown"),
         "system": system,
         "bay": bay,
-        "take_out": take_out(name, bay),
+        "take_out": to,
+        "can_detach": can_detach,
+        "btrfs_live_bay": btrfs_live_bay,
         # the pool's own record is the better guide; without one, the drives' speed as before
         "rebuild": swap or rebuild_estimate(pool, name, size),
         "swap": swap,
         "platform": caps.platform.value,
-        "managed": bool(caps.can_destroy_pools and not caps.is_observer_mode),
+        "managed": managed,
         "pool": pool_row(pool) if pool is not None else None,
         "replaceable": can_replace,
         "redundancy": redundancy(pool),
@@ -383,7 +392,7 @@ def build(dev: str) -> dict[str, Any]:
         "used_drives": used,
         "progress": progress,
         "edition": edition_features.state("drive_replace"),
-        "out": out_state(str(ident.get("serial") or ""), pool, plan, system),
+        "out": out,
         "checked_at": time.time(),  # the guide watches for drives that come in after this (arrivals)
     }
 

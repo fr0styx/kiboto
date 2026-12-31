@@ -36,6 +36,8 @@ class PhysicalDiskRecord(BaseModel):
     enclosure_slot: int | None = None
     smart_protocol: str = "sat"  # sat, nvme, scsi, sntrealtek, sntjmicron, sat,auto
     removable: bool = False
+    hotplug: bool = False
+    port_path: str | None = None
     mountpoints: list[str] = Field(default_factory=list)
 
 
@@ -62,6 +64,45 @@ class DiskDiscoveryHAL:
             except OSError:
                 out.append(())
         return tuple(out)
+
+    @classmethod
+    def block_signature(cls) -> tuple:
+        """Public zero-wake block/by-id signature for hotplug detection."""
+        return cls._block_signature()
+
+    @classmethod
+    def resolve_identity(cls, kname: str, model: Any = None, serial: Any = None) -> tuple[str, str]:
+        """Public zero-wake (model, serial) lookup using by-id symlinks and VPD."""
+        by_id_path = cls._read_by_id_links().get(kname)
+        return cls._fill_identity(kname, by_id_path, model, serial)
+
+    @classmethod
+    def resolve_port_path(cls, dev_name: str, sys_root: str | None = None) -> str | None:
+        """Stable physical port or SES enclosure slot identifier for bay-slot continuity (zero-wake)."""
+        if not dev_name or not re.fullmatch(r"[a-z][a-z0-9]{0,15}", dev_name):
+            return None
+        root = sys_root if sys_root is not None else cls._resolve_sys_root()
+        base = os.path.realpath(root)
+        dev_dir = os.path.join(root, "block", dev_name, "device")
+        if not os.path.exists(dev_dir):
+            return None
+        try:
+            for entry in sorted(os.listdir(dev_dir)):
+                if entry.startswith("enclosure_device:"):
+                    slot_real = os.path.realpath(os.path.join(dev_dir, entry))
+                    if slot_real.startswith(base + os.sep):
+                        return f"enclosure:{os.path.relpath(slot_real, base)}"
+        except OSError:
+            ignored("backend.hardware.hal.DiskDiscoveryHAL.resolve_port_path")
+        real = os.path.realpath(dev_dir)
+        if not real.startswith(base + os.sep):
+            return None
+        rel_parts = os.path.relpath(real, base).split(os.sep)
+        for pattern in (r"ata\d+", r"port-\d+:\d+(?::\d+)?", r"target\d+:\d+:\d+"):
+            for idx, part in enumerate(rel_parts):
+                if re.fullmatch(pattern, part):
+                    return "/".join(rel_parts[: idx + 1])
+        return "/".join(rel_parts)
 
     @classmethod
     def clear_cache(cls) -> None:
@@ -132,9 +173,22 @@ class DiskDiscoveryHAL:
 
     @classmethod
     def _vpd_serial(cls, kname: str) -> str:
-        path = os.path.join(cls._resolve_sys_root(), "block", kname, "device", "vpd_pg80")
+        from backend.fsutil import resolve_within
+
+        sys_root = cls._resolve_sys_root()
+        block_dir = os.path.join(sys_root, "block")
         try:
-            with open(path, "rb") as f:
+            allowed = {entry: entry for entry in os.listdir(block_dir)}
+        except OSError:
+            return ""
+        safe_kname = allowed.get(kname)
+        if not safe_kname:
+            return ""
+        target = resolve_within(os.path.join(block_dir, safe_kname, "device", "vpd_pg80"), sys_root)
+        if not target:
+            return ""
+        try:
+            with open(target, "rb") as f:
                 raw = f.read(256)
         except OSError:
             return ""
@@ -197,7 +251,7 @@ class DiskDiscoveryHAL:
     @staticmethod
     def _query_lsblk_disks() -> list[dict[str, Any]]:
         """Run lsblk -J and return top-level physical disk entries."""
-        columns = "NAME,KNAME,PATH,TYPE,TRAN,SUBSYSTEMS,ROTA,SIZE,MODEL,SERIAL,WWN,VENDOR,REV,MOUNTPOINT,HOTPLUG"
+        columns = "NAME,KNAME,PATH,TYPE,TRAN,SUBSYSTEMS,ROTA,SIZE,MODEL,SERIAL,WWN,VENDOR,REV,MOUNTPOINT,HOTPLUG,RM"
         lsblk_cmd = ["lsblk", "-J", "-b", "-o"]
         lsblk_disks: list[dict[str, Any]] = []
         try:
@@ -291,13 +345,9 @@ class DiskDiscoveryHAL:
             model, serial = cls._fill_identity(kname, by_id_path, d.get("model"), d.get("serial"))
             vendor = (d.get("vendor") or "Generic").strip()
             wwn = d.get("wwn")
-            tran = (
-                (
-                    d.get("tran")
-                    or ("mmc" if kname.startswith("mmcblk") else ("nvme" if kname.startswith("nvme") else "sata"))
-                )
-                .lower()
-                .strip()
+            raw_tran = str(d.get("tran") or "").lower().strip()
+            tran = raw_tran or (
+                "mmc" if kname.startswith("mmcblk") else ("nvme" if kname.startswith("nvme") else "sata")
             )
             controller = "mmc" if kname.startswith("mmcblk") else cls._probe_controller_driver(kname)
             is_rot = bool(d.get("rota", True))
@@ -320,6 +370,12 @@ class DiskDiscoveryHAL:
                 role = "cache"
 
             smart_proto = cls._probe_smart_protocol(kname, tran, controller)
+            is_hotplug = d.get("hotplug") in (True, 1, "1")
+            is_rm = d.get("rm") in (True, 1, "1")
+            is_removable = bool(
+                tran in ("usb", "mmc") or (is_rm and raw_tran not in ("sata", "sas", "nvme", "ata", "fc"))
+            )
+            port_path = cls.resolve_port_path(kname, sys_root=cls._resolve_sys_root())
 
             record = PhysicalDiskRecord(
                 dev_name=kname,
@@ -338,7 +394,9 @@ class DiskDiscoveryHAL:
                 role=role,
                 enclosure_slot=None,
                 smart_protocol=smart_proto,
-                removable=bool(d.get("hotplug") or False),
+                removable=is_removable,
+                hotplug=is_hotplug,
+                port_path=port_path,
                 mountpoints=mountpoints,
             )
             records.append(record)

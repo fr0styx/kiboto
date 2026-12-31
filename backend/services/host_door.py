@@ -385,6 +385,26 @@ def _sleep_after(minutes: int) -> list[dict[str, Any]]:
     return drive_sleep.apply(minutes)
 
 
+def _disks_detach(dev: str, serial: str) -> dict[str, Any]:
+    """Flush, spin down (HDD), and unregister a SCSI/SATA drive via sysfs device/delete."""
+    from backend.hardware.pal import drive_hotswap
+
+    try:
+        return drive_hotswap.detach_here(dev, serial)
+    except drive_hotswap.HotswapError as e:
+        return {"detached": False, "key": e.key, "error": e.reason}
+
+
+def _disks_rescan() -> dict[str, Any]:
+    """Zero-wake SCSI/SATA/SAS bus rescan for newly inserted drives."""
+    from backend.hardware.pal import drive_hotswap
+
+    try:
+        return drive_hotswap.rescan_here()
+    except drive_hotswap.HotswapError as e:
+        return {"ok": False, "key": e.key, "error": e.reason}
+
+
 def _bundle_instead(image: str, version: str) -> Any:
     """The release's native bundle in place of its image (ADR 0027 option 3), the door's own find:
     only when the image was not downloaded (the page skips that download for a release that has a
@@ -2522,6 +2542,8 @@ OPERATIONS: dict[str, Operation] = {
         _write_span, {"dev": TEXT, "start": NUMBER, "length": NUMBER, "phase": TEXT, "confirm": TEXT}, max_len=128
     ),
     "drives.sleep_after": Operation(_sleep_after, {"minutes": NUMBER}),
+    "disks.detach": Operation(_disks_detach, {"dev": TEXT, "serial": TEXT}, max_len=128),
+    "disks.rescan": Operation(_disks_rescan, {}),
     "storage.share_limit": Operation(
         _storage("set_share_limit", _share_folder), {"path": TEXT, "quota_bytes": NUMBER}, max_len=4096
     ),

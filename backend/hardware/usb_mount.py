@@ -23,7 +23,7 @@ ROOT = "/mnt/disks"
 # restart as the mounts are. The door ejects only these (OS9-DOOR-29), never anything else there.
 OPENED = "/run/kiboto/usb-opened.json"
 KINDS = {"vfat", "exfat", "ntfs", "ext4", "ext3", "ext2", "btrfs", "xfs"}
-LSBLK = ["lsblk", "-J", "-b", "-o", "NAME,PATH,TRAN,HOTPLUG,TYPE,FSTYPE,LABEL,UUID,SIZE,MOUNTPOINTS"]
+LSBLK = ["lsblk", "-J", "-b", "-o", "NAME,PATH,TRAN,HOTPLUG,RM,TYPE,FSTYPE,LABEL,UUID,SIZE,MOUNTPOINTS"]
 Runner = Callable[[list[str]], tuple[int, str, str]]
 
 
@@ -50,6 +50,20 @@ def _pool_devices() -> set[str]:
     return found
 
 
+_INTERNAL_TRANS = frozenset({"sata", "sas", "nvme", "ata", "fc"})
+
+
+def _is_removable_usb_disk(disk: dict[str, Any]) -> bool:
+    """True for USB/SD removable disks; never matches internal hot-swap SATA/SAS/NVMe bay drives."""
+    if disk.get("type") != "disk":
+        return False
+    tran = str(disk.get("tran") or "").strip().lower()
+    if tran in ("usb", "mmc"):
+        return True
+    rm = disk.get("rm") in (True, 1, "1")
+    return bool(rm and tran not in _INTERNAL_TRANS)
+
+
 def unmounted(do: Runner | None = None) -> list[dict[str, Any]]:
     """USB disks (or their partitions) with a file system Kiboto can open that are not mounted."""
     code, out, _ = (do or run)(LSBLK)
@@ -66,7 +80,7 @@ def unmounted(do: Runner | None = None) -> list[dict[str, Any]]:
     pools |= live_devices | {f"uuid:{u}" for u in live_ids}
     found = []
     for disk in tree:
-        if disk.get("type") != "disk" or not (disk.get("tran") == "usb" or disk.get("hotplug")):
+        if not _is_removable_usb_disk(disk):
             continue
         parts = disk.get("children") or [disk]
         if any(m and not m.startswith(ROOT + "/") for p in parts for m in _mounts(p)):
