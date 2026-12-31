@@ -249,10 +249,10 @@ def test_e2e_live_desktop_session_and_badge():
         dock = _wait("#os-dock-container")
         assert dock is not None
 
-        # The Beta badge is present in DOM and hidden on Companion (visible only on Kiboto OS)
+        # Dynamic edition/channel badge is present in DOM, empty and hidden on Stable Companion
         badge = page.query_selector("#suite-brand-badge")
         assert badge is not None
-        assert "BETA" in (badge.text_content() or "").upper()
+        assert (badge.text_content() or "").strip() == ""
         assert badge.is_hidden()
 
         # The top-bar "Hardware settings" button is gone (Hardware 2): the Hardware page is the way in
