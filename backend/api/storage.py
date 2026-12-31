@@ -81,7 +81,9 @@ class StoragePoolImportRequest(BaseModel):
     pool_id: str = Field(..., pattern=POOL_NAME_PATTERN)  # a name, never an option or a path
     fs_type: str = Field("zfs", pattern=r"^[a-z0-9]{1,16}$")
     target_mount: Annotated[str | None, AfterValidator(_mount_point)] = None
-    guid: str = Field("", pattern=r"^[0-9]{0,24}$")  # the id "look for pools" showed: two pools can share a name
+    guid: str = Field(
+        "", pattern=r"^(?:[0-9]{1,24}|[0-9A-Fa-f-]{8,40})?$"
+    )  # numeric ZFS guid or filesystem UUID shown by discovery
     force: bool = False  # only after the person was told the pool was last used by another system
 
 

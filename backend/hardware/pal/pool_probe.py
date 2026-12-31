@@ -22,6 +22,7 @@ PROBE_ROOT = "/run/kiboto/probe"
 READ_ONLY = {
     "ext4": "ro,noload,nosuid,nodev,noexec",
     "btrfs": "ro,rescue=nologreplay,nosuid,nodev,noexec",
+    "xfs": "ro,norecovery,nosuid,nodev,noexec",
 }
 _ZFS_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,254}$")
 _UUID = re.compile(r"^[0-9A-Fa-f-]{8,40}$")
@@ -86,7 +87,7 @@ def _walk(nodes: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _fs_candidates(run: Runner) -> list[dict[str, Any]]:
-    """btrfs and ext4 file systems that are mounted nowhere; the drives of one btrfs pool count once."""
+    """btrfs, ext4, and xfs file systems that are mounted nowhere; the drives of one btrfs pool count once."""
     code, out, _ = run(["lsblk", "-J", "-o", "PATH,FSTYPE,UUID,LABEL,MOUNTPOINTS"])
     try:
         nodes = _walk((json.loads(out) if code == 0 else {}).get("blockdevices") or [])
@@ -99,6 +100,54 @@ def _fs_candidates(run: Runner) -> list[dict[str, Any]]:
         if kind in READ_ONLY and _UUID.match(uuid) and uuid not in in_use and uuid not in found:
             found[uuid] = {"kind": kind, "name": str(node.get("label") or "")[:64] or uuid[:8], "id": uuid}
     return list(found.values())
+
+
+def foreign_filesystems(run: Runner) -> list[dict[str, Any]]:
+    """Unmounted foreign btrfs, ext4, xfs, and assembled mdadm filesystems off the system disk.
+    Multi-device btrfs pools and assembled mdadm arrays appearing under multiple member disks are
+    grouped once by filesystem UUID, carrying every member block device path."""
+    from backend.hardware.pal import pool_live
+
+    code, out, _ = run(["lsblk", "-J", "-o", "PATH,FSTYPE,UUID,LABEL,MOUNTPOINTS,TYPE"])
+    try:
+        nodes = _walk((json.loads(out) if code == 0 else {}).get("blockdevices") or [])
+    except ValueError:
+        return []
+    if not nodes:
+        return []
+    sys_uuids = pool_live.system_uuids(run)
+    sys_devs = pool_live.system_devices(run)
+    in_use = {str(n.get("uuid") or "") for n in nodes if any(n.get("mountpoints") or [])}
+    grouped: dict[str, dict[str, Any]] = {}
+    for node in nodes:
+        kind = str(node.get("fstype") or "")
+        uuid = str(node.get("uuid") or "")
+        path = str(node.get("path") or "")
+        if kind not in READ_ONLY or not _UUID.match(uuid):
+            continue
+        if uuid in in_use or uuid in sys_uuids:
+            continue
+        if path and os.path.realpath(path) in sys_devs:
+            continue
+        ntype = str(node.get("type") or "").lower()
+        is_md = ntype.startswith("raid") or path.startswith("/dev/md")
+        entry = grouped.get(uuid)
+        if entry is None:
+            label = str(node.get("label") or "").strip()[:64]
+            entry = {
+                "uuid": uuid,
+                "fs_type": kind,
+                "label": label,
+                "disks": [],
+                "foreign": True,
+                "md_array": is_md,
+            }
+            grouped[uuid] = entry
+        elif is_md:
+            entry["md_array"] = True
+        if path and path not in entry["disks"]:
+            entry["disks"].append(path)
+    return list(grouped.values())
 
 
 def candidates(run: Runner) -> list[dict[str, Any]]:
@@ -210,7 +259,7 @@ def _look_into_fs(found: dict[str, Any], spot: str, run: Runner, read: Callable[
         run(["btrfs", "device", "scan"])  # all drives of a pool must be known before it mounts
     source = f"UUID={found['id']}"
     code, _, err = run(["mount", "-t", kind, "-o", READ_ONLY[kind], source, spot])
-    if code != 0 and kind == "btrfs":  # an older kernel does not know rescue=: plain read-only then
+    if code != 0 and kind in ("btrfs", "xfs"):  # older kernel without rescue=/norecovery: plain read-only then
         code, _, err = run(["mount", "-t", kind, "-o", "ro,nosuid,nodev,noexec", source, spot])
     if code != 0:
         logger.info("[Probe] The %s file system %s could not be opened to look into: %s", kind, found["name"], err)

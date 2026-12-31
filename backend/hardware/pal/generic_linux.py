@@ -336,6 +336,43 @@ def _snapshot_ident(run: Callable[[list[str]], tuple[int, str, str]], zfs_name: 
     return worm_locks.btrfs_ident(path, run)
 
 
+def _friendly_storage_error(action: str, raw: str, pool_id: str) -> str:
+    """Maps raw mount / zpool stderr text to a plain-English operational message."""
+    low = (raw or "").lower()
+    if any(k in low for k in ("busy", "already mounted", "in use")):
+        return f"Pool '{pool_id}' is busy or already in use."
+    if any(k in low for k in ("can't find", "can't lookup", "no such device", "does not exist", "special device")):
+        return f"No matching filesystem was found for '{pool_id}' on the connected drives."
+    if any(k in low for k in ("wrong fs type", "bad superblock", "unrecognized", "corrupt")):
+        return f"The filesystem on '{pool_id}' could not be recognized or appears damaged."
+    if any(k in low for k in ("permission denied", "operation not permitted")):
+        return f"Permission was denied while opening '{pool_id}'."
+    if any(k in low for k in ("i/o error", "input/output error")):
+        return f"A disk read error occurred while opening '{pool_id}'."
+    if action == "zfs_import":
+        return f"OpenZFS pool '{pool_id}' could not be imported. Check the system logs for details."
+    if action == "remount":
+        return f"Pool '{pool_id}' could not be switched to writable mode. Check the system logs for details."
+    return f"Pool '{pool_id}' could not be mounted. Check the system logs for details."
+
+
+def _foreign_pool_id(label: str, fs_type: str, uuid: str, taken: set[str]) -> str:
+    """Derives a safe, collision-free pool_id for a discovered foreign non-ZFS filesystem."""
+    clean = re.sub(r"[^A-Za-z0-9_.-]+", "_", (label or "").strip()).strip(".-")
+    if not clean or not re.match(r"^[A-Za-z0-9_]", clean):
+        clean = f"{fs_type}_{uuid[:8]}"
+    base = clean[:56]
+    if base not in taken:
+        return base
+    suffix = uuid.replace("-", "")[:6] or "1"
+    cand = f"{base[:49]}_{suffix}"
+    n = 2
+    while cand in taken:
+        cand = f"{base[:45]}_{suffix}_{n}"
+        n += 1
+    return cand
+
+
 def _never_the_system_disk(
     run: Callable[[list[str]], tuple[int, str, str]], pool_id: str, mnt: str, made: bool
 ) -> None:
@@ -1449,6 +1486,16 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         pool.status = "DEGRADED" if gone or row.get("pending_change") else "HEALTHY"
         if fs == "btrfs" and pool.status == "HEALTHY" and pool.free_bytes:
             btrfs_room(pool, str(row.get("uuid") or ""))
+        opts = [o.strip() for o in str(row.get("options") or "").split(",") if o.strip()]
+        pool.read_only = "ro" in opts
+        if not pool.read_only:
+            try:
+                if os.path.ismount(row["mountpoint"]) and (
+                    os.statvfs(row["mountpoint"]).f_flag & getattr(os, "ST_RDONLY", 1)
+                ):
+                    pool.read_only = True
+            except OSError:
+                ignored("backend.hardware.pal.generic_linux.GenericLinuxStorageAdapter._recorded_pool.statvfs")
         pool.compression = pool_compression(fs, row["mountpoint"])
         return pool
 
@@ -2387,8 +2434,33 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     def _allow_changes_here(self, pool_id: str, rewrite: bool = False) -> dict[str, Any]:
         """allow_changes's own work, in this process."""
         pool = self.resolve_pool(pool_id)
-        if pool.fs_type != "zfs" or not pool.read_only:
+        if not pool.read_only:
             return {"status": "unchanged", "pool_id": pool.id}
+        if pool.fs_type != "zfs":
+            mnt = pool.mountpoint
+            if not mnt:
+                raise RuntimeError(f"{pool.name} is not mounted and could not be switched to writable mode.")
+            remount_opts = "remount,rw," + pool_registry.safe_options()
+            code, out, err = self._run_cmd(["mount", "-o", remount_opts, "--", mnt])
+            if code != 0:
+                raw = (err or out or "").strip()
+                logger.warning("[Storage] remount rw failed for %s (%s): %s", pool.id, mnt, raw)
+                raise RuntimeError(_friendly_storage_error("remount", raw, pool.name))
+            row = pool_registry.find(pool.id)
+            if row:
+                opts = ",".join(o for o in str(row.get("options") or "").split(",") if o and o.strip() != "ro")
+                pool_registry.record(
+                    row["name"],
+                    row["fs_type"],
+                    str(row.get("profile") or "single"),
+                    str(row.get("uuid") or ""),
+                    list(row.get("members") or []),
+                    str(row.get("mountpoint") or mnt),
+                    options=opts,
+                    origin=str(row.get("origin") or "imported"),
+                    luks=row.get("luks"),
+                )
+            return {"status": "writable", "pool_id": pool.id}
         own = os.path.join(self._pool_path, pool.id)
         outside = zfs_mounts_outside(pool.id, own, self._run_cmd)
         if outside and not rewrite:
@@ -2484,7 +2556,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                     raise PoolUsedElsewhere(f"{pool_id} was last used by another system.")
                 if "no such pool" in why.lower():  # a name no attached drive carries: not a fault of the system
                     raise LookupError(NO_SUCH_ZFS_POOL.format(pool=pool_id))
-                raise RuntimeError(f"Failed to import zpool '{pool_id}': {why}")
+                logger.warning("[Storage] zpool import failed for %s: %s", pool_id, why)
+                raise RuntimeError(_friendly_storage_error("zfs_import", why, pool_id))
             try:
                 enc, locked = pool_encryption.zfs_encryption_status(pool_id, do=self._run_cmd)
             except (ValueError, RuntimeError):
@@ -2514,12 +2587,21 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             made = not os.path.isdir(mnt) or (pool_rules.made_for_take_in(mnt) and pool_registry.unclaimed_folder(mnt))
             os.makedirs(mnt, exist_ok=True)
             pool_registry.protect(mnt, self._run_cmd)
-            safe = ["-o", pool_registry.safe_options()]  # DOOR-19
+            fs_uuid = str(guid or "").strip()
+            if fs_uuid and not re.fullmatch(r"[0-9A-Fa-f-]{8,40}", fs_uuid):
+                raise ValueError("Filesystem UUID is not in a valid format.")
+            # Foreign non-ZFS pools open read-only by default (matching ZFS import safety) until allow_changes.
+            safe = ["-o", pool_registry.safe_options("ro")]  # DOOR-19
             if fs_lower in ("btrfs", "ext4", "xfs"):  # only the kind asked for, never whatever has the label
                 safe = ["-t", fs_lower, *safe]
-            code, out, err = self._run_cmd(["mount", *safe, "-L", pool_id, "--", mnt])
-            if code != 0:
-                code, out, err = self._run_cmd(["mount", *safe, "--", f"/dev/disk/by-label/{pool_id}", mnt])
+            if fs_uuid:
+                code, out, err = self._run_cmd(["mount", *safe, "-U", fs_uuid, "--", mnt])
+                if code != 0:
+                    code, out, err = self._run_cmd(["mount", *safe, "--", f"/dev/disk/by-uuid/{fs_uuid}", mnt])
+            else:
+                code, out, err = self._run_cmd(["mount", *safe, "-L", pool_id, "--", mnt])
+                if code != 0:
+                    code, out, err = self._run_cmd(["mount", *safe, "--", f"/dev/disk/by-label/{pool_id}", mnt])
             if code == 0:
                 _never_the_system_disk(self._run_cmd, pool_id, mnt, made)
             if code != 0 and made:  # no such pool: the folder made for it does not stay behind, locked
@@ -2529,16 +2611,27 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             if code == 0 and fs_lower in pool_registry.KINDS:
                 _c, said, _e = self._run_cmd(["findmnt", "-rno", "UUID", "-M", mnt])
                 _c, src, _e = self._run_cmd(["findmnt", "-rno", "SOURCE", "-M", mnt])
-                uuid = findmnt_said.top(said)
+                uuid = findmnt_said.top(said) or fs_uuid
                 members, profile = imported_members(fs_lower, uuid, findmnt_said.top(src))
                 members = [pool_registry.lasting_name(m) for m in members]  # /dev/vde can be another drive tomorrow
-                pool_registry.record(pool_id, fs_lower, profile, uuid, members, mnt, origin="imported")
+                pool_registry.record(pool_id, fs_lower, profile, uuid, members, mnt, options="ro", origin="imported")
+            if code != 0:
+                raw = (err or out or "").strip()
+                logger.warning("[Storage] mount failed for %s (%s): %s", pool_id, fs_lower, raw)
+                return {
+                    "status": "error",
+                    "pool_id": pool_id,
+                    "fs_type": fs_lower,
+                    "mountpoint": mnt,
+                    "message": _friendly_storage_error("mount", raw, pool_id),
+                }
             return {
-                "status": "imported" if code == 0 else "error",
+                "status": "imported",
                 "pool_id": pool_id,
                 "fs_type": fs_lower,
                 "mountpoint": mnt,
-                "message": f"Pool '{pool_id}' imported at {mnt}" if code == 0 else f"Failed to mount: {err}",
+                "read_only": True,
+                "message": f"Pool '{pool_id}' is open for reading at {mnt}. Nothing on it was changed.",
             }
 
     def discover_external_pools(self) -> list[dict[str, Any]]:
@@ -2579,13 +2672,44 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 discovered.append(current_pool)
 
         # a btrfs or ext4 pool that was ejected here can be found again by its record
-        for row in pool_registry.load():
+        known_rows = pool_registry.load()
+        known_uuids = {str(r.get("uuid") or "") for r in known_rows if r.get("uuid")}
+        used_ids = {str(d.get("pool_id") or "") for d in discovered} | {str(r.get("name") or "") for r in known_rows}
+        for row in known_rows:
             if row.get("ejected") and row["fs_type"] != "zfs" and row.get("uuid"):
                 code, _, _ = self._run_cmd(["blkid", "-U", row["uuid"]])
                 if code == 0:
                     discovered.append(
-                        {"pool_id": row["name"], "fs_type": row["fs_type"], "status": "EJECTED", "detachable": True}
+                        {
+                            "pool_id": row["name"],
+                            "fs_type": row["fs_type"],
+                            "status": "EJECTED",
+                            "uuid": row["uuid"],
+                            "detachable": True,
+                        }
                     )
+                    used_ids.add(row["name"])
+
+        # Unmounted foreign btrfs, ext4, xfs, and assembled mdadm filesystems off the system disk
+        for item in pool_probe.foreign_filesystems(self._run_cmd):
+            uuid = item["uuid"]
+            if uuid in known_uuids:
+                continue
+            pid = _foreign_pool_id(item["label"], item["fs_type"], uuid, used_ids)
+            used_ids.add(pid)
+            entry: dict[str, Any] = {
+                "pool_id": pid,
+                "fs_type": item["fs_type"],
+                "status": "ONLINE",
+                "uuid": uuid,
+                "label": item["label"],
+                "disks": item["disks"],
+                "foreign": True,
+                "detachable": True,
+            }
+            if item.get("md_array"):
+                entry["md_array"] = True
+            discovered.append(entry)
         return discovered
 
     def _default_share_folder(self, name: str) -> str:

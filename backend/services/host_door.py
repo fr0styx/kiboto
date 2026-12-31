@@ -304,7 +304,12 @@ def _imported(kw: dict[str, Any]) -> None:
     from backend.hardware.pal import pool_rules
 
     pool_rules.pool_name(kw["pool_id"])
-    if not re.match(r"^[a-z0-9]{1,16}$", kw["fs_type"]) or not re.match(r"^[0-9]{0,24}$", kw["guid"]):
+    guid_ok = (
+        re.match(r"^[0-9]{0,24}$", kw["guid"])
+        if kw["fs_type"] == "zfs"
+        else re.match(r"^(?:[0-9A-Fa-f-]{8,40})?$", kw["guid"])
+    )
+    if not re.match(r"^[a-z0-9]{1,16}$", kw["fs_type"]) or not guid_ok:
         raise ValueError("fs_type and guid are as the pool list shows them")
     kw["target_mount"] = pool_rules.import_mount(kw["target_mount"])
     if kw["fs_type"] != "zfs":  # ZFS mounts where its pool says; the others on a folder the door makes
@@ -1371,6 +1376,18 @@ def _tap_owner() -> str:
     return owner
 
 
+def _friendly_ip_error(raw: str) -> str:
+    """Maps raw `ip` stderr text to a plain-English operational message."""
+    low = (raw or "").lower()
+    if any(k in low for k in ("cannot find device", "does not exist", "no such device")):
+        return "The virtual machine network device or bridge could not be found."
+    if any(k in low for k in ("device or resource busy", "busy", "file exists", "in use")):
+        return "The virtual machine network device is busy or already in use."
+    if any(k in low for k in ("operation not permitted", "permission denied")):
+        return "Permission was denied while configuring the virtual machine network device."
+    return "Could not configure the virtual machine network device. Check the system logs for details."
+
+
 def _tap_uid(name: str, net: str = "/sys/class/net") -> int:
     """Who the tap device `name` belongs to (-1: nobody, or not readable)."""
     try:
@@ -1404,7 +1421,9 @@ def _vm_tap(name: str, bridge: str) -> bool:
     for step in steps:
         r = run_bounded(["ip", *step], timeout=15, capture_output=True, text=True)
         if r.returncode != 0:
-            raise RuntimeError(f"ip {' '.join(step[:2])}: {(r.stderr or '').strip()[-200:]}")
+            raw = (r.stderr or r.stdout or "").strip()
+            logger.warning("[Door] ip %s failed for tap %s on %s: %s", " ".join(step[:2]), name, bridge, raw)
+            raise RuntimeError(_friendly_ip_error(raw))
     _forwarding()
     return True
 
@@ -1687,6 +1706,12 @@ def _boot_cancel_once() -> dict[str, Any]:
     from backend.services import boot_environments
 
     return boot_environments.cancel_once(data_dir=DATA_DIR)
+
+
+def _boot_clear_trial() -> dict[str, Any]:
+    from backend.services import boot_environments
+
+    return boot_environments.clear_boot_trial()
 
 
 def _boot_delete_copy(name: str) -> dict[str, Any]:
@@ -2504,6 +2529,7 @@ OPERATIONS: dict[str, Operation] = {
     # "Start from this copy once" (A4): the choice is written for GRUB, nothing restarts here
     "boot.start_once": Operation(_boot_start_once, {"name": TEXT, "user_id": TEXT, "password": TEXT}, max_len=256),
     "boot.cancel_once": Operation(_boot_cancel_once, {}),
+    "boot.clear_trial": Operation(_boot_clear_trial, {}),
     "boot.promote_copy": Operation(_boot_promote_copy, {"name": TEXT, "user_id": TEXT, "password": TEXT}, max_len=256),
     "boot.promote_preview": Operation(_boot_promote_preview, {"name": TEXT}, max_len=96),
     "boot.delete_copy": Operation(_boot_delete_copy, {"name": TEXT}, max_len=96),

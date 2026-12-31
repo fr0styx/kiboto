@@ -82967,7 +82967,7 @@
      },
      "guid": {
       "default": "",
-      "pattern": "^[0-9]{0,24}$",
+      "pattern": "^(?:[0-9]{1,24}|[0-9A-Fa-f-]{8,40})?$",
       "title": "Guid",
       "type": "string"
      },

@@ -978,6 +978,19 @@ def _door_of_this_version() -> None:
         logger.warning("[Main] The host door did not open; what needs root waits for it (door_watch alerts)")
 
 
+def _confirm_boot_trial() -> None:
+    """Clears any armed pre-apt boot-trial watchdog once Kiboto has started cleanly."""
+    from backend import door
+    from backend.services import boot_environments
+
+    if not door.available():
+        return
+    try:
+        door.via("boot.clear_trial", boot_environments.clear_boot_trial)
+    except (OSError, door.DoorError, RuntimeError, ValueError) as e:
+        logger.warning("[Main] Boot trial confirmation skipped: %s", e)
+
+
 def _machine_at_start() -> None:
     """The machine's packages this version needs, then the drive sleep timers. An update is made
     ready by the version that was running, which may not know a package the new one needs; and a
@@ -991,6 +1004,7 @@ def _machine_at_start() -> None:
     from backend.services import host_basics
 
     host_basics.keys_only_when_pending()  # password sign-in over SSH off, when that is still to do
+    _confirm_boot_trial()
     try:
         rows = drive_sleep.at_start()
     except (OSError, ValueError) as e:
