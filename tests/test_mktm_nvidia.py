@@ -259,16 +259,102 @@ def test_the_unit_installs_exactly_the_fixed_list(tmp_path, monkeypatch):
     assert _status(sysfs, tmp_path, have=("nvidia-kernel-dkms",))["failed"] == ""  # installed by hand since
 
 
-def test_toolkit_key_verification_rejects_bad_keys_and_urls(tmp_path, monkeypatch):
+def test_toolkit_key_verification_rejects_bad_keys_smuggling_and_redirects(tmp_path, monkeypatch):
+    import base64
+
     monkeypatch.setattr(nvidia_driver, "DATA_DIR", str(tmp_path))
     armored_new, fpr_new = _fake_pgp_armored(new_format=True)
     assert nvidia_driver._dearmor_and_verify_key(armored_new, expected_fpr=fpr_new)
+
+    # Valid primary Tag 6 + User ID (Tag 13) + Signature (Tag 2) passes packet walking to exact EOF
+    key_body = b"\x04\x5a\xcd\x58\x31\x01" + b"\x22" * 16
+    raw_valid = (
+        b"\x99"
+        + len(key_body).to_bytes(2, "big")
+        + key_body
+        + bytes([0xB4, 4])
+        + b"test"  # old-format Tag 13, 1-byte len
+        + bytes([0xC2, 4])
+        + b"sig!"  # new-format Tag 2, 1-byte len
+    )
+    _, valid_fpr = _fake_pgp_armored(key_body)
+    valid_armored = (
+        "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n"
+        + base64.b64encode(raw_valid).decode("ascii")
+        + "\n=AAAA\n-----END PGP PUBLIC KEY BLOCK-----\n"
+    ).encode()
+    assert nvidia_driver._dearmor_and_verify_key(valid_armored, expected_fpr=valid_fpr) == raw_valid
+
+    # Key smuggling: a second Tag 6 Public-Key packet appended after the pinned key MUST be rejected
+    rogue_body = b"\x04\x5a\xcd\x58\x31\x01" + b"\x99" * 16
+    raw_smuggled = raw_valid + b"\x99" + len(rogue_body).to_bytes(2, "big") + rogue_body
+    smuggled_armored = (
+        "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n"
+        + base64.b64encode(raw_smuggled).decode("ascii")
+        + "\n=AAAA\n-----END PGP PUBLIC KEY BLOCK-----\n"
+    ).encode()
+    with pytest.raises(ValueError, match="exactly one public key"):
+        nvidia_driver._dearmor_and_verify_key(smuggled_armored, expected_fpr=valid_fpr)
+
+    # Multiple armor blocks in one payload MUST be rejected
+    with pytest.raises(ValueError, match="exactly one OpenPGP armor block"):
+        nvidia_driver._dearmor_and_verify_key(valid_armored + valid_armored, expected_fpr=valid_fpr)
+
+    # Exercise 4-byte old-format (0xB6) and 2-byte / 5-byte new-format (0xC2) packet lengths
+    extra_body = b"x" * 200
+    raw_lengths = (
+        b"\x99"
+        + len(key_body).to_bytes(2, "big")
+        + key_body
+        + bytes([0xB6])
+        + (4).to_bytes(4, "big")
+        + b"uid!"  # old-format Tag 13, 4-byte len
+        + bytes([0xC2, 192, 8])
+        + extra_body  # new-format Tag 2, 2-byte len (200)
+        + bytes([0xC2, 255])
+        + (4).to_bytes(4, "big")
+        + b"sig!"  # new-format Tag 2, 5-byte len
+    )
+    lengths_armored = (
+        "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n"
+        + base64.b64encode(raw_lengths).decode("ascii")
+        + "\n=AAAA\n-----END PGP PUBLIC KEY BLOCK-----\n"
+    ).encode()
+    assert nvidia_driver._dearmor_and_verify_key(lengths_armored, expected_fpr=valid_fpr) == raw_lengths
+
+    # Indeterminate, partial, truncated, non-Tag-6-first, and bad-header packets MUST be rejected
+    for bad_raw in (
+        b"\x9b" + key_body,
+        b"\xc6\xe0" + key_body,
+        raw_valid + b"\x00",
+        b"\x99\x00",
+        b"\x98",
+        b"\x9a\x00\x00",
+        b"\xc6",
+        b"\xc6\xc0",
+        b"\xc6\xff\x00",
+        b"\x99\x00\x20" + b"\x04" * 4,
+        bytes([0xB4, 4]) + b"test",
+    ):
+        bad_armored = (
+            "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n"
+            + base64.b64encode(bad_raw).decode("ascii")
+            + "\n-----END PGP PUBLIC KEY BLOCK-----\n"
+        ).encode()
+        with pytest.raises(ValueError):
+            nvidia_driver._dearmor_and_verify_key(bad_armored, expected_fpr=valid_fpr)
+
     with pytest.raises(ValueError, match="mismatch"):
         nvidia_driver._dearmor_and_verify_key(armored_new, expected_fpr="0" * 40)
-    with pytest.raises(ValueError, match="empty"):
+    with pytest.raises(ValueError, match="exactly one OpenPGP armor block"):
         nvidia_driver._dearmor_and_verify_key(b"not a key")
     with pytest.raises(ValueError, match="Unexpected"):
         nvidia_driver._fetch_toolkit_key("https://evil.example/key")
+    # Redirect handler rejects cross-host / downgrade redirects
+    with pytest.raises(ValueError, match="Unexpected redirect"):
+        nvidia_driver._NoRedirect().redirect_request(None, None, 302, "Found", {}, "http://evil.example/key")
+
+    # Failed key verification must NOT leave an orphaned Debian non-free source file behind
     src, rel = tmp_path / "s.sources", tmp_path / "os-release"
     rel.write_text("VERSION_CODENAME=trixie\n")
     res = nvidia_driver.apply(
@@ -281,6 +367,7 @@ def test_toolkit_key_verification_rejects_bad_keys_and_urls(tmp_path, monkeypatc
         fetch_key=lambda _u: b"bad",
     )
     assert res["result"] == "failed" and "signing key" in res["error"]
+    assert not src.exists()
 
 
 def test_standalone_secure_boot_mok_enrolls_without_zfs(tmp_path, monkeypatch):

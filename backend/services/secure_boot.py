@@ -78,7 +78,7 @@ ISSUE_TEXT = """
   Kiboto: one step left for Secure Boot, at this screen.
   Restart this machine. When a blue screen asks to "Perform MOK management",
   press a key, choose "Enroll MOK", then "Continue", then "Yes", type {code}
-  and choose "Reboot". Storage pools are ready after that.
+  and choose "Reboot". Signed kernel modules (such as ZFS or graphics drivers) are ready after that.
 
 """
 

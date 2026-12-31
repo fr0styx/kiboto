@@ -59,8 +59,8 @@ TOOLS="mokutil smartmontools hdparm nvme-cli sg3-utils usbutils btrfs-progs btrf
 restic samba nfs-kernel-server nfs-common docker.io docker-cli qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf swtpm virtiofsd \
 systemd-timesyncd tgt nftables libtss2-esys-3.0.2-0t64 libtss2-rc0t64 libtss2-mu-4.0.1-0t64 \
 python3-venv ca-certificates curl acl sudo unattended-upgrades pciutils \
-vainfo intel-media-va-driver-non-free libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin libjxl0.11 snapraid xfsprogs lxc uidmap gpgv xz-utils tmux zstd \
-firmware-realtek firmware-intel-misc firmware-misc-nonfree firmware-bnx2 firmware-bnx2x firmware-qlogic firmware-intel-graphics firmware-amd-graphics intel-microcode amd64-microcode"
+vainfo intel-media-va-driver-non-free libmfx-gen1.2 libvpl2 mesa-va-drivers libraw-bin libjxl0.11 snapraid xfsprogs lxc uidmap gpgv xz-utils tmux \
+firmware-realtek firmware-intel-misc firmware-misc-nonfree firmware-bnx2 firmware-bnx2x firmware-qlogic firmware-intel-graphics firmware-amd-graphics intel-microcode amd64-microcode zstd"
 # What else the first start installs: systemd-resolved for the network move. A release's install image
 # carries it and TOOLS with all they need, as Debian's own packages (scripts/offline_pool.sh reads both
 # lists from here).
@@ -443,10 +443,18 @@ contrib_sources() {
   apt_dir=${1:-/etc/apt}
   need_comp=""
   for c in contrib non-free non-free-firmware; do
-    if ! grep -qsE "^[[:space:]]*(Components:|deb[[:space:]]).*[[:space:]]${c}([[:space:]]|$)" \
-      "$apt_dir/sources.list" "$apt_dir"/sources.list.d/*.sources "$apt_dir"/sources.list.d/*.list; then
-      need_comp="${need_comp:+$need_comp }$c"
-    fi
+    found=""
+    for f in "$apt_dir/sources.list" "$apt_dir"/sources.list.d/*.sources "$apt_dir"/sources.list.d/*.list; do
+      [ -f "$f" ] || continue
+      case ${f##*/} in
+        kiboto-contrib.sources | kiboto-nvidia.sources) continue ;;
+      esac
+      if grep -qsE "^[[:space:]]*(Components:|deb[[:space:]]).*[[:space:]]${c}([[:space:]]|$)" "$f"; then
+        found=1
+        break
+      fi
+    done
+    [ -n "$found" ] || need_comp="${need_comp:+$need_comp }$c"
   done
   [ -n "$need_comp" ] || return 0
   mkdir -p "$apt_dir/sources.list.d"

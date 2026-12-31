@@ -170,6 +170,9 @@ def pick_model(cfg: dict, host: str, fetch: Callable = _http_json) -> str | None
 def encode_image(path: str) -> str:
     from PIL import Image, ImageOps
 
+    from backend.services import photo_formats
+
+    photo_formats.heif_decoder()
     with Image.open(path) as im:
         im = (ImageOps.exif_transpose(im) or im).convert("RGB")  # newer Pillow types it Image | None
         im.thumbnail((MAX_SIDE, MAX_SIDE))

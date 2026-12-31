@@ -21,6 +21,7 @@ import hashlib
 import os
 import re
 import sys
+import tempfile
 import time
 import urllib.request
 from collections.abc import Callable
@@ -28,7 +29,7 @@ from typing import Any
 
 from backend import runtime
 from backend.config import DATA_DIR, HOST_SYS, logger
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, atomic_write_text, read_json
 
 NVIDIA = "10de"
 DOOR_OP = "packages.nvidia"
@@ -41,19 +42,29 @@ TOOLKIT_PACKAGE = "nvidia-container-toolkit"
 KERNEL_PACKAGES = ("nvidia-kernel-dkms", "nvidia-open-kernel-dkms", "nvidia-kernel-open-dkms")
 DPKG_INFO = "/var/lib/dpkg/info"
 OS_RELEASE = "/etc/os-release"
+DEBIAN_KEYRING = "/usr/share/keyrings/debian-archive-keyring.gpg"
 SOURCES = "/etc/apt/sources.list.d/kiboto-nvidia.sources"
 TOOLKIT_SOURCES = "/etc/apt/sources.list.d/kiboto-nvidia-container-toolkit.sources"
 TOOLKIT_KEYRING = "/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg"
 TOOLKIT_KEY_URL = "https://nvidia.github.io/libnvidia-container/gpgkey"
 TOOLKIT_REPO_URI = "https://nvidia.github.io/libnvidia-container/stable/deb/amd64"
-TOOLKIT_KEY_FPR = "C95B321B61E88C1809C4F759DDCAE044F796ECB0"
+TOOLKIT_KEY_FPR = "C95B321B61E88C1809C4F759DDCAE044F796ECB0"  # gitleaks:allow
 TOOLKIT_KEY_MAX_BYTES = 64 * 1024
 # removing takes back what turning on added; the firmware stays (other cards' firmware is in it too)
 REMOVE = ("nvidia-kernel-dkms", "nvidia-driver")
 APT_WAIT = ("-o", "DPkg::Lock::Timeout=600")  # Debian's daily security fixes may be installing just then
 _KERNEL = re.compile(r"^[0-9][0-9A-Za-z.+~-]{0,63}$")
+_ARMOR_BEGIN = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
+_ARMOR_END = "-----END PGP PUBLIC KEY BLOCK-----"
 Run = Callable[..., tuple[int, str]]
 FetchKey = Callable[[str], bytes]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Rejects HTTP redirects so key fetches never follow cross-host or downgrade redirects."""
+
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        raise ValueError(f"Unexpected redirect ({code}) while fetching NVIDIA signing key.")
 
 
 def _read(path: str) -> str:
@@ -62,6 +73,26 @@ def _read(path: str) -> str:
             return f.read(4096).strip()
     except OSError:
         return ""
+
+
+def _atomic_write_bytes(path: str, data: bytes, mode: int = 0o644) -> None:
+    """Atomically write binary content to `path` with explicit mode via temp file + fsync + replace."""
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".tmp-", dir=directory)
+    replaced = False
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fchmod(f.fileno(), mode)
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+        replaced = True
+    finally:
+        if not replaced:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp_path)
 
 
 def cards(sys_roots: tuple[str, ...] | None = None) -> list[dict[str, str]]:
@@ -113,8 +144,9 @@ def sources(release: str) -> str:
     """Debian's non-free component only, in a file of its own (the main sources stay as they are)."""
     return (
         f"Types: deb\nURIs: http://deb.debian.org/debian\nSuites: {release} {release}-updates\n"
-        f"Components: non-free\n\nTypes: deb\nURIs: http://security.debian.org/debian-security\n"
-        f"Suites: {release}-security\nComponents: non-free\n"
+        f"Components: non-free\nSigned-By: {DEBIAN_KEYRING}\n\n"
+        f"Types: deb\nURIs: http://security.debian.org/debian-security\n"
+        f"Suites: {release}-security\nComponents: non-free\nSigned-By: {DEBIAN_KEYRING}\n"
     )
 
 
@@ -123,42 +155,101 @@ def toolkit_sources(keyring_path: str = TOOLKIT_KEYRING) -> str:
     return f"Types: deb\nURIs: {TOOLKIT_REPO_URI}\nSuites: /\nSigned-By: {keyring_path}\n"
 
 
+def _parse_openpgp_packets(raw: bytes) -> list[tuple[int, bytes]]:
+    """Walk every OpenPGP packet to exact EOF, rejecting indeterminate/partial lengths and truncation."""
+    packets: list[tuple[int, bytes]] = []
+    pos = 0
+    total = len(raw)
+    while pos < total:
+        header = raw[pos]
+        if (header & 0x80) == 0:
+            raise ValueError("Invalid OpenPGP packet header bit.")
+        if (header & 0x40) == 0:  # old-format packet
+            tag = (header >> 2) & 0x0F
+            len_type = header & 0x03
+            if len_type == 0:
+                if pos + 2 > total:
+                    raise ValueError("Truncated OpenPGP packet length.")
+                plen, hlen = raw[pos + 1], 2
+            elif len_type == 1:
+                if pos + 3 > total:
+                    raise ValueError("Truncated OpenPGP packet length.")
+                plen, hlen = int.from_bytes(raw[pos + 1 : pos + 3], "big"), 3
+            elif len_type == 2:
+                if pos + 5 > total:
+                    raise ValueError("Truncated OpenPGP packet length.")
+                plen, hlen = int.from_bytes(raw[pos + 1 : pos + 5], "big"), 5
+            else:
+                raise ValueError("Indeterminate OpenPGP packet length is not allowed.")
+        else:  # new-format packet
+            tag = header & 0x3F
+            if pos + 2 > total:
+                raise ValueError("Truncated OpenPGP packet length.")
+            b1 = raw[pos + 1]
+            if b1 < 192:
+                plen, hlen = b1, 2
+            elif b1 < 224:
+                if pos + 3 > total:
+                    raise ValueError("Truncated OpenPGP packet length.")
+                plen, hlen = ((b1 - 192) << 8) + raw[pos + 2] + 192, 3
+            elif b1 == 255:
+                if pos + 6 > total:
+                    raise ValueError("Truncated OpenPGP packet length.")
+                plen, hlen = int.from_bytes(raw[pos + 2 : pos + 6], "big"), 6
+            else:
+                raise ValueError("Partial OpenPGP packet length is not allowed.")
+        end = pos + hlen + plen
+        if end > total:
+            raise ValueError("Truncated OpenPGP packet body.")
+        packets.append((tag, raw[pos + hlen : end]))
+        pos = end
+    return packets
+
+
 def _dearmor_and_verify_key(armored: bytes, expected_fpr: str | None = None) -> bytes:
-    """Dearmor an ASCII-armored OpenPGP public key and verify its v4 primary key fingerprint."""
+    """Dearmor a single ASCII-armored OpenPGP public key and verify it contains exactly one
+    primary public key (Tag 6) matching the pinned OpenPGP v4 fingerprint."""
     text = armored.decode("ascii", errors="strict")
+    if text.count(_ARMOR_BEGIN) != 1 or text.count(_ARMOR_END) != 1:
+        raise ValueError("NVIDIA signing key must contain exactly one OpenPGP armor block.")
     lines: list[str] = []
-    in_body = False
+    state = "before"
     for raw_line in text.splitlines():
         line = raw_line.strip()
-        if line == "-----BEGIN PGP PUBLIC KEY BLOCK-----":
-            in_body = True
-            continue
-        if line == "-----END PGP PUBLIC KEY BLOCK-----":
-            break
-        if not in_body or not line or ":" in line or line.startswith("="):
-            continue
-        lines.append(line)
-    if not lines:
+        if state == "before":
+            if line == _ARMOR_BEGIN:
+                state = "headers"
+            elif line:
+                raise ValueError("Unexpected text before OpenPGP armor block.")
+        elif state == "headers":
+            if not line:
+                state = "body"
+            elif ":" not in line:
+                # Some ASCII-armored blocks omit the blank line when no headers exist
+                state = "body"
+                if not line.startswith("="):
+                    lines.append(line)
+        elif state == "body":
+            if line == _ARMOR_END:
+                state = "after"
+            elif not line or line.startswith("="):
+                continue
+            else:
+                lines.append(line)
+        elif line:
+            raise ValueError("Unexpected trailing data after OpenPGP armor block.")
+    if state != "after" or not lines:
         raise ValueError("NVIDIA signing key block is empty or malformed.")
     raw = base64.b64decode("".join(lines), validate=True)
-    if len(raw) < 4:
-        raise ValueError("NVIDIA signing key packet is truncated.")
-    first = raw[0]
-    if first == 0x99:  # old-format packet, tag 6 (Public-Key), 2-byte length
-        plen = int.from_bytes(raw[1:3], "big")
-        offset = 3
-    elif first == 0xC6:  # new-format packet, tag 6 (Public-Key)
-        b1 = raw[1]
-        if b1 < 192:
-            plen, offset = b1, 2
-        elif b1 < 224:
-            plen, offset = ((b1 - 192) << 8) + raw[2] + 192, 3
-        else:
-            raise ValueError("Unsupported OpenPGP packet length encoding.")
-    else:
-        raise ValueError("Unexpected OpenPGP packet header in NVIDIA signing key.")
-    body = raw[offset : offset + plen]
-    if len(body) != plen or plen < 6 or body[0] != 4:
+    packets = _parse_openpgp_packets(raw)
+    if not packets or packets[0][0] != 6:
+        raise ValueError("NVIDIA signing key must start with a Tag 6 public-key packet.")
+    pub_packets = [body for tag, body in packets if tag == 6]
+    if len(pub_packets) != 1:
+        raise ValueError("NVIDIA signing keyring must contain exactly one public key.")
+    body = pub_packets[0]
+    plen = len(body)
+    if plen < 6 or plen > 0xFFFF or body[0] != 4:
         raise ValueError("NVIDIA signing key is not a valid OpenPGP v4 primary key.")
     fpr = hashlib.sha1(b"\x99" + plen.to_bytes(2, "big") + body).hexdigest().upper()  # noqa: S324 (OpenPGP v4 spec)
     want = (TOOLKIT_KEY_FPR if expected_fpr is None else expected_fpr).upper()
@@ -168,11 +259,14 @@ def _dearmor_and_verify_key(armored: bytes, expected_fpr: str | None = None) -> 
 
 
 def _fetch_toolkit_key(url: str = TOOLKIT_KEY_URL) -> bytes:
-    """Fetch NVIDIA's Container Toolkit signing key over HTTPS from the fixed upstream URL."""
+    """Fetch NVIDIA's Container Toolkit signing key over HTTPS without following redirects."""
     if url != TOOLKIT_KEY_URL:
         raise ValueError("Unexpected NVIDIA signing key URL.")
     req = urllib.request.Request(url, headers={"User-Agent": "Kiboto"})
-    with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 (fixed HTTPS URL verified above)
+    opener = urllib.request.build_opener(_NoRedirect())
+    with opener.open(req, timeout=30) as resp:  # noqa: S310 (fixed HTTPS URL, redirects disabled)
+        if getattr(resp, "status", 200) != 200 or resp.geturl() != TOOLKIT_KEY_URL:
+            raise ValueError("Unexpected response while fetching NVIDIA signing key.")
         data = resp.read(TOOLKIT_KEY_MAX_BYTES + 1)
     if len(data) > TOOLKIT_KEY_MAX_BYTES:
         raise ValueError("NVIDIA signing key response exceeded size limit.")
@@ -184,20 +278,14 @@ def _install_toolkit_repo(
     keyring_path: str,
     fetch_key: FetchKey | None = None,
 ) -> str:
-    """Download, verify and install NVIDIA's Container Toolkit keyring and deb822 source file."""
+    """Download, verify and atomically install NVIDIA's Container Toolkit keyring and source file."""
     try:
         armored = (fetch_key or _fetch_toolkit_key)(TOOLKIT_KEY_URL)
         raw_key = _dearmor_and_verify_key(armored)
     except (OSError, ValueError) as exc:
         return f"NVIDIA Container Toolkit signing key could not be verified: {exc}"
-    os.makedirs(os.path.dirname(os.path.abspath(keyring_path)), exist_ok=True)
-    with open(keyring_path, "wb") as f:
-        f.write(raw_key)
-    os.chmod(keyring_path, 0o644)
-    os.makedirs(os.path.dirname(os.path.abspath(toolkit_sources_path)), exist_ok=True)
-    with open(toolkit_sources_path, "w", encoding="utf-8") as f:
-        f.write(toolkit_sources(keyring_path))
-    os.chmod(toolkit_sources_path, 0o644)
+    _atomic_write_bytes(keyring_path, raw_key, mode=0o644)
+    atomic_write_text(toolkit_sources_path, toolkit_sources(keyring_path), mode=0o644)
     return ""
 
 
@@ -338,13 +426,13 @@ def apply(
     do = do or _run
     result: dict[str, Any] = {"at": time.time(), "action": "install" if on else "remove", "result": "done", "error": ""}
     if on:
-        with open(sources_path, "w", encoding="utf-8") as f:
-            f.write(sources(codename(os_release)))
-        os.chmod(sources_path, 0o644)
+        # Verify and stage NVIDIA Container Toolkit repo before writing Debian non-free source so a
+        # key verification or network failure leaves no orphaned apt source file behind.
         err = _install_toolkit_repo(toolkit_sources_path, keyring_path, fetch_key=fetch_key)
         if err:
             result.update(result="failed", error=err[:300])
         else:
+            atomic_write_text(sources_path, sources(codename(os_release)), mode=0o644)
             do(["apt-get", "update", "-qq"], timeout=600)
             headers = _kernel_headers()
             install_list = [*headers, *PACKAGES, TOOLKIT_PACKAGE]

@@ -690,6 +690,22 @@ def test_contrib_sources_enables_non_free_even_when_non_free_firmware_exists(tmp
     assert done.returncode == 0
     written = (apt_dir / "sources.list.d" / "kiboto-contrib.sources").read_text(encoding="utf-8")
     assert "Components: contrib non-free\n" in written
+
+    # Re-running contrib_sources() when kiboto-contrib.sources and kiboto-nvidia.sources already exist
+    # must NOT self-clobber contrib or non-free out of kiboto-contrib.sources.
+    (apt_dir / "sources.list.d" / "kiboto-nvidia.sources").write_text(
+        "Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie\nComponents: non-free\n",
+        encoding="utf-8",
+    )
+    subprocess.run(
+        ["sh", "-c", f". {funcs}\ncontrib_sources {apt_dir}\n"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    rewritten = (apt_dir / "sources.list.d" / "kiboto-contrib.sources").read_text(encoding="utf-8")
+    assert "Components: contrib non-free\n" in rewritten
     for pkg in (
         "intel-media-va-driver-non-free",
         "firmware-realtek",

@@ -133,6 +133,9 @@ def test_png_text_and_colour_profile_are_kept(tmp_path):
     ],
 )
 def test_formats_that_would_lose_something_are_refused(tmp_path, name, maker, key, edit):
+    from backend.services import photo_formats
+
+    photo_formats.heif_decoder()
     p = tmp_path / name
     maker(str(p))
     with pytest.raises(pr.Refused) as e:
