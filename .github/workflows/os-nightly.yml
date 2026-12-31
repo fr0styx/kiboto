@@ -140,6 +140,155 @@ jobs:
       fast: true
       prepare_only: true
 
+  # Nightly ISO install qualification (release-style install image): verifies both
+  # 1) UEFI Btrfs @rootfs/@docker + GRUB boot-environment snapshot boot/revert, and
+  # 2) UEFI encrypted Btrfs-on-LUKS install, unlock, and reboot.
+  os-iso-btrfs-luks:
+    name: Kiboto OS ISO (${{ matrix.profile }})
+    needs: [pick]
+    if: needs.pick.outputs.image != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 75  # ARC-26; matches iso-check.yml
+    permissions:
+      contents: read
+      packages: read
+      actions: read # native bundle from the commit's CI run
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [btrfs-boot-env, luks-uefi]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: The runner can start virtual machines
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error title=No virtual machines here::This runner has no /dev/kvm, so the ISO install check cannot start."
+            exit 1
+          fi
+          ls -l /dev/kvm
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Install Kiboto OS from ISO (${{ matrix.profile }})
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_REF: ${{ needs.pick.outputs.image }}
+          PROFILE: ${{ matrix.profile }}
+          HEALTH_SIGNAL: "off"
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq xorriso zstd
+          bundle=$RUNNER_TEMP/kiboto-native-amd64.tar.zst
+          run=$(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b main -c "$GITHUB_SHA" --json databaseId -q '.[0].databaseId' || true)
+          got=$RUNNER_TEMP/native-bundle
+          if [ -n "$run" ] && gh run download "$run" -R "$GITHUB_REPOSITORY" -n native-bundle -D "$got"             && zstd -dcq "$got/kiboto-native-amd64.tar.zst" | tar -xOf - native.env | grep -x "IMAGE=$IMAGE_REF" >/dev/null; then
+            mv "$got/kiboto-native-amd64.tar.zst" "$bundle"
+            echo "- native bundle from CI run $run" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            sh scripts/native_bundle.sh "$IMAGE_REF" "$bundle"
+            echo "- packed native bundle from $IMAGE_REF" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          case "$PROFILE" in
+            btrfs-boot-env)
+              env KB_ISO_MAIN=1 KB_ISO_BUNDLE="$bundle" KB_ISO_UEFI=1 KB_ISO_COPIES=1                 sh scripts/iso_install_check.sh "$IMAGE_REF" | tee "$RUNNER_TEMP/iso-check-${PROFILE}.log" | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            luks-uefi)
+              env KB_ISO_MAIN=1 KB_ISO_BUNDLE="$bundle" KB_ISO_DISK=luks KB_ISO_UEFI=1                 sh scripts/iso_install_check.sh "$IMAGE_REF" | tee "$RUNNER_TEMP/iso-check-${PROFILE}.log" | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "unknown profile: $PROFILE" >&2
+              exit 2
+              ;;
+          esac
+
+      - name: Upload ISO check log on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: os-iso-btrfs-luks-${{ matrix.profile }}-log
+          path: ${{ runner.temp }}/iso-check-${{ matrix.profile }}.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Nightly KVM drills for virtio-scsi hot-swap (device_del / device_add + rescan + rebuild)
+  # and system-disk qualification checks Q135 (mirror degraded boot), Q136 (OS move sizing &
+  # UEFI BootNext fallback guard), and Q137 (factory reset rollback).
+  os-system-disk-drills:
+    name: Kiboto OS KVM drills (hot-swap & Q135-Q137)
+    needs: [pick]
+    if: needs.pick.outputs.image != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45  # ARC-26
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: The runner can start virtual machines
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error title=No virtual machines here::This runner has no /dev/kvm, so KVM drills cannot start."
+            exit 1
+          fi
+          ls -l /dev/kvm
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Which prepared disk fits
+        id: key
+        run: |
+          set -euo pipefail
+          debian=$(curl -fsSL --retry 5 --retry-delay 10 https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS             | grep ' debian-13-generic-amd64.qcow2$' | cut -c1-16)
+          [ -n "$debian" ]
+          ours=$(cat packaging/install.sh scripts/os_install_check.sh scripts/update_start.py | sha256sum | cut -c1-16)
+          echo "key=kb-os-prepared-v1-$ours-$debian" >> "$GITHUB_OUTPUT"
+
+      - name: Restore prepared Debian 13 disk if cached
+        id: prepared
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: prepared.qcow2
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Run hot-swap and Q135-Q137 KVM drills
+        env:
+          IMAGE_REF: ${{ needs.pick.outputs.image }}
+          KB_DRILL_PREPARED: ${{ steps.prepared.outputs.cache-hit == 'true' && format('{0}/prepared.qcow2', github.workspace) || '' }}
+          HEALTH_SIGNAL: "off"
+        run: |
+          set -euo pipefail
+          sh scripts/os_kvm_drills.sh --mode all "$IMAGE_REF" | tee "$RUNNER_TEMP/os-kvm-drills.log" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload KVM drill log on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: os-system-disk-drills-log
+          path: ${{ runner.temp }}/os-kvm-drills.log
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Preview, the update channel between Stable and Edge: once a day, main's newest commit that passed
   # every check. When every job above passed on the commit whose own CI run passed and published its
   # build, :preview and :preview-core move to that build's signed digests, and
@@ -150,7 +299,7 @@ jobs:
   # follows the version tags (ci.yml) until they update and read their channel as Preview.
   preview:
     name: Move Preview
-    needs: [pick, os-install, os-upgrade, os-secure-boot, os-prepare-disk]
+    needs: [pick, os-install, os-upgrade, os-secure-boot, os-prepare-disk, os-iso-btrfs-luks, os-system-disk-drills]
     if: ${{ !cancelled() && github.repository == 'fr0styx/kiboto' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50  # ARC-26; it may wait up to 30 minutes for the commit's CI run to finish
@@ -177,6 +326,8 @@ jobs:
             os-upgrade=${{ needs.os-upgrade.result }}
             os-secure-boot=${{ needs.os-secure-boot.result }}
             os-prepare-disk=${{ needs.os-prepare-disk.result }}
+            os-iso-btrfs-luks=${{ needs.os-iso-btrfs-luks.result }}
+            os-system-disk-drills=${{ needs.os-system-disk-drills.result }}
         run: |
           set -u
           no() {

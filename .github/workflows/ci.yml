@@ -77,6 +77,8 @@ jobs:
             .dockerignore
             requirements*.lock
             scripts/os_install_check.sh
+            scripts/iso_install_check.sh
+            scripts/os_kvm_drills.sh
             scripts/os_upgrade_data.py
             scripts/os_people_trials.py
             scripts/update_start.py
@@ -88,9 +90,11 @@ jobs:
             backend/door.py
             backend/door_places.py
             backend/first_run.py
+            backend/os_installer/**
             backend/hardware/pal_storage.py
             backend/hardware/pal/base.py
             backend/hardware/pal/detect.py
+            backend/hardware/pal/drive_*.py
             backend/hardware/pal/generic_linux.py
             backend/hardware/pal/pool_rules.py
             backend/hardware/pal/system_disk.py
@@ -99,8 +103,11 @@ jobs:
             backend/services/*door*.py
             backend/services/native_update.py
             backend/services/native_bundle.py
+            backend/services/nvidia_driver.py
             backend/services/self_updater.py
             backend/services/safe_update.py
+            backend/services/system_disk_*.py
+            backend/services/system_reset*.py
             backend/services/update_*.py
             backend/services/package_work.py
             backend/services/release_floor.py
