@@ -169,20 +169,28 @@ export function lockLine(r) {
 }
 
 /** What happens when a USB disk with a backup on it is plugged in (FEAT-07). */
-export function usbSettingsHtml(settings) {
+export function usbSettingsHtml(settings, usb = null) {
   if (!settings) return '';
+  const autoSupported = usb?.auto_backup_supported !== false;
+  const autoReason =
+    usb?.auto_backup_reason ||
+    t(
+      'usb.auto_unsupported',
+      'Automatic backup on USB plug-in is not available on Kiboto OS because USB drives are only mounted when you open them.'
+    );
   // each a row with its switch at the end (the SettingsBackupCopies board), not bare checkboxes
-  const row = (name, on, words) =>
-    `<label class="offsite-usb-row"><span>${escapeHtml(words)}</span><input type="checkbox" role="switch" class="sth-switch" name="${name}"${on ? ' checked' : ''}></label>`;
+  const row = (name, on, words, disabled = false, describedBy = '') =>
+    `<label class="offsite-usb-row${disabled ? ' is-disabled' : ''}"><span>${escapeHtml(words)}</span><input type="checkbox" role="switch" class="sth-switch" name="${name}"${on && !disabled ? ' checked' : ''}${disabled ? ' disabled' : ''}${describedBy ? ` aria-describedby="${describedBy}"` : ''}></label>`;
   return `<div class="offsite-usb" data-off-usb>
     ${row('usb_offer', settings.offer, t('usb.setting_offer', 'When a USB disk is plugged in, offer to back up to it or import its photos'))}
-    ${row('usb_auto_backup', settings.auto_backup, t('usb.setting_auto', 'Back up to a USB disk by itself as soon as it is plugged in'))}
+    ${row('usb_auto_backup', autoSupported ? settings.auto_backup : false, t('usb.setting_auto', 'Back up to a USB disk by itself as soon as it is plugged in'), !autoSupported, autoSupported ? '' : 'usb-auto-unsupported')}
+    ${autoSupported ? '' : `<p class="offsite-meta" id="usb-auto-unsupported" data-usb-auto-note>${escapeHtml(autoReason)}</p>`}
   </div>`;
 }
 
 /** The USB disks card: its switches and the disks plugged in; '' when there is neither. */
 export function usbCardHtml(settings, usb) {
-  const inner = usbSettingsHtml(settings) + usbDisksHtml(usb);
+  const inner = usbSettingsHtml(settings, usb) + usbDisksHtml(usb);
   if (!inner) return '';
   return `<section class="offsite-usb-card" aria-labelledby="offsite-usb-title"><h4 class="offsite-usb-title" id="offsite-usb-title">${escapeHtml(
     t('usb.card_title', 'USB disks')

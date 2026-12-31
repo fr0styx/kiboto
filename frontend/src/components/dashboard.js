@@ -724,6 +724,7 @@ KibotoEventBus.on('window:state-changed', (d) => {
 });
 
 let _lastRemotesEventTs = 0;
+let _lastDisksChangedTs = 0;
 
 // Live messages carry only changed keys, so render from the merged copy: every
 // reader sees full stats. `docker` and `events` keep their old meaning of
@@ -734,6 +735,7 @@ export function statsView(raw) {
   if (!('docker' in raw) && !('docker_tel' in raw)) delete view.docker;
   if (!('events' in raw) && !('events_new' in raw)) delete view.events;
   if (!('remotes_event' in raw)) delete view.remotes_event;
+  if (!('disks_changed' in raw)) delete view.disks_changed;
   return view;
 }
 
@@ -792,6 +794,15 @@ export function applyStats(raw, { force = false } = {}) {
         _lastRemotesEventTs = s.remotes_event.timestamp;
         KibotoEventBus.emit('fm:refresh');
         KibotoEventBus.emit('storage:mount_changed', s.remotes_event);
+      }
+    }
+    if (s && s.disks_changed) {
+      if (!_lastDisksChangedTs || s.disks_changed.timestamp !== _lastDisksChangedTs) {
+        _lastDisksChangedTs = s.disks_changed.timestamp;
+        KibotoEventBus.emit('disks:changed', s.disks_changed);
+      }
+      if (Object.keys(s).length === 1) {
+        return;
       }
     }
     const changed = state.setStats(raw);

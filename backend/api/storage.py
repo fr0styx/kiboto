@@ -8,6 +8,7 @@ import asyncio
 import logging
 import os
 import shutil
+import time
 from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -410,10 +411,141 @@ def get_storage_disks() -> dict[str, Any]:
                 "serial": r.serial,
                 "role": r.role,
                 "transport": r.transport,
+                "hotplug": bool(getattr(r, "hotplug", False)),
             }
             for r in records
         ]
     }
+
+
+class DriveDetachRequest(BaseModel):
+    serial: str = Field(
+        ..., min_length=1, max_length=64, description="Exact drive serial number to verify before detach."
+    )
+
+
+class DriveDetachResponse(BaseModel):
+    detached: bool = True
+    spun_down: bool = False
+    dev: str
+    serial: str
+
+
+class DiskRescanResponse(BaseModel):
+    hosts_scanned: list[str] = Field(default_factory=list)
+    added: list[str] = Field(default_factory=list)
+    disks: list[dict[str, Any]] = Field(default_factory=list)
+
+
+@router.post(
+    "/disks/rescan",
+    response_model=DiskRescanResponse,
+    dependencies=[Depends(require_scope("storage:admin"))],
+)
+def rescan_storage_disks(
+    request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> DiskRescanResponse:
+    """Triggers a zero-wake SCSI/SATA/SAS bus rescan for newly inserted hot-swap drives."""
+    from backend.hardware.hal import DiskDiscoveryHAL
+    from backend.hardware.pal import drive_hotswap
+    from backend.services.broadcaster import broadcaster
+    from backend.users_db import log_security_event
+
+    refuse_unless_person(principal)
+    adapter = get_storage_platform()
+    caps = adapter.get_capabilities()
+    if caps.is_observer_mode or not caps.can_destroy_pools:
+        raise ApiError(
+            403,
+            "Drive bus rescan is only available where Kiboto manages storage.",
+            "drive_rescan_unsupported",
+        )
+    res = drive_hotswap.rescan()
+    invalidate_storage_cache()
+    records = DiskDiscoveryHAL.discover_physical_disks(force=True)
+    added = list(res.get("added") or [])
+    if added:
+        broadcaster.broadcast_event("disks_changed", {"added": added, "removed": [], "timestamp": time.time()})
+    log_security_event(
+        "storage.disks_rescan",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=client_ip(request),
+        details={"hosts_scanned": res.get("hosts_scanned") or [], "added": added},
+    )
+    return DiskRescanResponse(
+        hosts_scanned=list(res.get("hosts_scanned") or []),
+        added=added,
+        disks=[
+            {
+                "dev": r.dev_name,
+                "name": r.dev_name,
+                "size": getattr(r, "size_formatted", "0 GB"),
+                "size_bytes": r.size_bytes,
+                "model": r.model,
+                "serial": r.serial,
+                "role": r.role,
+                "transport": r.transport,
+                "hotplug": bool(getattr(r, "hotplug", False)),
+            }
+            for r in records
+        ],
+    )
+
+
+@router.post(
+    "/disks/{dev}/detach",
+    response_model=DriveDetachResponse,
+    dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("storage.drive.detach"))],
+)
+def detach_storage_disk(
+    req: DriveDetachRequest,
+    request: Request,
+    dev: str = Path(..., pattern=r"^[a-z][a-z0-9]{0,15}$"),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> DriveDetachResponse:
+    """Flushes buffers, spins down a rotational drive, and unregisters it via sysfs device/delete."""
+    from backend.hardware.pal import drive_hotswap
+    from backend.services.broadcaster import broadcaster
+    from backend.users_db import log_security_event
+
+    refuse_unless_person(principal)
+    adapter = get_storage_platform()
+    caps = adapter.get_capabilities()
+    if caps.is_observer_mode or not caps.can_destroy_pools:
+        raise ApiError(
+            403,
+            "Drive detach is only available where Kiboto manages storage.",
+            "drive_detach_unsupported",
+        )
+    try:
+        done = drive_hotswap.detach(dev, req.serial)
+    except drive_hotswap.HotswapError as e:
+        log_security_event(
+            "storage.drive_detach",
+            "failure",
+            actor_id=getattr(principal, "user_id", None),
+            actor_username=principal.username,
+            actor_ip=client_ip(request),
+            details={"dev": dev, "why": e.key},
+        )
+        if e.key == "not_found":
+            raise ApiError(404, e.reason, "drive_not_found") from e
+        if e.key in ("unsupported_device", "invalid_serial"):
+            raise ApiError(400, e.reason, f"drive_detach_{e.key}") from e
+        raise ApiError(409, e.reason, f"drive_detach_{e.key}") from e
+    invalidate_storage_cache()
+    broadcaster.broadcast_event("disks_changed", {"added": [], "removed": [dev], "timestamp": time.time()})
+    log_security_event(
+        "storage.drive_detach",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=client_ip(request),
+        details={"dev": dev, "spun_down": bool(done.get("spun_down"))},
+    )
+    return DriveDetachResponse(**done)
 
 
 @router.post("/scrub", dependencies=[Depends(require_scope("storage:admin"))])

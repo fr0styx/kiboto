@@ -412,6 +412,7 @@ export function renderChassisTwin(container, disks = [], options = {}) {
                 : `<span class="bay-health-tag ${thermal.cls}">${escapeHtml(healthWord(d.health, isStandby, d.readable !== false))}</span>`;
             })()}
             ${d.verdict === 'now' || d.verdict === 'soon' ? `<button type="button" class="bay-guide-btn" data-guide="replace" data-bay="${slotNum}">${escapeHtml(t('dg.title_replace', 'Replace this drive'))}</button>` : ''}
+            ${cfg?.managed && d.hot_swap && !d.in_pool && /^sd[a-z]+$/.test(devName) && d.role !== 'os' ? `<button type="button" class="bay-guide-btn bay-detach-btn" data-detach-dev="${escapeHtml(devName)}" data-detach-serial="${escapeHtml(d.serial || '')}">${escapeHtml(t('chassis.safe_remove', 'Safe remove'))}</button>` : ''}
           </div>
         </div>
       `;
@@ -457,6 +458,13 @@ export function renderChassisTwin(container, disks = [], options = {}) {
           <div class="chassis-screw-head"></div>
           <div class="chassis-brand-mark">${escapeHtml(chassisModel)}</div>
           <div class="chassis-top-actions">
+            ${
+              cfg?.managed
+                ? `<button type="button" class="chassis-config-btn" id="chassis-rescan-drives-btn" title="${escapeHtml(t('chassis.rescan_hint', 'Scan SATA and SAS bays for newly inserted drives'))}" data-i18n-title="chassis.rescan_hint">
+              <span>${escapeHtml(t('chassis.rescan_drives', 'Scan for drives'))}</span>
+            </button>`
+                : ''
+            }
             <button class="chassis-config-btn" id="chassis-open-slots-btn" title="${t('ui.configure_chassis_bays_profile', 'Configure chassis bays & profile')}" data-i18n-title="ui.configure_chassis_bays_profile">
               <svg viewBox="0 0 24 24" width="12" height="12"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill="currentColor"/><path fill-rule="evenodd" d="M1.323 11.447C2.811 6.976 7.028 3.75 12.001 3.75c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113-1.487 4.471-5.705 7.697-10.677 7.697-4.97 0-9.186-3.223-10.675-7.69a1.762 1.762 0 010-1.113zM17.25 12a5.25 5.25 0 11-10.5 0 5.25 5.25 0 0110.5 0z" clip-rule="evenodd" fill="currentColor"/></svg>
               <span>${t('chassis.slots_mapping', 'Which drive is in which bay')}</span>
@@ -501,9 +509,68 @@ export function renderChassisTwin(container, disks = [], options = {}) {
     });
   });
 
+  container.querySelectorAll('.bay-detach-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const el = /** @type {HTMLButtonElement} */ (btn);
+      const dev = el.dataset.detachDev || '';
+      const serial = el.dataset.detachSerial || '';
+      if (!dev || !serial) return;
+      showDangerConfirm(
+        t('chassis.safe_remove_title', 'Safe remove drive'),
+        escapeHtml(
+          t('chassis.safe_remove_msg', 'Spin down and detach /dev/{dev} so it can be pulled safely?', { dev })
+        ),
+        async () => {
+          el.disabled = true;
+          try {
+            await api.post(`/api/storage/disks/${encodeURIComponent(dev)}/detach`, { serial }, { confirmed: true });
+            showToast(t('chassis.safe_remove_done', 'Drive /dev/{dev} detached — safe to pull.', { dev }), 'success');
+            fetchAndRenderChassisTwin(container, options);
+          } catch (err) {
+            el.disabled = false;
+            showToast(err instanceof Error ? err.message : String(err), 'error');
+          }
+        }
+      );
+    });
+  });
+
+  const rescanBtn = /** @type {HTMLButtonElement | null} */ (container.querySelector('#chassis-rescan-drives-btn'));
+  if (rescanBtn) {
+    rescanBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      rescanBtn.disabled = true;
+      try {
+        const res = await api.post('/api/storage/disks/rescan', {});
+        const added = Array.isArray(res?.added) ? res.added : [];
+        showToast(
+          added.length
+            ? t('chassis.rescan_found', 'Found new drive(s): {devs}.', { devs: added.join(', ') })
+            : t('chassis.rescan_none', 'Scan complete. No new drives found.'),
+          'success'
+        );
+        await fetchAndRenderChassisTwin(container, options);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err), 'error');
+      } finally {
+        rescanBtn.disabled = false;
+      }
+    });
+  }
+
+  if (!container.dataset.disksChangedBound) {
+    container.dataset.disksChangedBound = '1';
+    KibotoEventBus.on('disks:changed', () => {
+      if (container.isConnected) {
+        void fetchAndRenderChassisTwin(container, options);
+      }
+    });
+  }
+
   container.querySelectorAll('.chassis-bay-slot.populated, .m2-slot-card').forEach((slot) => {
     slot.addEventListener('click', (e) => {
-      if (e.target.closest('.bay-locate-btn, [data-guide]')) return;
+      if (e.target.closest('.bay-locate-btn, [data-guide], .bay-detach-btn')) return;
       const dev = slot.dataset.dev;
       if (!dev) return;
       // Drive Health shows a sleeping drive from its last reading and never wakes it on open

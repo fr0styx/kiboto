@@ -490,11 +490,23 @@ function swapTimeHtml(guide) {
   </p>`;
 }
 
+/** Whether this drive can be spun down and kernel-detached right now before pulling. */
+export function canDetachDrive(guide) {
+  if (!guide || !guide.out?.may) return false;
+  if (typeof guide.can_detach === 'boolean') return guide.can_detach;
+  const how = guide.take_out?.how;
+  const dev = String(guide.dev || '');
+  return Boolean(
+    guide.managed && how === 'hot_swap' && !guide.system && /^sd[a-z]+$/.test(dev) && (!guide.pool || guide.out?.out)
+  );
+}
+
 /** How the drive comes out: while the NAS runs where the host says its port allows it, else after a shutdown. */
-export function takeOutHtml(guide) {
+export function takeOutHtml(guide, detached = false) {
   const place = placeSaid(guide.bay) || guide.dev;
   const how = guide.take_out || { how: 'power_off', host_says: null };
   const keep = (guide.others || []).map((o) => placeSaid(o.bay) || o.dev).join(', ');
+  const btrfsLive = Boolean(guide.btrfs_live_bay || (guide.pool?.fs === 'btrfs' && guide.replaceable));
   const steps =
     how.how === 'hot_swap'
       ? [
@@ -511,23 +523,34 @@ export function takeOutHtml(guide) {
           t('rg.to_pull', 'Pull {place} and slide the new drive in.', { place }),
           t('rg.to_start', 'Start this Kiboto again.'),
         ];
+  const detachUi =
+    how.how === 'hot_swap' && canDetachDrive(guide)
+      ? detached
+        ? html`<div class="rg-out is-out" aria-live="polite" data-rg-detached>${TICK}<span>${t('rg.detached_ok', 'Drive spun down and detached — safe to pull.')}</span></div>`
+        : html`<div class="drive-guide-actions"><button type="button" class="btn-pill-toggle" data-rg-detach>${t('rg.detach_go', 'Prepare to pull (spin down & detach)')}</button></div>`
+      : '';
+  const btrfsHint = btrfsLive
+    ? html`<p class="dh-hint" data-rg-btrfs-live>${t('rg.btrfs_free_bay', 'With a free bay, you can slide the new drive in while this Kiboto runs, rebuild without downtime, and then spin down and detach the old drive once the rebuild finishes.')}</p>`
+    : '';
   return html`<h4 class="rg-to-h">${t('rg.to_title', 'Taking it out')}</h4>
+    ${btrfsHint}
     <ol class="drive-guide-steps rg-take-out" data-rg-how="${how.how}">
       ${steps.map((x) => html`<li>${x}</li>`)}
     </ol>
+    ${detachUi}
     ${keep ? html`<p class="dh-hint">${t('rg.to_keep', 'Don’t pull {places}: the pool’s files are kept there.', { places: keep })}</p>` : ''}`;
 }
 
 /** Putting the new drive in: next to the old one where there is room, else in its place. In the Drive
  *  Health window the taking out and the swap time sit in one card (board DriveReplaceSwap), and the first
  *  sentence is the step's lead (swapLead). */
-function swapHtml(guide, view = null) {
-  if (!guide.pool) return takeOutHtml(guide);
+function swapHtml(guide, view = null, detached = false) {
+  if (!guide.pool) return takeOutHtml(guide, detached);
   if (!guide.replaceable) return html`${stepsHtml(guide)}${swapTimeHtml(guide)}`;
   if (view)
-    return html`${copyHtml(guide)}<div class="rg-front rg-panel">${takeOutHtml(guide)}${swapTimeHtml(guide)}</div>`;
+    return html`${copyHtml(guide)}<div class="rg-front rg-panel">${takeOutHtml(guide, detached)}${swapTimeHtml(guide)}</div>`;
   return html`${copyHtml(guide)}<p>${swapLead(guide)}</p>
-    ${takeOutHtml(guide)}${swapTimeHtml(guide)}`;
+    ${takeOutHtml(guide, detached)}${swapTimeHtml(guide)}`;
 }
 
 /** The swap step's first sentence: where the new drive goes ('' where Kiboto does not replace it). */
@@ -554,7 +577,7 @@ function bayLead(guide) {
 
 /** The steps, in order: [key, title, body, lead]. `view`: drawn in the Drive Health window, where the
  *  bay step shows the front of this Kiboto and the bay and swap steps open with a lead. */
-const STEPS = (guide, arrived, asking = false, view = null) => [
+const STEPS = (guide, arrived, asking = false, view = null, detached = false) => [
   [
     'backup',
     t('rg.s_backup', 'Back up'),
@@ -565,11 +588,16 @@ const STEPS = (guide, arrived, asking = false, view = null) => [
   ['others', t('rg.s_others', 'Check the others'), othersHtml(guide)],
   ['size', t('rg.s_size', 'Size rules'), sizeRulesHtml(guide)],
   ['bay', t('rg.s_bay', 'Light up the bay'), bayStepHtml(guide, asking, view), view ? bayLead(guide) : ''],
-  ['swap', t('rg.s_swap', 'Swap'), swapHtml(guide, view), view ? swapLead(guide) : ''],
+  ['swap', t('rg.s_swap', 'Swap'), swapHtml(guide, view, detached), view ? swapLead(guide) : ''],
   [
     'pick',
     t('rg.s_pick', 'Pick the new drive'),
     html`${spareHtml(guide)}
+    ${
+      guide.managed && guide.out?.may
+        ? html`<div class="drive-guide-actions"><button type="button" class="btn-pill-toggle" data-rg-rescan>${t('rg.rescan_go', 'Scan for new drive')}</button></div>`
+        : ''
+    }
     ${
       guide.used_drives
         ? html`<p class="dh-hint">${t('rg.used', '{n, plural, one {# drive holds something that nothing uses: Replace a drive can erase it first.} other {# drives hold something that nothing uses: Replace a drive can erase one first.}}', { n: guide.used_drives })}</p>`
@@ -762,9 +790,16 @@ function nextHtml(steps, at, guide) {
  * shows its cards beside it, and the steps still to come as cards under it. On the bay and swap steps
  * a warning says which drive holds the only copy, when one does.
  */
-export function bodyHtml(guide, arrived = null, step = firstStep(guide), view = null, asking = false) {
+export function bodyHtml(
+  guide,
+  arrived = null,
+  step = firstStep(guide),
+  view = null,
+  asking = false,
+  detached = false
+) {
   const urgent = urgencySaid(guide.verdict);
-  const steps = STEPS(guide, arrived, asking, view);
+  const steps = STEPS(guide, arrived, asking, view, detached);
   const at = Math.max(0, Math.min(steps.length - 1, step));
   const pulling = ['bay', 'swap'].includes(steps[at][0]);
   const sections = steps.map(([key, title, body, lead], i) => {
@@ -885,10 +920,17 @@ export async function openReplaceGuide(dev, opts = {}) {
   /** @type {number | null} */
   let step = null; // the step shown; null until the guide is read (then the rebuild while one runs)
   let asking = false; // "Stop using Bay 2?" asked on the bay step
+  let detached = false;
   let error = '';
+  /** @type {(() => void) | null} */
+  let unsubDisks = null;
   const close = () => {
     if (timer) clearTimeout(timer);
     if (watch) clearTimeout(watch);
+    if (unsubDisks) {
+      unsubDisks();
+      unsubDisks = null;
+    }
     if (typeof dlg.close === 'function' && dlg.open) dlg.close();
     dlg.remove();
     win?.classList.remove('dh-guiding');
@@ -910,10 +952,10 @@ export async function openReplaceGuide(dev, opts = {}) {
     error = said;
     dlg.innerHTML = win
       ? html`${viewHead()}
-          ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), { bays: opts.bays || '', free: opts.free || '' }, asking) : html`<p class="dh-hint">${t('dh.loading', 'Loading…')}</p>`}
+          ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), { bays: opts.bays || '', free: opts.free || '' }, asking, detached) : html`<p class="dh-hint">${t('dh.loading', 'Loading…')}</p>`}
           <p class="fw-error" id="rg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>`
       : html`<h2 id="rg-title" class="drive-guide-title">${t('rg.title', 'Replace this drive')}</h2>
-      ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), null, asking) : ''}
+      ${guide ? bodyHtml(guide, arrived, step ?? firstStep(guide), null, asking, detached) : ''}
       <p class="fw-error" id="rg-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
       <div class="drive-guide-actions">
         <button type="button" class="btn-pill-toggle" data-rg-close>${t('dg.close', 'Close')}</button>
@@ -1012,11 +1054,48 @@ export async function openReplaceGuide(dev, opts = {}) {
       const { openSpareDialog } = await import('./drive-health-spare.js');
       return openSpareDialog(guide.copy_offer, refresh);
     }
+    if (target.closest('[data-rg-detach]') && guide) {
+      const btn = /** @type {HTMLButtonElement | null} */ (target.closest('[data-rg-detach]'));
+      if (btn) btn.disabled = true;
+      try {
+        await api.post(
+          `/api/storage/disks/${encodeURIComponent(guide.dev)}/detach`,
+          { serial: guide.serial || '' },
+          { confirmed: true }
+        );
+        detached = true;
+        draw('');
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        draw(err instanceof Error ? err.message : String(err));
+      }
+      return undefined;
+    }
+    if (target.closest('[data-rg-rescan]')) {
+      const btn = /** @type {HTMLButtonElement | null} */ (target.closest('[data-rg-rescan]'));
+      if (btn) btn.disabled = true;
+      try {
+        await api.post('/api/storage/disks/rescan', {});
+        error = '';
+        await refresh();
+        await lookForNewDrive();
+      } catch (err) {
+        draw(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return undefined;
+    }
     if (target.closest('[data-rg-replace]') && guide?.pool) {
       const { openDriveReplace } = await import('./drive-replace.js');
       return openDriveReplace(guide.pool.id, guide.pool.name, refresh);
     }
     return undefined;
+  });
+  unsubDisks = KibotoEventBus.on('disks:changed', () => {
+    if (!dlg.isConnected) return;
+    void refresh();
+    void lookForNewDrive();
   });
   dlg.addEventListener('cancel', (e) => {
     e.preventDefault();

@@ -2,6 +2,7 @@ import concurrent.futures
 import json
 import logging
 import os
+import re
 import sqlite3
 import time
 import traceback
@@ -978,9 +979,50 @@ def _cards() -> tuple | None:
     return tuple(sorted((name, s.get("size")) for name, s in read_media_slots().items()))
 
 
+_DISK_BLOCK_RE = re.compile(r"^(sd[a-z]+|nvme\d+n\d+|vd[a-z]+|mmcblk\d+)$")
+_LAST_BLOCK_SIG: tuple | None = None
+
+
+def _physical_block_names(sig: tuple) -> set[str]:
+    names = sig[0] if sig else ()
+    return {
+        n
+        for n in names
+        if _DISK_BLOCK_RE.match(n) and not n.startswith(("mmcblk0boot", "mmcblk0rpmb", "mmcblk1boot", "mmcblk1rpmb"))
+    }
+
+
+def detect_disk_hotplug() -> dict[str, Any] | None:
+    """Zero-wake block-device hotplug detector: compares /sys/block + /dev/disk/by-id listings.
+    On change, clears HAL & bay caches and broadcasts a disks_changed SSE event immediately."""
+    global _LAST_BLOCK_SIG
+    from backend.hardware.hal import DiskDiscoveryHAL
+
+    sig = DiskDiscoveryHAL.block_signature()
+    prev = _LAST_BLOCK_SIG
+    _LAST_BLOCK_SIG = sig
+    if prev is None or sig == prev:
+        return None
+    DiskDiscoveryHAL.clear_cache()
+    _BAYS["at"] = -BAYS_SECS
+    old_devs = _physical_block_names(prev)
+    new_devs = _physical_block_names(sig)
+    added = sorted(new_devs - old_devs)
+    removed = sorted(old_devs - new_devs)
+    if not added and not removed:
+        return None
+    event = {"added": added, "removed": removed, "timestamp": time.time()}
+    broadcaster.broadcast_event("disks_changed", event)
+    Z_STATE.ui_wake.set()
+    return event
+
+
 def _take_look(woke: bool, write_fans: bool) -> collector_pace.Look:
     """What a look sees: the processor's temperature, the drive poller's kept readings (no drive is
     read) and what else a round answers to, all from memory or a small sysfs file."""
+    hotplug_ev = detect_disk_hotplug()
+    if hotplug_ev is not None:
+        woke = True
     ups = last_ups_reading()
     if ups.get("available"):
         ups = read_ups_status()  # kept for 10 s: a power cut is noticed as soon as before
