@@ -1374,7 +1374,7 @@ export function foundPoolsHtml(found) {
           ${p.needs_zfs ? `<div class="cv-xs-muted-2">${escapeHtml(t('zfsadd.found_note', 'ZFS is not on this machine yet. It is added first; it takes a few minutes.'))}</div>` : ''}
         </div>
       </div>
-      <button class="btn-import-external-pool btn-pill-toggle" data-pool-id="${escapeHtml(p.pool_id)}" data-fs-type="${escapeHtml(p.fs_type || 'zfs')}" data-guid="${escapeHtml(p.numeric_id || '')}"${p.needs_zfs ? ' data-needs-zfs="1"' : ''}>
+      <button class="btn-import-external-pool btn-pill-toggle" data-pool-id="${escapeHtml(p.pool_id)}" data-fs-type="${escapeHtml(p.fs_type || 'zfs')}" data-guid="${escapeHtml(p.numeric_id || p.uuid || '')}"${p.needs_zfs ? ' data-needs-zfs="1"' : ''}>
         ${p.needs_zfs ? `${ico('📦')} ${t('zfsadd.add_then_import', 'Add ZFS, then import')}` : `${ico('📥')} ${t('chassis.import_pool', 'Import pool')}`}
       </button>
     </div>`
@@ -3908,6 +3908,11 @@ export async function openCreateStoragePoolModal(onSuccess) {
   const encCheck = /** @type {HTMLInputElement | null} */ (document.getElementById('create-pool-encrypt'));
   const autoCheck = /** @type {HTMLInputElement | null} */ (document.getElementById('create-pool-auto-unlock'));
   const luksWarn = document.getElementById('create-pool-enc-luks-warn');
+  // Reset modal state on reopen so previous encryption/FS choices never leak into a fresh pool
+  if (fsSelect) fsSelect.value = 'btrfs';
+  if (encCheck) encCheck.checked = false;
+  if (autoCheck) autoCheck.checked = true;
+  if (luksWarn) luksWarn.hidden = true;
   // ZFS encrypts itself; btrfs and ext4 go on encrypted (LUKS) drives (B16)
   const encryptable = () => ['zfs', 'btrfs', 'ext4'].includes(fsSelect?.value || 'btrfs');
   const syncEncControls = () => {

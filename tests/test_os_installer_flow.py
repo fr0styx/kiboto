@@ -1509,12 +1509,33 @@ def test_below_recommended_disk_size_warns_in_all_languages():
     assert disks.LEAST == 16 * GB
     assert disks.RECOMMENDED == 64 * GB
     small_ok = disks.Disk(dev="/dev/vda", id="virtio-SMALL", serial="SMALL", model="Disk", size=32 * GB, has="empty")
+    small_files = disks.Disk(dev="/dev/vdd", id="virtio-FILES", serial="FILES", model="Disk", size=32 * GB, has="files")
     big_ok = disks.Disk(dev="/dev/vdb", id="virtio-BIG", serial="BIG", model="Disk", size=64 * GB, has="empty")
     refused = disks.Disk(dev="/dev/vdc", id="virtio-TINY", serial="TINY", model="Disk", size=8 * GB, why="small")
-    assert small_ok.below_recommended is True
-    assert big_ok.below_recommended is False
+    assert small_ok.below_recommended is True and small_ok.best is False
+    assert big_ok.below_recommended is False and big_ok.best is True
     for lang, _name in words.LANGUAGES:
         expected = words.say("small_recommended", lang)
-        assert expected in pages.on_it(small_ok, lang)
-        assert expected not in pages.on_it(big_ok, lang)
-        assert expected not in pages.on_it(refused, lang)
+        # on_it() stays strictly content-only (keeps gone() grammar and _others() clean)
+        assert expected not in pages.on_it(small_ok, lang)
+        assert expected not in pages.on_it(small_files, lang)
+        st = pages.State(
+            a=pages.given.Answers(language=lang, disk=big_ok.id), disks=[big_ok, small_ok, small_files, refused]
+        )
+        small_row = pages._row(st, [small_ok])
+        big_row = pages._row(st, [big_ok])
+        refused_row = pages._row(st, [refused])
+        assert any(expected in part[0] for part in small_row["under"])
+        assert small_row["tag"][0] != words.say("tag_best", lang)
+        assert not any(expected in part[0] for part in big_row["under"])
+        assert big_row["tag"][0] == words.say("tag_best", lang)
+        assert not any(expected in part[0] for part in refused_row["under"])
+        # Secondary untouched disks in _others() never show the system-disk size warning
+        others = pages._others(st, 5)
+        assert not any(expected in row[1] for row in others)
+        # gone() appends the size warning cleanly after the grammatical sentence
+        gone_files = pages.gone(st, small_files)["say"]
+        base_files = words.say("all_goes", lang, has=pages.on_it(small_files, lang))
+        assert gone_files.startswith(base_files[:1].upper() + base_files[1:])
+        assert expected in gone_files
+        assert expected not in pages.gone(st, big_ok)["say"]

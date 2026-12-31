@@ -3,6 +3,7 @@
 // Control, whose Hardware section borrows the drawer's tabs).
 import { applyTranslations } from './i18n.js';
 import { KibotoEventBus } from './event-bus.js';
+import { syncEditionBadge } from './edition-badge.js';
 
 let pending = null;
 
@@ -33,6 +34,7 @@ export function ensureDrawerDom() {
         slot?.remove();
       }
       applyTranslations(document.getElementById('led-drawer') || document);
+      syncEditionBadge();
       KibotoEventBus.emit('dom:drawer-ready');
     });
   }

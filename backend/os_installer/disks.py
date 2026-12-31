@@ -99,7 +99,7 @@ class Disk:
 
     @property
     def best(self) -> bool:
-        return not self.why and self.has == "empty" and not self.spins
+        return not self.why and self.has == "empty" and not self.spins and not self.below_recommended
 
     @property
     def below_recommended(self) -> bool:

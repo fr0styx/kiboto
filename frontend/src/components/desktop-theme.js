@@ -20,6 +20,7 @@ import {
 } from '../look.js';
 import { fitAccent } from '../accent-fit.js';
 import { syncLiveLayer } from './wallpapers.js';
+import { syncEditionBadge } from '../edition-badge.js';
 
 const $ = (id) => document.getElementById(id);
 // the drive trays are drawn by the dashboard: asked for when it is there, never loaded for this
@@ -31,40 +32,7 @@ const updateChassisImageForTheme = () =>
  * the rest of the look). customAccent: a colour, '' for the theme's
  * own, or null to keep the current one.
  */
-/** Shows Beta on Kiboto OS, Preview/Edge on non-stable channels, and hides the badge on Stable Companion. */
-export function syncEditionBadge() {
-  if (typeof document === 'undefined') return;
-  const edition = document.documentElement?.dataset?.edition || '';
-  let channel = 'stable';
-  try {
-    const saved = localStorage.getItem('kiboto_update_channel');
-    if (saved === 'preview' || saved === 'beta') channel = 'preview';
-    else if (saved === 'edge') channel = 'edge';
-  } catch {
-    /* storage blocked */
-  }
-  const drawerLabel =
-    edition === 'os'
-      ? t('settings.drawer_badge', 'Beta')
-      : channel === 'preview'
-        ? t('updates.channel_preview', 'Preview')
-        : channel === 'edge'
-          ? t('updates.channel_edge', 'Edge')
-          : '';
-  const navLabel = edition === 'os' ? t('nav.badge', 'Beta') : drawerLabel;
-  const badge = $('suite-brand-badge');
-  const drawerSub = $('drawer-sub-badge');
-  const drawerSep = $('drawer-sub-sep');
-  if (badge) {
-    badge.textContent = navLabel;
-    badge.hidden = !navLabel;
-  }
-  if (drawerSub) {
-    drawerSub.textContent = drawerLabel;
-    drawerSub.hidden = !drawerLabel;
-  }
-  if (drawerSep) drawerSep.hidden = !drawerLabel;
-}
+export { syncEditionBadge };
 
 export function applyDesktopTheme(themeName, customAccent = null) {
   const current = loadLook();

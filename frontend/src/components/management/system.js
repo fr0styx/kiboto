@@ -102,7 +102,7 @@ function keepChannelHere(channel) {
   try {
     localStorage.setItem('kiboto_update_channel', _currentUpdateChannel); // only for the first paint
   } catch (e) {}
-  import('../desktop-theme.js').then((m) => m.syncEditionBadge()).catch(() => {});
+  import('../../edition-badge.js').then((m) => m.syncEditionBadge()).catch(() => {});
 }
 
 /** The channel is the server's: the daily check and every browser follow the one chosen here. */

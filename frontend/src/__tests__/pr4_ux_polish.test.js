@@ -17,10 +17,15 @@ import { renderBootEnvironmentsBox } from '../components/management/boot-copies.
 import { bodyHtml } from '../components/drive-replace-guide.js';
 import { DRAWN, SYNONYMS } from '../components/settings-search/settings-extra.js';
 import { detectServerZone, _resetForTests } from '../time-zone-prefs.js';
+import { syncEditionBadge, _resetEditionBadgeForTests } from '../edition-badge.js';
+import { applyTranslations } from '../i18n.js';
+import { assignKeys } from '../../scripts/locale-parts.mjs';
 
+const INDEX_HTML = readFileSync(resolve(__dirname, '../../index.html'), 'utf8');
 const MGMT_HTML = readFileSync(resolve(__dirname, '../windows/management-window.html'), 'utf8');
 const SETUP_HTML = readFileSync(resolve(__dirname, '../windows/setup-wizard.html'), 'utf8');
 const DRAWER_HTML = readFileSync(resolve(__dirname, '../windows/drawer.html'), 'utf8');
+const CHASSIS_SRC = readFileSync(resolve(__dirname, '../components/chassis-visualizer.js'), 'utf8');
 
 describe('PR 4 onboarding, recovery, encryption & badge polish', () => {
   beforeEach(() => {
@@ -29,9 +34,10 @@ describe('PR 4 onboarding, recovery, encryption & badge polish', () => {
     delete document.documentElement.dataset.edition;
     localStorage.clear();
     _resetForTests();
+    _resetEditionBadgeForTests();
   });
 
-  it('auto-selects ZFS when Encryption is toggled ON and warns when switching back to encrypted Btrfs/ext4', async () => {
+  it('auto-selects ZFS when Encryption is toggled ON, warns on encrypted Btrfs/ext4, and resets cleanly on reopen', async () => {
     const doc = new DOMParser().parseFromString(MGMT_HTML, 'text/html');
     const modal = doc.getElementById('modal-create-storage-pool');
     document.body.append(modal);
@@ -60,10 +66,15 @@ describe('PR 4 onboarding, recovery, encryption & badge polish', () => {
     fsSelect.onchange?.(new Event('change'));
     expect(luksWarn.hidden).toBe(false);
 
-    // Turning encryption OFF hides the warning
-    encCheck.checked = false;
-    encCheck.onchange?.(new Event('change'));
+    // Reopening the modal resets stale encryption, filesystem, and LUKS warning state
+    await openCreateStoragePoolModal();
+    expect(fsSelect.value).toBe('btrfs');
+    expect(encCheck.checked).toBe(false);
     expect(luksWarn.hidden).toBe(true);
+  });
+
+  it('forwards p.uuid fallback into data-guid for foreign non-ZFS pool imports', () => {
+    expect(CHASSIS_SRC).toContain('data-guid="${escapeHtml(p.numeric_id || p.uuid || \'\')}"');
   });
 
   it('wires Reset settings button on Restart, shut down, start over to System disk', () => {
@@ -80,7 +91,7 @@ describe('PR 4 onboarding, recovery, encryption & badge polish', () => {
     delete (/** @type {any} */ (window).openManagementSection);
   });
 
-  it('indexes Reset settings, Add mirror, and Move Kiboto in Settings Search', () => {
+  it('indexes Reset settings, Add mirror, and Move Kiboto in Settings Search and keeps their keys in shared locale', async () => {
     const keys = DRAWN.filter(([mount]) => mount === 'system-disk-mount').map(([, key]) => key);
     expect(keys).toEqual(
       expect.arrayContaining(['sysdisk.clean_disk', 'sysdisk.manage_new', 'sysdisk.manage_add', 'sysdisk.manage_move'])
@@ -88,19 +99,53 @@ describe('PR 4 onboarding, recovery, encryption & badge polish', () => {
     expect(SYNONYMS['sysdisk.manage_new']).toContain('factory reset');
     expect(SYNONYMS['sysdisk.manage_add']).toContain('mirror');
     expect(SYNONYMS['sysdisk.manage_move']).toContain('migrate');
+
+    const { assign } = await assignKeys();
+    for (const k of [
+      'sysdisk.manage_new',
+      'sysdisk.manage_resetinfo',
+      'sysdisk.manage_add',
+      'sysdisk.manage_move',
+      'sysdisk.manage_summary',
+    ]) {
+      expect(assign[k]).toBe('*');
+    }
   });
 
-  it('hides #drawer-sub-badge on Stable Companion and reveals Beta on Kiboto OS via detectServerZone', async () => {
-    document.body.innerHTML = DRAWER_HTML;
-    expect(document.getElementById('drawer-sub-badge')?.hidden).toBe(true);
+  it('keeps #drawer-sub-badge and #suite-brand-badge dynamic, immune to applyTranslations clobber, and synced from server release_channel', async () => {
+    const idxDoc = new DOMParser().parseFromString(INDEX_HTML, 'text/html');
+    const navBadge = idxDoc.getElementById('suite-brand-badge');
+    expect(navBadge?.hasAttribute('data-i18n')).toBe(false);
+
+    document.body.innerHTML = `<span id="suite-brand-badge" hidden>Beta</span>${DRAWER_HTML}`;
+    const drawerBadge = document.getElementById('drawer-sub-badge');
+    expect(drawerBadge?.hasAttribute('data-i18n')).toBe(false);
+    expect(drawerBadge?.hidden).toBe(true);
     expect(document.getElementById('drawer-sub-sep')?.hidden).toBe(true);
 
-    vi.mocked(api.get).mockResolvedValueOnce({ edition: 'os' });
+    // Fresh browser on Preview Companion gets Preview directly from /api/system/about release_channel
+    vi.mocked(api.get).mockResolvedValueOnce({ edition: 'companion', release_channel: 'preview' });
     await detectServerZone({ scopes: [] });
     await new Promise((r) => setTimeout(r, 0));
-    expect(document.documentElement.dataset.edition).toBe('os');
-    expect(document.getElementById('drawer-sub-badge')?.hidden).toBe(false);
-    expect(document.getElementById('drawer-sub-badge')?.textContent).toBe('Beta');
+    expect(drawerBadge?.hidden).toBe(false);
+    expect(drawerBadge?.textContent).toBe('Preview');
+    expect(document.getElementById('suite-brand-badge')?.textContent).toBe('Preview');
+
+    // applyTranslations() must NOT clobber Preview back to Beta
+    applyTranslations(document);
+    expect(drawerBadge?.textContent).toBe('Preview');
+    expect(document.getElementById('suite-brand-badge')?.textContent).toBe('Preview');
+
+    // Language change event re-syncs badge cleanly
+    localStorage.setItem('kiboto_update_channel', 'edge');
+    window.dispatchEvent(new Event('kiboto:lang-changed'));
+    expect(drawerBadge?.textContent).toBe('Edge');
+
+    // Kiboto OS shows Beta
+    document.documentElement.dataset.edition = 'os';
+    syncEditionBadge();
+    expect(drawerBadge?.textContent).toBe('Beta');
+    expect(drawerBadge?.hidden).toBe(false);
     expect(document.getElementById('drawer-sub-sep')?.hidden).toBe(false);
   });
 

@@ -4,7 +4,7 @@
  * zone takes the first administrator's browser zone, so night work runs at their night.
  */
 import { api } from './api.js';
-import { syncEditionBadge } from './components/desktop-theme.js';
+import { syncEditionBadge, syncServerChannel } from './edition-badge.js';
 
 let _checkedServer = false;
 
@@ -42,6 +42,7 @@ export async function detectServerZone(user) {
       .then((about) => {
         if (!about || typeof about.edition !== 'string') return;
         document.documentElement.dataset.edition = about.edition; // settings search: what only Kiboto OS has
+        syncServerChannel(about.channel || about.release_channel);
         syncEditionBadge();
       })
       .catch(() => {});
