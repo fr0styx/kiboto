@@ -302,6 +302,56 @@ def test_boot_trial_noop_on_bios_encrypted_boot_and_preserves_rolled_back_in_cop
     assert be.clear_boot_trial(layout=uefi_layout, run_fn=raising_run, esp=str(esp))["reason"] == "read_failed"
 
 
+def test_headless_escape_from_rolled_back_and_finish_script_resets_trial(tmp_path):
+    top = _make_btrfs_disk(tmp_path)
+    esp = tmp_path / "esp"
+    esp.mkdir()
+    data = tmp_path / "data"
+    data.mkdir()
+    uefi_layout = be.detect_root_layout(mounts_text=MOUNTS_UEFI, mdstat_text="")
+    copy_layout = be.detect_root_layout(
+        mounts_text=MOUNTS_UEFI.replace("/@rootfs", "/@kiboto-pre-packages-1"), mdstat_text=""
+    )
+    rig = _GrubEnvRig(top, esp_uuid="EF01-2345")
+
+    assert (
+        be.arm_boot_trial("@kiboto-pre-packages-1", layout=uefi_layout, run_fn=rig, esp=str(esp), data_dir=str(data))[
+            "armed"
+        ]
+        is True
+    )
+    trial_path = str(esp / be.TRIAL_ENV)
+    rig.envs[trial_path][be.TRIAL_STATE_VAR] = "rolled_back"
+
+    # Default clear_boot_trial while started_from_copy keeps rolled_back pinned
+    assert be.clear_boot_trial(layout=copy_layout, run_fn=rig, esp=str(esp), data_dir=str(data)) == {
+        "cleared": False,
+        "reason": "started_from_copy",
+        "state": "rolled_back",
+    }
+
+    # Headless escape hatch: cancel_once() unpins rolled_back via force=True even when started_from_copy=True!
+    res = be.cancel_once(run_fn=rig, esp=str(esp), data_dir=str(data), layout=copy_layout)
+    assert res == {"ok": True, "once": ""}
+    assert rig.envs[trial_path][be.TRIAL_STATE_VAR] == "ok"
+    assert be.TRIAL_FALLBACK_VAR not in rig.envs[trial_path]
+    assert be.noted_trial(str(data)) is None
+
+    # Direct clear_boot_trial(force=True) also unpins rolled_back from a copy
+    rig.envs[trial_path] = {
+        be.TRIAL_STATE_VAR: "rolled_back",
+        be.TRIAL_FALLBACK_VAR: "kiboto-be-@kiboto-pre-packages-1",
+    }
+    forced = be.clear_boot_trial(layout=copy_layout, run_fn=rig, esp=str(esp), data_dir=str(data), force=True)
+    assert forced == {"cleared": True, "previous_state": "rolled_back", "state": "ok"}
+
+    # finish_script resets EFI trial.env after update-grub succeeds
+    script = be.finish_script("@kiboto-pre-rollback-20251130-000000", "{}", "@kiboto-pre-packages-1")
+    assert f'TRIAL="$R{be.ESP}/{be.TRIAL_ENV}"' in script
+    assert f'grub-editenv "$TRIAL" set {be.TRIAL_STATE_VAR}=ok' in script
+    assert f'grub-editenv "$TRIAL" unset {be.TRIAL_FALLBACK_VAR}' in script
+
+
 def test_to_prune_protects_armed_trial_fallback_and_cli_and_door_confirm_boot(monkeypatch):
     copies = [{"name": f"@kiboto-pre-packages-{i}", "made_at": 1000.0 - i * 10, "kind": "apt"} for i in range(7)]
     oldest = copies[-1]["name"]

@@ -841,6 +841,11 @@ if ! update-grub; then
   say "update-grub failed: the boot menu is the one this copy had; tried again at the next start"
   exit 1
 fi
+TRIAL="$R{ESP}/{TRIAL_ENV}"
+if [ -f "$TRIAL" ] && command -v grub-editenv >/dev/null 2>&1; then
+  grub-editenv "$TRIAL" set {TRIAL_STATE_VAR}=ok >/dev/null 2>&1 || true
+  grub-editenv "$TRIAL" unset {TRIAL_FALLBACK_VAR} >/dev/null 2>&1 || true
+fi
 flush
 # only now, with the menu on the disk: a cut before this runs the steps above again at the next start
 rm -f "$PENDING" "$R/{FINISH_WANTS}"
@@ -1480,11 +1485,13 @@ def clear_boot_trial(
     run_fn: Run | None = None,
     esp: str = ESP,
     data_dir: str = "",
+    force: bool = False,
 ) -> dict[str, Any]:
     """Confirms a healthy boot into the main system and clears an active boot trial on the EFI
-    partition. Never disarms `pending` before a real reboot (e.g. apt/needrestart service restart);
-    only clears `booting` (after GRUB started the new kernel) or `rolled_back` when explicitly back
-    on @rootfs. Preserves `rolled_back` when running from a rolled-back copy."""
+    partition. With `force=False` (startup confirmation), never disarms `pending` before a real
+    reboot and preserves `rolled_back` while running from a copy. With `force=True` (explicit
+    headless unpin via cancel_once), clears `trial.env` even when `started_from_copy=True` so
+    the next reboot returns to `@rootfs`."""
     info = detect_root_layout() if layout is None else layout
     runner = run_fn or _default_run
     if info.get("root_fs") != "btrfs" or not info.get("menu_entries"):
@@ -1498,10 +1505,10 @@ def clear_boot_trial(
         logger.warning("[Boot envs] could not read boot-trial state: %s", e)
         return {"cleared": False, "reason": "read_failed"}
     state = current.get("state", "")
-    if info.get("started_from_copy"):
+    if not force and info.get("started_from_copy"):
         _sync_trial_note(data_dir, current)
         return {"cleared": False, "reason": "started_from_copy", "state": state}
-    if state == "pending":
+    if not force and state == "pending":
         _sync_trial_note(data_dir, current)
         return {"cleared": False, "reason": "pending", "state": "pending"}
     if state in ("", "ok") and not current.get("fallback"):
@@ -1733,15 +1740,25 @@ def delete_extra(name: str, layout: dict[str, Any], *, run_fn: Run | None = None
         return False
 
 
-def cancel_once(run_fn: Run | None = None, esp: str = ESP, data_dir: str = "") -> dict[str, Any]:
+def cancel_once(
+    run_fn: Run | None = None,
+    esp: str = ESP,
+    data_dir: str = "",
+    layout: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Root: the next start is the usual system after all (a copy chosen to become the main system
-    included: its staged copy and menu entry go). GRUB's choice first: it alone decides the next start,
-    and needs no look at the system disk."""
+    or pinned by a rolled-back boot trial included). GRUB's choice first: it alone decides the next
+    start, and needs no look at the system disk."""
     runner = run_fn or _default_run
     _clear_choice(runner, esp)
     if _read_status(data_dir).get("once"):
         _note(data_dir, "once", None)
-    info = detect_root_layout()
+    info = detect_root_layout() if layout is None else layout
+    try:
+        if read_boot_trial(runner, esp).get("state") == "rolled_back":
+            clear_boot_trial(layout=info, run_fn=runner, esp=esp, data_dir=data_dir, force=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        logger.warning("[Boot envs] could not unpin rolled-back boot trial: %s", e)
     if not info.get("started_from_copy"):  # looked for on the disk, whatever the page's list says
         _undo_promote(info, runner, TOP, esp, GRUB_SCRIPT, data_dir)
     return {"ok": True, "once": ""}
