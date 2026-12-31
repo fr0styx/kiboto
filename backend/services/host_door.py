@@ -21,8 +21,10 @@ import pwd
 import re
 import select
 import socket
+import sqlite3
 import stat
 import struct
+import subprocess
 import syslog
 import threading
 import time
@@ -39,7 +41,26 @@ AUDIT_MAX_BYTES = 5 * 1024 * 1024
 AUDIT_BACKUPS = 2
 MAX_REQUEST = 64 * 1024
 MAX_CONCURRENT_REQUESTS = 32
+MAX_NESTING_DEPTH = 8
+MAX_COLLECTION_ITEMS = 4096
 USER = "kiboto"  # the user the web process will run as
+_AUDIT_LOCK = threading.RLock()
+_UNEXPECTED_ERRORS = (
+    ArithmeticError,
+    AssertionError,
+    AttributeError,
+    BufferError,
+    EOFError,
+    ImportError,
+    MemoryError,
+    NameError,
+    ReferenceError,
+    StopIteration,
+    SyntaxError,
+    SystemError,
+    re.error,
+    struct.error,
+)
 
 
 @dataclass(frozen=True)
@@ -1173,23 +1194,57 @@ def _dmesg(max_lines: int) -> dict[str, Any]:
     return kernel_telemetry.dmesg_here(max(1, min(int(max_lines), 1000)))
 
 
+def _is_board_handback(hw: str, channel: str, is_enable: bool, value: int) -> bool:
+    """True when restoring a remembered board mode or fixed speed from fan_modes.json during hand-back."""
+    from backend.fsutil import read_json
+    from backend.hardware import fan_board
+
+    saved = read_json(fan_board.modes_file(), {})
+    if not isinstance(saved, dict):
+        return False
+    entry = saved.get(fan_board._key(hw, channel))
+    if not isinstance(entry, dict):
+        return False
+    saved_enable = str(entry.get("enable") or "")
+    saved_pwm = str(entry.get("pwm") or "")
+    if is_enable:
+        return saved_enable.isdigit() and int(saved_enable) >= 1 and int(saved_enable) == value
+    return saved_enable == "1" and saved_pwm.isdigit() and int(saved_pwm) == value
+
+
 def _fan_file(path: str, value: int) -> bool:
     """A fan's speed or mode: only a pwm file of a hwmon device, with a value such a file takes."""
-    from backend.config import HOST_SYS
-    from backend.hardware import fans
+    from backend.config import FAN_MIN_PWM, HOST_SYS
+    from backend.hardware import fan_board, fans
 
     base = re.escape((HOST_SYS or "/sys").rstrip("/"))
     if not re.fullmatch(base + r"/class/hwmon/hwmon\d{1,3}/pwm\d{1,2}(_enable)?", path) or not 0 <= value <= 255:
         raise ValueError("only a fan's pwm file, with a value from 0 to 255")
+    hw = os.path.dirname(path)
+    fname = os.path.basename(path)
+    is_enable = fname.endswith("_enable")
+    channel = fname[:-7] if is_enable else fname
+    # CPU fan (pwm3) floor is enforced unconditionally across every board regardless of fan_state.json
+    if fname == "pwm3" and value < FAN_MIN_PWM:
+        raise ValueError(f"CPU fan (pwm3) PWM must be at least {FAN_MIN_PWM}")
+    if fname == "pwm3_enable" and value < 1:
+        raise ValueError("CPU fan (pwm3) enable must be at least 1")
+    driven = fan_board.driven(fans.known_board(hw))
+    if driven is not None and channel not in driven:
+        if not _is_board_handback(hw, channel, is_enable, value):
+            raise ValueError(f"fan channel {channel} is not driven on this board")
     return bool(fans._write_sysfs(path, value))
 
 
 def _fan_register(channel: int, pwm_val: int) -> bool:
     """A fan of the embedded controller on the boards that have one (fans.ZettlabMmioFanController)."""
+    from backend.config import FAN_MIN_PWM
     from backend.hardware import fans
 
     if channel not in (1, 2, 3) or not 0 <= pwm_val <= 255:
         raise ValueError("channel 1 to 3, a value from 0 to 255")
+    if channel == 3 and 0 < pwm_val < FAN_MIN_PWM:
+        raise ValueError(f"CPU fan (channel 3) PWM must be 0 (firmware auto) or at least {FAN_MIN_PWM}")
     mmio = fans.get_mmio_fan_controller()
     if mmio is None:
         raise ValueError("this machine has no such fan controller")
@@ -2520,6 +2575,29 @@ OPERATIONS: dict[str, Operation] = {
 }
 
 
+def _check_nested(value: Any, name: str, depth: int = 0) -> None:
+    """Rejects null bytes, excessive nesting, and oversized collections inside LIST/MAP arguments."""
+    if depth > MAX_NESTING_DEPTH:
+        raise ValueError(f"{name} is nested too deeply")
+    if type(value) is str:
+        if "\x00" in value:
+            raise ValueError(f"{name} contains a null byte")
+        return
+    if type(value) is list:
+        if len(value) > MAX_COLLECTION_ITEMS:
+            raise ValueError(f"{name} has too many items")
+        for item in value:
+            _check_nested(item, name, depth + 1)
+        return
+    if type(value) is dict:
+        if len(value) > MAX_COLLECTION_ITEMS:
+            raise ValueError(f"{name} has too many items")
+        for k, v in value.items():
+            if type(k) is not str or "\x00" in k:
+                raise ValueError(f"{name} has an invalid key")
+            _check_nested(v, name, depth + 1)
+
+
 def _checked(request: Any) -> tuple[Operation, dict[str, Any]]:
     """The operation and its arguments, or ValueError saying what is wrong with the request."""
     if not isinstance(request, dict) or not isinstance(request.get("op"), str):
@@ -2536,6 +2614,8 @@ def _checked(request: Any) -> tuple[Operation, dict[str, Any]]:
             raise ValueError(f"{name} must be {' or '.join(k.__name__ for k in kinds)}")
         if type(value) is str and (len(value) > op.max_len or "\x00" in value):
             raise ValueError(f"{name} is too long")
+        if type(value) in (list, dict):
+            _check_nested(value, name)
     return op, args
 
 
@@ -2565,11 +2645,24 @@ def handle(request: Any, uid: int, *, connection: socket.socket | None = None) -
             result = op.run(gone=_gone(connection), **args)
         else:
             result = op.run(**args)
-    except (OSError, ValueError, RuntimeError, TypeError, LookupError, PlatformCapabilityError) as e:  # told
+    except (
+        OSError,
+        ValueError,
+        RuntimeError,
+        TypeError,
+        LookupError,
+        PlatformCapabilityError,
+        subprocess.SubprocessError,
+        sqlite3.Error,
+    ) as e:  # told
         logger.warning("[Door] %s failed: %s", name, e)
         _audit(uid, name, "failed", str(e))
         kind = _kind(e)
         return {"ok": False, "error": str(e), "kind": kind, "text": getattr(e, "text", None)}
+    except _UNEXPECTED_ERRORS as e:
+        logger.exception("[Door] %s failed unexpectedly", name)
+        _audit(uid, name, "failed", type(e).__name__)
+        return {"ok": False, "error": "internal door error", "kind": "runtime", "text": None}
     finally:
         if op.gate is not None:
             op.gate.release()
@@ -2609,36 +2702,38 @@ def _kind(e: Exception) -> str:
         return "used_elsewhere"
     if isinstance(e, LookupError):
         return "lookup"
-    if isinstance(e, RuntimeError):
+    if isinstance(e, (RuntimeError, subprocess.SubprocessError, sqlite3.Error)):
         return "runtime"
     return "capability" if isinstance(e, PlatformCapabilityError) else "other"
 
 
 def _rotate_audit(path: str, max_bytes: int = AUDIT_MAX_BYTES, backups: int = AUDIT_BACKUPS) -> bool:
     """Rotates door-audit.log when it reaches max_bytes (symlink-safe via lstat)."""
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return False
-    if not stat.S_ISREG(st.st_mode) or st.st_size < max_bytes:
-        return False
-    for idx in range(backups, 0, -1):
-        src = path if idx == 1 else f"{path}.{idx - 1}"
-        dst = f"{path}.{idx}"
+    with _AUDIT_LOCK:
         try:
-            if os.path.lexists(src):
-                os.replace(src, dst)
+            st = os.lstat(path)
         except OSError:
             return False
-    return True
+        if not stat.S_ISREG(st.st_mode) or st.st_size < max_bytes:
+            return False
+        for idx in range(backups, 0, -1):
+            src = path if idx == 1 else f"{path}.{idx - 1}"
+            dst = f"{path}.{idx}"
+            try:
+                if os.path.lexists(src):
+                    os.replace(src, dst)
+            except OSError:
+                return False
+        return True
 
 
 def _audit(uid: int, op: str, outcome: str, why: str) -> None:
     line = json.dumps({"at": round(time.time()), "uid": uid, "op": op, "outcome": outcome, "why": why[:200]})
     try:
-        _rotate_audit(AUDIT)
-        with os.fdopen(_audit_file(AUDIT), "a", encoding="utf-8") as f:
-            f.write(line + "\n")
+        with _AUDIT_LOCK:
+            _rotate_audit(AUDIT)
+            with os.fdopen(_audit_file(AUDIT), "a", encoding="utf-8") as f:
+                f.write(line + "\n")
     except OSError as e:
         # a full disk must not stop what makes room on it: the line goes to the system's journal
         logger.warning("[Door] the audit line was not written: %s", e)
@@ -2683,8 +2778,8 @@ def allowed_uids() -> set[int]:
 
 
 def peer_uid(conn: socket.socket) -> int:
-    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-    _pid, uid, _gid = struct.unpack("3i", creds)
+    creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("iII"))
+    _pid, uid, _gid = struct.unpack("iII", creds)
     return uid
 
 
@@ -2724,13 +2819,47 @@ def _serve_one(conn: socket.socket, uids: set[int]) -> None:
             logger.warning("[Door] %s finished after its caller had gone; the answer was not sent", name)
 
 
+def _ensure_socket_dir(parent: str) -> None:
+    """Ensures the socket's parent directory exists with 0750 root:kiboto permissions (skips shared dirs)."""
+    if not parent:
+        return
+    os.makedirs(parent, mode=0o750, exist_ok=True)
+    norm = os.path.normpath(parent)
+    if norm in ("/", "/tmp", "/var/tmp", "/run"):
+        return
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(norm, flags)
+    except OSError:
+        logger.debug("[Door] socket parent directory unchanged: %s", norm)
+        return
+    try:
+        if os.fstat(fd).st_mode & stat.S_ISVTX:
+            return
+        try:
+            gid: int | None = grp.getgrnam(USER).gr_gid
+        except KeyError:
+            gid = None
+        if gid is not None:
+            with contextlib.suppress(PermissionError, OSError):
+                os.fchown(fd, 0, gid)
+        with contextlib.suppress(PermissionError, OSError):
+            os.fchmod(fd, 0o750)
+    finally:
+        os.close(fd)
+
+
 def listen(path: str = door.SOCK) -> socket.socket:
     """The listening socket: only its owner and the web process's group may connect."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    _ensure_socket_dir(os.path.dirname(path))
     if os.path.exists(path):
         os.remove(path)
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    server.bind(path)
+    old_umask = os.umask(0o117)
+    try:
+        server.bind(path)
+    finally:
+        os.umask(old_umask)
     try:
         os.lchown(path, 0, grp.getgrnam(USER).gr_gid)
     except (KeyError, PermissionError):
@@ -2747,9 +2876,9 @@ def _serve_bounded(conn: socket.socket, uids: set[int], sem: threading.BoundedSe
         sem.release()
 
 
-def serve(path: str = door.SOCK, rounds: int | None = None) -> None:
+def serve(path: str = door.SOCK, rounds: int | None = None, *, server: socket.socket | None = None) -> None:
     """Answers requests until stopped; `rounds` ends it after that many connections (tests)."""
-    server = listen(path)
+    server = server if server is not None else listen(path)
     uids = allowed_uids()
     sem = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
     logger.info("[Door] open on %s for uids %s", path, sorted(uids))
@@ -2785,7 +2914,6 @@ def keep_docker_proxy(path: str = door.DOCKER_SOCK, rounds: int | None = None) -
     when it stops (ADR 0006 step 7): the Docker socket is root's, so the proxy is too. Its socket is
     in the door's own run folder, which a restart of Kiboto does not remove; the web process's
     group may use it."""
-    import subprocess
     import sys
 
     env = {**os.environ, "KIBOTO_DOCKER_PROXY_SOCK": path}
@@ -3001,6 +3129,8 @@ def main() -> int:
     samba_private_at_start()
     samba_logs_at_start()
     people_accounts_at_start()
+    # Bind the listening socket before launching daemon threads so os.umask(0o117) runs single-threaded
+    prebound = listen() if serve is _REAL_SERVE else None
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
     threading.Thread(target=short_address_at_start, name="ShortAddress", daemon=True).start()
     from backend.services import machine_forwarding
@@ -3012,8 +3142,14 @@ def main() -> int:
         threading.Thread(target=keep_docker_proxy, name="DockerProxy", daemon=True).start()
     threading.Thread(target=fan_watchdog, name="FanWatchdog", daemon=True).start()
     threading.Thread(target=watch_unfinished_updates, name="UpdateWatch", daemon=True).start()
-    serve()
+    if prebound is not None:
+        serve(server=prebound)
+    else:
+        serve()
     return 0
+
+
+_REAL_SERVE = serve
 
 
 if __name__ == "__main__":

@@ -745,6 +745,43 @@ def _not_for_luks(pool_id: str, what: str) -> None:
         raise RuntimeError(f"An encrypted btrfs or ext4 pool can't be {what} yet; lock it instead.")
 
 
+def _restore_encrypted_zfs_after_rename(run_cmd: Any, pool_name: str, res: dict[str, Any]) -> None:
+    """After exporting and re-importing a renamed ZFS pool, reload its key and mount its datasets
+    when auto-unlock is configured, or mark it locked in `res` when manual unlock is required."""
+    from backend.hardware.pal import pool_encryption
+
+    def _do(cmd: list[str], feed: str | None = None) -> tuple[int, str, str]:
+        return run_cmd(cmd, feed=feed) if feed is not None else run_cmd(cmd)
+
+    try:
+        encrypted, locked = pool_encryption.zfs_encryption_status(pool_name, do=_do)
+    except (ValueError, RuntimeError):
+        return
+    if not encrypted:
+        return
+    res["encrypted"] = True
+    if not locked:
+        res["locked"] = False
+        return
+    if pool_encryption.has_saved_key(pool_name):
+        try:
+            pool_encryption.unlock_pool_here(pool_name, use_saved=True, do=_do)
+            res["locked"] = False
+            res["auto_unlocked"] = True
+            return
+        except (pool_encryption.KeyRefused, ValueError, RuntimeError) as e:
+            logger.warning("[PAL] Renamed encrypted ZFS pool %s could not be auto-unlocked: %s", pool_name, e)
+            res["locked"] = True
+            res["auto_unlocked"] = False
+            res["unlock_error"] = str(e)
+            return
+    res["locked"] = True
+    res["auto_unlocked"] = False
+    res["message"] = (
+        f"Pool '{pool_name}' was renamed and remains locked; unlock it with its recovery key to mount its datasets."
+    )
+
+
 def _seal_after_create(name: str, recovery_key: str) -> str:
     """The new pool's key sealed to this machine, or "" when that failed. The pool and its key
     exist by then: an error here answered "not created" for a pool that was there, and its
@@ -1835,7 +1872,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         follows the pool's new name, as root's does in the door."""
         res = _through_door("storage.rename_pool", self._rename_pool_here, pool_id=pool_id, new_name=new_name)
         if isinstance(res, dict) and res.get("status") == "renamed" and not door.inside():
-            old_n, new_n = str(res.get("pool_id") or pool_id), str(res.get("name") or new_name).strip()
+            old_n = str(res.get("old_name") or res.get("pool_id") or pool_id)
+            new_n = str(res.get("new_name") or res.get("name") or new_name).strip()
             with contextlib.suppress(OSError):  # the lock files beside the snapshots moved with the pool
                 worm_locks.web_rename_pool(old_n, new_n, _renamed_pool_folder(self, new_n, res))
         return res
@@ -1845,13 +1883,20 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         _not_for_luks(pool_id, "renamed")
         res = self._rename_pool(pool_id, new_name)
         if res.get("status") == "renamed":
-            old_n, new_n = str(res.get("pool_id") or pool_id), str(res.get("name") or new_name).strip()
+            old_n = str(res.get("old_name") or res.get("pool_id") or pool_id)
+            new_n = str(res.get("new_name") or res.get("name") or new_name).strip()
             pool_registry.rename(old_n, new_n)
             if door.inside():  # the locked snapshots' record follows the pool's new name and folder
                 worm_locks.rename_pool(old_n, new_n, _renamed_pool_folder(self, new_n, res))
             from backend.hardware.pal import pool_encryption
 
-            pool_encryption.move_key(old_n, new_n)
+            try:
+                pool_encryption.move_key(old_n, new_n)
+            except (RuntimeError, ValueError, OSError) as e:
+                logger.warning("[PAL] Could not move saved key for renamed pool %s -> %s: %s", old_n, new_n, e)
+                res["key_move_error"] = str(e)
+            if res.get("fs_type") == "zfs":
+                _restore_encrypted_zfs_after_rename(self._run_cmd, new_n, res)
         return res
 
     def _rename_pool(self, pool_id: str, new_name: str) -> dict[str, Any]:

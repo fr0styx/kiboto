@@ -31,7 +31,6 @@ STATE = os.path.join(DATA_DIR, "network_trial.json")
 # On a machine Kiboto runs, the root service keeps the record here instead: the web process owns the
 # data folder, and what the record names is written as root when a trial is put back (ADR 0006).
 ROOT_STATE = "/var/lib/kiboto-door/network_trial.json"
-_IFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,14}")
 REVERT_UNIT = "kiboto-net-revert"
 UPSTREAM_DNS = "/run/systemd/resolve/resolv.conf"  # the servers resolved asks, not its own 127.0.0.53
 LEASES = "/run/systemd/netif/leases"

@@ -955,6 +955,7 @@ def test_the_door_writes_only_fan_files(audit, monkeypatch):
 
     written = []
     monkeypatch.setattr(config, "HOST_SYS", "/sys")
+    monkeypatch.setattr(fans, "known_board", lambda _hw: True)
     monkeypatch.setattr(fans, "_write_sysfs", lambda path, value: written.append((path, value)) or True)
 
     def fan(path, value=100):

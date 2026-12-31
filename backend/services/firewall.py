@@ -791,6 +791,7 @@ def _network_install() -> list[str]:
 def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink, st)
+    outside = st.get("outside") or {}
     web = services()["web"][0]
     pending = tuple(dict.fromkeys((*_pending(st), *(() if st.get("answered") else let_in()))))
     lines = [
@@ -820,10 +821,10 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
             else []
         ),
         *_home_network_only(),
+        *([] if outside.get("apps") is True else _home_only_input()),
         f"    iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} accept  # mesh VPN peers",
         f"    ip6 saddr {_set(v6)} accept  # the home network",
     ]
-    outside = st.get("outside") or {}
     for sid, (tcp, udp) in services().items():
         if outside.get(sid) is not True or (sid == "headscale" and not headscale_state.is_on()):
             continue
@@ -865,12 +866,24 @@ def _forward(outside: dict[str, Any], v4: tuple[str, ...], v6: tuple[str, ...]) 
     return [*lines, "  }"]
 
 
-def _home_only_rule() -> list[str]:
+def _home_only_input() -> list[str]:
+    """Published app ports on the host's IPv6 address ([::]) reach docker-proxy in input, not forward:
+    block mesh VPN peers (IPv4 and IPv6) from reaching home-only apps here too."""
     ports = home_only_app_ports()
     if not ports:
         return []
     return [
-        f"    ct status dnat iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} meta l4proto {{ tcp, udp }} "
+        f"    iifname {_set(MESH_IFACES)} meta l4proto {{ tcp, udp }} th dport {_set(ports)} drop  # apps set to home only"
+    ]
+
+
+def _home_only_rule() -> list[str]:
+    """Block DNATed traffic from mesh VPN interfaces (both IPv4 and IPv6) to home-only app ports."""
+    ports = home_only_app_ports()
+    if not ports:
+        return []
+    return [
+        f"    ct status dnat iifname {_set(MESH_IFACES)} meta l4proto {{ tcp, udp }} "
         f"ct original proto-dst {_set(ports)} drop  # apps set to home only"
     ]
 
