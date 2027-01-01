@@ -64,6 +64,7 @@ import { wireTablists, markCurrent } from './tab-a11y.js';
 import { highlightEntry, homeEntry, mayNotOpen } from './management/sidebar-current.js';
 import { loadMovedPage } from './management/moved-pages.js';
 import {
+  beginSettingsNavigation,
   clearAddress,
   groupOf,
   settingsBack,
@@ -963,15 +964,11 @@ export function initManagement() {
     maxBtn.addEventListener('touchend', handleMax);
   }
 
-  // Sidebar clicks and deep links share one sequence so that a slow section
-  // cannot replace a newer page or reopen Settings after the user leaves.
-  let _openSecGen = 0;
-
   // Close button
   const closeBtn = document.getElementById('management-close');
   if (closeBtn) {
     const doClose = () => {
-      _openSecGen++;
+      beginSettingsNavigation();
       markSettingsClean();
       overlay.classList.remove('open');
       overlay.style.setProperty('display', 'none', 'important');
@@ -996,7 +993,7 @@ export function initManagement() {
   }
 
   function showHub(remember = true) {
-    _openSecGen++;
+    beginSettingsNavigation();
     // the Overview is the server's status: someone who may not read it starts on their first entry,
     // not on a box that says "no permission" (kidview)
     const home = homeEntry();
@@ -1217,7 +1214,7 @@ export function initManagement() {
   }
 
   function showSection(targetId, specificPane = null, subTabId = null, remember = true) {
-    const gen = ++_openSecGen;
+    const isCurrent = beginSettingsNavigation();
     if (CALENDAR_IDS.has(targetId) || CALENDAR_IDS.has(specificPane || '')) {
       // Calendar is an app of its own (D2): an old link to its Settings page opens the app
       KibotoEventBus.emit('app:open', { id: 'calendar' });
@@ -1251,14 +1248,14 @@ export function initManagement() {
       const saveWhenReady = remember && DockManager.windowSession?.phase !== 'HYDRATING';
       ensureManagementSection(targetId)
         .then(() => {
-          if (gen !== _openSecGen) return;
+          if (!isCurrent()) return;
           // Settings closed while the page loaded: drawing it now would put its address back in
           // the address bar, and a reload would open Settings again
           if (overlay && !overlay.classList.contains('open')) return;
           showSection(targetId, desiredSubPane, subTabId, saveWhenReady);
         })
         .catch(() => {
-          if (gen !== _openSecGen) return;
+          if (!isCurrent()) return;
           const el = document.getElementById(targetId);
           if (!el) return;
           el.innerHTML = `<div class="empty-state-box"><p>${escapeHtml(t('mgmt.section_load_failed', 'This settings page could not be loaded.'))}</p><button type="button" class="btn-pill-toggle is-primary" data-retry-section="${escapeHtml(targetId)}">${escapeHtml(t('net.retry_now', 'Retry now'))}</button></div>`;
@@ -1724,14 +1721,14 @@ export function initManagement() {
 
   // Explicit helper for section and subpane deep-linking: parallelize cold shell + lazy section loads
   window.openManagementSection = (sectionId, paneId = null, subTabId = null) => {
-    const gen = ++_openSecGen;
+    const isCurrent = beginSettingsNavigation();
     if (!isManagementDomReady()) {
       const lazySec = resolveLazySectionId(sectionId) || resolveLazySectionId(paneId);
       return Promise.all([
         ensureManagementDom(),
         lazySec ? ensureManagementSection(lazySec).catch(() => {}) : Promise.resolve(),
       ]).then(() => {
-        if (gen !== _openSecGen) return undefined;
+        if (!isCurrent()) return undefined;
         return window.openManagementWindow(sectionId, paneId, subTabId);
       });
     }
@@ -2383,7 +2380,7 @@ export function initManagement() {
   window.addEventListener('kiboto:lang-changed', () => {
     // The window exists before its requested page loads. Translating that hidden shell
     // must not open Overview or start its status requests behind the restored page.
-    if (!overlay.classList.contains('open')) return;
+    if (!overlay.classList.contains('open') || win.dataset.phoneGrouplist) return;
     const activeSection = Array.from(document.querySelectorAll('.mgmt-detail-card')).find(
       (c) => /** @type {HTMLElement} */ (c).style.display !== 'none'
     );

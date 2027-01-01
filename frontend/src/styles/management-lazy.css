@@ -4430,8 +4430,6 @@ body.phone-shell #mgmt-pane-backups :is(.offsite-form .offsite-folder-row, .snap
   align-self: start;
 }
 
-/* The empty schedule points back to the header action. Keep a single action. */
-#bkp-settings .bk-section:has(#backup-jobs-mount .empty-state-action) .bk-actions:has(#btn-open-create-backup-job) { display: none; }
 body.phone-shell #management-window #mgmt-content-pane :is(
   select, input[type="number"], input[type="time"], summary, .window-radius-btn,
   .kib-look-filter, .bay-locate-btn, .bay-open-btn, .nut-server-row input[type="text"], #about-upd

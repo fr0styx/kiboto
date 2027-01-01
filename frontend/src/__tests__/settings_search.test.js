@@ -56,6 +56,20 @@ describe('the field', () => {
     expect(outer).toHaveBeenCalled();
   });
 
+  it('keeps the search and page until leaving a draft is confirmed', async () => {
+    const guard = await import('../components/management/dirty-guard.js');
+    const pending = vi.spyOn(guard, 'guardDirtyNavigation').mockReturnValue(false);
+    attachSettingsSearch(input, host);
+    type('dock');
+    key('ArrowDown');
+    key('Enter');
+    expect(window.openManagementWindow).not.toHaveBeenCalled();
+    expect(input.value).toBe('dock');
+    pending.mock.calls[0][0]();
+    expect(window.openManagementWindow).toHaveBeenCalledOnce();
+    expect(input.value).toBe('');
+  });
+
   it('moves with the arrow keys and opens the chosen one with Enter', () => {
     const ss = attachSettingsSearch(input, host);
     type('dock');

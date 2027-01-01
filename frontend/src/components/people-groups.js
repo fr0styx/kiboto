@@ -1,5 +1,6 @@
 // Groups of people on People (E6): "family", "kids", "office". A group gets a level on a shared
 // folder at once (Shared folders -> Who can open each); a person's own level there still wins.
+import { guardDirtyNavigation, isSettingsDirty, markSettingsClean } from './management/dirty-guard.js';
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
@@ -38,7 +39,7 @@ export function groupsHtml(groups, people, editing = '') {
     )
     .join('');
   return `${rows}
-    <form class="pg-form" data-pg-form>
+    <form class="pg-form" data-pg-form data-mgmt-manual-form>
       <div class="hh-row"><label class="hh-label" for="pg-name">${escapeHtml(
         current ? t('pgrp.change_title', 'Who is in {name}', { name: current.name }) : t('pgrp.new', 'New group')
       )}</label>
@@ -46,7 +47,7 @@ export function groupsHtml(groups, people, editing = '') {
         value="${escapeHtml(current?.name || '')}"${current ? ' readonly' : ''}
         placeholder="${escapeHtml(t('pgrp.name_hint', 'family'))}"></div>
       <fieldset class="pg-people"><legend data-i18n="pgrp.members">${escapeHtml(t('pgrp.members', 'Members'))}</legend>${boxes}</fieldset>
-      <div class="hh-row"><button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('pgrp.save', 'Save group'))}</button>
+      <div class="hh-row"><button type="submit" data-mgmt-async-save="1" class="btn-pill-toggle is-primary">${escapeHtml(t('pgrp.save', 'Save group'))}</button>
       ${current ? `<button type="button" class="btn-pill-toggle" data-pg-cancel>${escapeHtml(t('pgrp.cancel', 'Cancel'))}</button>` : ''}</div>
       <p class="hh-note">${escapeHtml(
         t(
@@ -88,6 +89,8 @@ export async function renderGroups(mount = groupsMount(), editing = '') {
   let people;
   try {
     const [g, u] = await Promise.all([api.get('/api/groups'), api.get('/api/users')]);
+    // The People pane can finish refreshing after someone starts typing.
+    if (isSettingsDirty(mount)) return;
     groups = g?.groups || [];
     people = (u?.users || []).map((p) => String(p.username || '').toLowerCase()).filter(Boolean);
   } catch {
@@ -99,30 +102,41 @@ export async function renderGroups(mount = groupsMount(), editing = '') {
   if (section) section.hidden = false;
   mount.innerHTML = groupsHtml(groups, people, editing);
   mount.querySelectorAll('[data-pg-edit]').forEach((b) => {
-    /** @type {HTMLElement} */ (b).onclick = () => renderGroups(mount, /** @type {HTMLElement} */ (b).dataset.pgEdit);
+    /** @type {HTMLElement} */ (b).onclick = () => {
+      guardDirtyNavigation(() => renderGroups(mount, /** @type {HTMLElement} */ (b).dataset.pgEdit));
+    };
   });
   const cancel = /** @type {HTMLElement | null} */ (mount.querySelector('[data-pg-cancel]'));
-  if (cancel) cancel.onclick = () => renderGroups(mount);
+  if (cancel)
+    cancel.onclick = () => {
+      if (isSettingsDirty(mount)) markSettingsClean(mount.querySelector('[data-pg-form]'));
+      renderGroups(mount);
+    };
   mount.querySelectorAll('[data-pg-delete]').forEach((b) => {
     const name = /** @type {HTMLElement} */ (b).dataset.pgDelete || '';
     /** @type {HTMLElement} */ (b).onclick = () =>
-      showConfirmToast(
-        t('pgrp.delete_q', 'Remove the group {name}?', { name }),
-        t('pgrp.delete_msg', 'Its levels on shared folders go too. The people in it keep their own access.'),
-        async () => {
-          try {
-            await api.delete(`/api/groups/${encodeURIComponent(name)}`);
-            showToast(t('pgrp.deleted', 'Group removed.'), 'success');
-          } catch (err) {
-            showToast(/** @type {Error} */ (err)?.message || t('pgrp.failed', "That didn't save."), 'error');
+      guardDirtyNavigation(() =>
+        showConfirmToast(
+          t('pgrp.delete_q', 'Remove the group {name}?', { name }),
+          t('pgrp.delete_msg', 'Its levels on shared folders go too. The people in it keep their own access.'),
+          async () => {
+            try {
+              await api.delete(`/api/groups/${encodeURIComponent(name)}`);
+              showToast(t('pgrp.deleted', 'Group removed.'), 'success');
+              renderGroups(mount);
+            } catch (err) {
+              showToast(/** @type {Error} */ (err)?.message || t('pgrp.failed', "That didn't save."), 'error');
+            }
           }
-          renderGroups(mount);
-        }
+        )
       );
   });
   const form = /** @type {HTMLFormElement | null} */ (mount.querySelector('[data-pg-form]'));
   if (!form) return;
+  let revision = 0;
+  form.addEventListener('input', () => revision++);
   form.onsubmit = async (ev) => {
+    const submitted = revision;
     ev.preventDefault();
     const input = /** @type {HTMLInputElement} */ (form.querySelector('[data-pg-name]'));
     const name = cleanGroupName(input.value);
@@ -137,6 +151,8 @@ export async function renderGroups(mount = groupsMount(), editing = '') {
     try {
       await api.put(`/api/groups/${encodeURIComponent(name)}`, { members });
       showToast(t('pgrp.saved', 'Group saved.'), 'success');
+      if (!form.isConnected || revision !== submitted) return;
+      if (isSettingsDirty(form)) markSettingsClean(form);
       renderGroups(mount);
     } catch (err) {
       showToast(/** @type {Error} */ (err)?.message || t('pgrp.failed', "That didn't save."), 'error');

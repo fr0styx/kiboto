@@ -246,6 +246,25 @@ describe('the tab bar', () => {
     }
   });
 
+  it('keeps Settings open while a phone tab change awaits discard confirmation', async () => {
+    document.body.innerHTML = '<div id="management-window"><button id="management-close"></button></div>';
+    const guard = await import('../components/management/dirty-guard.js');
+    const pending = vi.spyOn(guard, 'guardDirtyNavigation').mockReturnValue(false);
+    const close = vi.fn();
+    $('#management-close').addEventListener('click', close);
+    shell.enablePhoneShell(true);
+    try {
+      $('[data-phone-tab="home"]').click();
+      expect(close).not.toHaveBeenCalled();
+      expect($('#management-window').style.display).not.toBe('none');
+      pending.mock.calls[0][0]();
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      pending.mockRestore();
+      shell.enablePhoneShell(false);
+    }
+  });
+
   it('tapping All apps shows the list in the launcher and marks the tab', async () => {
     document.body.innerHTML = '';
     KibotoEventBus.emit('session:user', MEMBER);

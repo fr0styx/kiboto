@@ -9,6 +9,7 @@
  */
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
+import { guardDirtyNavigation } from '../management/dirty-guard.js';
 import { imeSafe } from '../search-match.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { openStart } from '../start/start-button.js';
@@ -192,8 +193,16 @@ export function attachSettingsSearch(input, host, hooks = {}) {
   const open = (i) => {
     const item = results[i];
     if (!item) return null;
-    clear();
-    return openSettingsResult(item, doc);
+    const go = () => {
+      clear();
+      return openSettingsResult(item, doc);
+    };
+    if (item.set || item.open?.app) return go();
+    let result = null;
+    guardDirtyNavigation(() => {
+      result = go();
+    });
+    return result;
   };
 
   const ime = imeSafe(input, (text) => {

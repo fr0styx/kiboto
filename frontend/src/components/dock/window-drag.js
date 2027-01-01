@@ -657,7 +657,12 @@ export function makeDraggable(dragEl, handleEl, customId) {
       }
 
       activeSnap = evaluateSnapZone(lastClientX, lastClientY) || null;
-      const finalLeft = Math.round(startX + curDx);
+      // Keep the Settings title bar controls reachable even when its wide
+      // default window is dragged to the right edge of the desktop.
+      let finalLeft = Math.round(startX + curDx);
+      if (!activeSnap && dragEl.id === 'management-window') {
+        finalLeft = Math.min(finalLeft, Math.max(0, window.innerWidth - dragEl.offsetWidth));
+      }
       const finalTop = Math.round(startY + curDy);
       // Keep transition:none while committing translate3d -> left/top/transform:none
       // so any CSS transform transition on the window can never animate a 2x drop overshoot.

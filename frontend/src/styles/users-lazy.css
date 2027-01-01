@@ -218,7 +218,7 @@ body.theme-oled:not(.theme-light) dialog.kb-dialog.ap-modal {
   white-space: normal;
   overflow-wrap: anywhere;
   max-width: 100%;
-  min-height: var(--kb-btn-h);
+  min-height: var(--kb-hit, var(--kb-btn-h));
   height: auto;
 }
 
@@ -266,10 +266,10 @@ body.theme-oled:not(.theme-light) dialog.kb-dialog.ap-modal {
 #hhd-start #stdef-card .stdef-list { gap: 0; border-top: 1px solid var(--kb-line-10); }
 #hhd-start #stdef-card .stdef-row { padding-block: var(--kb-space-2); gap: var(--kb-space-3); }
 #mgmt-pane-users :is(#hhd-wallpaper-select, #pg-name, #stdef-role, #stdef-add) {
-  min-height: 36px;
+  min-height: var(--kb-hit, 36px);
   padding-inline: var(--kb-space-3) var(--kb-space-6);
   font-size: var(--kb-fs);
-  border: 1px solid var(--kb-line-20);
+  border: 1px solid var(--c-border);
   border-radius: var(--kb-radius);
   background-color: var(--kb-shade-20);
   color: var(--kb-text-strong);
@@ -308,7 +308,7 @@ body.theme-oled:not(.theme-light) dialog.kb-dialog.ap-modal {
 #groups-mount .pg-form .hh-note { margin: 0; }
 #mgmt-pane-users #ppl-add-title + .invite-meta { margin-bottom: var(--people-gap); }
 #mgmt-pane-users .invite-form > label { gap: var(--kb-space-2); }
-#mgmt-pane-users .invite-form > label :is(input, select) { min-height: 36px; }
+#mgmt-pane-users .invite-form > label :is(input, select) { min-height: var(--kb-hit, 36px); }
 #mgmt-pane-users #people-family-links { padding: 0; }
 #people-family-links.kb-group-card .pf-rows .pf-row { padding: var(--kb-space-3) var(--people-gap); }
 #mgmt-pane-users .pf-text { gap: var(--kb-space-1); flex: 1 1 10rem; }

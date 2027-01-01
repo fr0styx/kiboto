@@ -207,14 +207,17 @@ describe('Wave 6 — 1. Settings 30+ nested sub-pages navigation & desktop resiz
       document.getElementById('management-detail-container').style.display = 'block';
       nav.syncSettingsNav(entry);
       const list = document.getElementById('mgmt-phone-grouplist');
+      const stillLoading = nav.beginSettingsNavigation();
       pending.mockClear().mockReturnValue(false);
       headers.at(-1).onBack();
+      expect(stillLoading()).toBe(true);
       expect(list.hidden).toBe(true);
       expect(nav.settingsBack()).toBe(true);
       expect(list.hidden).toBe(true);
       expect(document.getElementById('management-detail-container').style.display).toBe('block');
       expect(pending).toHaveBeenCalledTimes(2);
       pending.mock.calls[1][0]();
+      expect(stillLoading()).toBe(false);
       expect(list.hidden).toBe(false);
     } finally {
       pending.mockRestore();

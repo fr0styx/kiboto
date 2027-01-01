@@ -47,6 +47,13 @@ const LEFT = {
 let fromHome = false;
 let lastWasHub = false;
 let activeGroupList = '';
+
+// A group list is itself a destination. A pending page must not replace it.
+let navigation = 0;
+export function beginSettingsNavigation() {
+  const request = ++navigation;
+  return () => request === navigation;
+}
 /** Groups with this many or more visible sub-pages open an inset sub-list on phones first. */
 export const PHONE_GROUP_LIST_THRESHOLD = 6;
 
@@ -482,6 +489,7 @@ export function openPhoneGroupList(groupKey, root = document) {
 }
 
 function showPhoneGroupList(groupKey, group, pages, content, root) {
+  beginSettingsNavigation();
   let list = /** @type {HTMLElement | null} */ (root.getElementById('mgmt-phone-grouplist'));
   if (!list) {
     list = document.createElement('section');

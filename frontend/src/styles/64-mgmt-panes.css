@@ -867,7 +867,7 @@ body.phone-shell #mgmt-pane-language .lng-seg-btn { flex: 1; }
   box-sizing: border-box;
 }
 #management-window #mgmt-pane-security .sec-advisor-action-pill {
-  min-height: var(--kb-btn-h);
+  min-height: var(--kb-hit, var(--kb-btn-h));
   padding-inline: var(--kb-btn-px);
 }
 body.phone-shell #management-window #mgmt-pane-security :is(.sec-advisor-action-pill, .sec-passed-toggle) {
@@ -876,9 +876,9 @@ body.phone-shell #management-window #mgmt-pane-security :is(.sec-advisor-action-
 
 /* Network search sits outside the Network app. */
 #management-window #net-ports-search {
-  min-height: var(--kb-btn-h);
+  min-height: var(--kb-hit, var(--kb-btn-h));
   padding: var(--kb-space-1) var(--kb-space-3);
-  border: 1px solid var(--kb-line-20);
+  border: 1px solid var(--c-border);
   border-radius: var(--kb-radius);
   color: var(--kb-text-strong);
   background-color: var(--kb-shade-20);

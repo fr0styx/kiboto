@@ -49,7 +49,7 @@ function insideNestedModal(el, pane) {
 /** Finds the enclosing Settings pane (.mgmt-tab-pane or .mgmt-detail-card) for a node. */
 export function findSettingsPane(el) {
   if (!(el instanceof Element)) return null;
-  const tabPane = /** @type {HTMLElement | null} */ (el.closest('.mgmt-tab-pane'));
+  const tabPane = /** @type {HTMLElement | null} */ (el.closest('[data-mgmt-manual-form], .mgmt-tab-pane'));
   if (tabPane) return tabPane;
   return /** @type {HTMLElement | null} */ (el.closest('.mgmt-detail-card'));
 }
@@ -78,6 +78,10 @@ export function isTrackableControl(el, pane = findSettingsPane(el)) {
   if (el.hasAttribute('data-dirty-ignore') || el.hasAttribute('data-instant-save')) return false;
   if (el.closest('[data-dirty-ignore], [data-instant-save]')) return false;
 
+  // Explicitly submitted forms save their switches with the other fields.
+  if (el.matches('input[type="checkbox"]') && pane.matches('[data-mgmt-manual-form]')) {
+    return Boolean(findManualSaveButton(pane));
+  }
   // Ignore instant-save toggle switches
   if (el.getAttribute('role') === 'switch') return false;
   if (el.classList.contains('sth-switch') || el.closest('.switch, .toggle-switch')) return false;
@@ -220,7 +224,8 @@ export function clearDirtyState() {
 }
 
 /** Returns true if the active Settings pane currently has unsaved manual form changes. */
-export function isSettingsDirty() {
+export function isSettingsDirty(within = null) {
+  if (within && !within.contains(_dirtyPane)) return false;
   if (!_dirtyPane || !_dirtyPane.isConnected) return false;
   _dirtyCount = countChangedFields(_dirtyPane);
   if (_dirtyCount === 0) {
