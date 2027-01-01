@@ -1,6 +1,6 @@
 // Groups of people on People (E6): "family", "kids", "office". A group gets a level on a shared
 // folder at once (Shared folders -> Who can open each); a person's own level there still wins.
-import { guardDirtyNavigation, isSettingsDirty, markSettingsClean } from './management/dirty-guard.js';
+import { guardDirtyNavigation, isSettingsDirty, markSettingsClean, snapshotPane } from './management/dirty-guard.js';
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
@@ -16,9 +16,8 @@ export function cleanGroupName(raw) {
     .replace(/\s+/g, '-');
 }
 
-/** The list of groups, and the form to make or change one ("editing" is a group's name or ''). */
-export function groupsHtml(groups, people, editing = '') {
-  const rows = groups.length
+function groupListHtml(groups) {
+  return groups.length
     ? `<ul class="pg-list">${groups
         .map(
           (g) => `<li class="pg-row"><span class="pg-name">${escapeHtml(g.name)}</span>
@@ -30,6 +29,10 @@ export function groupsHtml(groups, people, editing = '') {
         )
         .join('')}</ul>`
     : `<p class="hh-note">${escapeHtml(t('pgrp.none', 'No groups yet.'))}</p>`;
+}
+
+/** The list of groups, and the form to make or change one ("editing" is a group's name or ''). */
+export function groupsHtml(groups, people, editing = '') {
   const current = groups.find((g) => g.name === editing);
   const chosen = new Set(current?.members || []);
   const boxes = people
@@ -38,7 +41,7 @@ export function groupsHtml(groups, people, editing = '') {
         `<label class="pg-person"><input type="checkbox" role="switch" class="sth-switch" data-pg-member value="${escapeHtml(p)}"${chosen.has(p) ? ' checked' : ''}> <span>${escapeHtml(p)}</span></label>`
     )
     .join('');
-  return `${rows}
+  return `${groupListHtml(groups)}
     <form class="pg-form" data-pg-form data-mgmt-manual-form>
       <div class="hh-row"><label class="hh-label" for="pg-name">${escapeHtml(
         current ? t('pgrp.change_title', 'Who is in {name}', { name: current.name }) : t('pgrp.new', 'New group')
@@ -85,22 +88,28 @@ export function groupsMount(doc = document) {
 /** Fills the mount; hidden for someone who may not see the groups. */
 export async function renderGroups(mount = groupsMount(), editing = '') {
   if (!mount) return;
+  const section = mount.closest('section');
   let groups;
   let people;
   try {
     const [g, u] = await Promise.all([api.get('/api/groups'), api.get('/api/users')]);
-    // The People pane can finish refreshing after someone starts typing.
-    if (isSettingsDirty(mount)) return;
     groups = g?.groups || [];
     people = (u?.users || []).map((p) => String(p.username || '').toLowerCase()).filter(Boolean);
   } catch {
-    const section = /** @type {HTMLElement | null} */ (mount.closest('section'));
     if (section) section.hidden = true;
     return;
   }
-  const section = /** @type {HTMLElement | null} */ (mount.closest('section'));
+  // Restore access after a failed refresh, even when we must keep the existing draft.
   if (section) section.hidden = false;
-  mount.innerHTML = groupsHtml(groups, people, editing);
+  if (mount.querySelector('[data-pg-form][aria-busy="true"]')) return;
+  const draft = isSettingsDirty(mount) && mount.querySelector('[data-pg-form]');
+  if (draft) {
+    // A new edit can start before the post-save refresh. Update just the list.
+    draft.previousElementSibling?.remove();
+    draft.insertAdjacentHTML('beforebegin', groupListHtml(groups));
+  } else {
+    mount.innerHTML = groupsHtml(groups, people, editing);
+  }
   mount.querySelectorAll('[data-pg-edit]').forEach((b) => {
     /** @type {HTMLElement} */ (b).onclick = () => {
       guardDirtyNavigation(() => renderGroups(mount, /** @type {HTMLElement} */ (b).dataset.pgEdit));
@@ -131,13 +140,12 @@ export async function renderGroups(mount = groupsMount(), editing = '') {
         )
       );
   });
+  if (draft) return;
   const form = /** @type {HTMLFormElement | null} */ (mount.querySelector('[data-pg-form]'));
   if (!form) return;
-  let revision = 0;
-  form.addEventListener('input', () => revision++);
   form.onsubmit = async (ev) => {
-    const submitted = revision;
     ev.preventDefault();
+    if (form.ariaBusy === 'true') return;
     const input = /** @type {HTMLInputElement} */ (form.querySelector('[data-pg-name]'));
     const name = cleanGroupName(input.value);
     if (!GROUP_NAME.test(name)) {
@@ -145,17 +153,32 @@ export async function renderGroups(mount = groupsMount(), editing = '') {
       input.focus();
       return;
     }
-    const members = [...form.querySelectorAll('[data-pg-member]:checked')].map(
-      (b) => /** @type {HTMLInputElement} */ (b).value
+    const boxes = /** @type {HTMLInputElement[]} */ ([...form.querySelectorAll('[data-pg-member]')]);
+    const members = boxes.filter((box) => box.checked).map((box) => box.value);
+    // Save and the sticky Apply action submit the same form. Keep the submitted
+    // membership stable until the server accepts it or allows a retry.
+    const controls = /** @type {NodeListOf<HTMLInputElement | HTMLButtonElement>} */ (
+      form.querySelectorAll('input, button')
     );
+    form.ariaBusy = 'true';
+    for (const control of controls) control.disabled = true;
     try {
       await api.put(`/api/groups/${encodeURIComponent(name)}`, { members });
-      showToast(t('pgrp.saved', 'Group saved.'), 'success');
-      if (!form.isConnected || revision !== submitted) return;
-      if (isSettingsDirty(form)) markSettingsClean(form);
-      renderGroups(mount);
+      // Discard can reset even disabled controls. Restore what the server accepted
+      // before unlocking, without clearing a newer draft in another pane.
+      input.value = name;
+      for (const box of boxes) box.checked = members.includes(box.value);
     } catch (err) {
       showToast(/** @type {Error} */ (err)?.message || t('pgrp.failed', "That didn't save."), 'error');
+      return;
+    } finally {
+      for (const control of controls) control.disabled = false;
+      form.removeAttribute('aria-busy');
     }
+    showToast(t('pgrp.saved', 'Group saved.'), 'success');
+    if (!form.isConnected) return;
+    if (isSettingsDirty(form)) markSettingsClean(form);
+    else snapshotPane(form);
+    renderGroups(mount);
   };
 }

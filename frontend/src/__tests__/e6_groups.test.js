@@ -102,6 +102,86 @@ describe('Groups on People (E6)', () => {
     }
   });
 
+  it('blocks edits and duplicate submissions during a save, then allows retry on failure', async () => {
+    const guard = await import('../components/management/dirty-guard.js');
+    document.body.innerHTML = '<div id="management-detail-container"><div id="mount"></div></div>';
+    guard.initSettingsDirtyGuard();
+    try {
+      const result = Promise.withResolvers();
+      put.mockReturnValueOnce(result.promise);
+      await pg.renderGroups(document.getElementById('mount'), 'family');
+      const member = document.querySelector('[data-pg-member][value="cleo"]');
+      member.click();
+      guard.applySettingsChanges();
+      guard.applySettingsChanges();
+      member.click();
+      expect(put).toHaveBeenCalledExactlyOnceWith('/api/groups/family', { members: ['anna', 'ben', 'cleo'] });
+      expect(member.checked).toBe(true);
+      result.reject(new Error('offline'));
+      await flush();
+      expect(guard.isSettingsDirty()).toBe(true);
+      expect(member.disabled).toBe(false);
+      guard.applySettingsChanges();
+      await flush();
+      expect(put).toHaveBeenCalledTimes(2);
+      expect(guard.isSettingsDirty()).toBe(false);
+    } finally {
+      guard._resetDirtyGuardForTesting();
+    }
+  });
+
+  it('reconciles a pending save after Discard before the follow-up refresh finishes', async () => {
+    const guard = await import('../components/management/dirty-guard.js');
+    document.body.innerHTML = '<div id="management-detail-container"><div id="mount"></div></div>';
+    guard.initSettingsDirtyGuard();
+    try {
+      const save = Promise.withResolvers();
+      const refresh = Promise.withResolvers();
+      put.mockReturnValueOnce(save.promise);
+      await pg.renderGroups(document.getElementById('mount'), 'family');
+      get.mockReturnValueOnce(refresh.promise);
+      const member = document.querySelector('[data-pg-member][value="cleo"]');
+      member.click();
+      guard.applySettingsChanges();
+      guard.discardSettingsChanges({ silent: true });
+      save.resolve({});
+      await flush();
+      expect(member.checked).toBe(true);
+      expect(guard.isSettingsDirty()).toBe(false);
+      member.click();
+      expect(guard.isSettingsDirty()).toBe(true);
+      refresh.resolve({ groups: [{ name: 'family', members: ['anna', 'ben', 'cleo'] }] });
+      await flush();
+      expect(member.isConnected && !member.checked).toBe(true);
+      expect(document.querySelector('.pg-members').textContent).toBe('anna, ben, cleo');
+      guard.discardSettingsChanges({ silent: true });
+      expect(member.checked).toBe(true);
+    } finally {
+      guard._resetDirtyGuardForTesting();
+    }
+  });
+
+  it('restores a hidden Groups draft only after a successful refresh', async () => {
+    const guard = await import('../components/management/dirty-guard.js');
+    document.body.innerHTML = '<div id="management-detail-container"><section><div id="mount"></div></section></div>';
+    guard.initSettingsDirtyGuard();
+    try {
+      const mount = document.getElementById('mount');
+      await pg.renderGroups(mount, 'family');
+      const member = mount.querySelector('[data-pg-member][value="cleo"]');
+      member.click();
+      get.mockRejectedValueOnce(new Error('403'));
+      await pg.renderGroups(mount);
+      expect(mount.closest('section').hidden).toBe(true);
+      await pg.renderGroups(mount);
+      expect(mount.closest('section').hidden).toBe(false);
+      expect(member.isConnected && member.checked).toBe(true);
+      expect(guard.isSettingsDirty(mount)).toBe(true);
+    } finally {
+      guard._resetDirtyGuardForTesting();
+    }
+  });
+
   it('keeps a newer draft protected when an earlier Groups save completes', async () => {
     const guard = await import('../components/management/dirty-guard.js');
     document.body.innerHTML =
