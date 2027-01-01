@@ -34,3 +34,26 @@ body:not(.phone-shell) .ov-status { padding: 10px 14px; gap: 5px; }
 body:not(.phone-shell) .ov-status ul { gap: 5px; }
 body:not(.phone-shell) .ov-item { padding: 6px 10px; }
 body:not(.phone-shell) .ov-item .btn-pill-toggle { min-height: 28px; padding: 0 10px; border-radius: 7px; }
+
+/* One list within the alert. Keep severity words and actions visible at every width. */
+#mgmt-status-summary .ov-status { border-radius: var(--kb-radius); }
+#mgmt-status-summary .ov-status ul { gap: 0; }
+#mgmt-status-summary .ov-item {
+  border: 0;
+  border-top: 1px solid var(--kb-line-10);
+  border-radius: 0;
+  background: transparent;
+  padding: var(--kb-space-1) 0;
+}
+#mgmt-status-summary .ov-text { line-height: 1.4; overflow-wrap: anywhere; }
+#mgmt-status-summary .ov-toggle { min-height: 28px; }
+body.phone-shell #mgmt-status-summary :is(.ov-toggle, .btn-pill-toggle) { min-height: 44px; }
+body.phone-shell #mgmt-status-summary .ov-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-items: start;
+  gap: var(--kb-space-1) var(--kb-space-2);
+  padding-block: var(--kb-space-2);
+}
+body.phone-shell #mgmt-status-summary .ov-text { grid-column: 1; }
+body.phone-shell #mgmt-status-summary .ov-item .btn-pill-toggle { grid-area: 1 / 2 / 3 / 3; }

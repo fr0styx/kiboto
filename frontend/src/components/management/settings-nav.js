@@ -6,6 +6,7 @@
  * holds it now, because the sidebar's markup names the section and pane of each page
  * (management-window.html, data-settings-page).
  */
+import { guardDirtyNavigation } from './dirty-guard.js';
 import { t } from '../../i18n.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { EMPTY_GROUP, NOT_HERE, mark, tidyHeadings } from '../../hide-marks.js';
@@ -46,6 +47,13 @@ const LEFT = {
 let fromHome = false;
 let lastWasHub = false;
 let activeGroupList = '';
+
+// A group list is itself a destination. A pending page must not replace it.
+let navigation = 0;
+export function beginSettingsNavigation() {
+  const request = ++navigation;
+  return () => request === navigation;
+}
 /** Groups with this many or more visible sub-pages open an inset sub-list on phones first. */
 export const PHONE_GROUP_LIST_THRESHOLD = 6;
 
@@ -160,14 +168,15 @@ export function clearAddress(win = window) {
 /** Goes to the Overview (a phone's "‹ Settings"), and puts the focus in its Find a setting field when
  *  asked (the search icon beside it). */
 export function toOverview(find = false, root = document) {
-  activeGroupList = '';
-  closePhoneGroupList(root);
   const home = /** @type {HTMLElement | null} */ (root.querySelector(`${ITEM}[data-mgmt-target="${HUB}"]`));
   if (!home || home.hidden) return false;
-  home.click();
-  // the Overview shows as the click is handled; focus once it can take it
-  const field = () => /** @type {HTMLElement | null} */ (root.getElementById?.('mgmt-phone-search') || null);
-  if (find) setTimeout(() => field()?.focus(), 0);
+  // Keep the list and focus intact until the user accepts leaving a dirty page.
+  guardDirtyNavigation(() => {
+    activeGroupList = '';
+    closePhoneGroupList(root);
+    home.click();
+    if (find) setTimeout(() => root.getElementById?.('mgmt-phone-search')?.focus(), 0);
+  });
   return true;
 }
 
@@ -473,6 +482,14 @@ export function openPhoneGroupList(groupKey, root = document) {
   if (pages.length < PHONE_GROUP_LIST_THRESHOLD) return false;
   const content = root.getElementById ? root.getElementById('mgmt-content-pane') : null;
   if (!content) return false;
+  // Both phone Back paths must keep the form mounted and visible while the
+  // discard prompt is pending. Consume Back even if the user cancels it.
+  guardDirtyNavigation(() => showPhoneGroupList(groupKey, group, pages, content, root));
+  return true;
+}
+
+function showPhoneGroupList(groupKey, group, pages, content, root) {
+  beginSettingsNavigation();
   let list = /** @type {HTMLElement | null} */ (root.getElementById('mgmt-phone-grouplist'));
   if (!list) {
     list = document.createElement('section');
@@ -503,15 +520,10 @@ export function openPhoneGroupList(groupKey, root = document) {
     chev.className = 'mgmt-home-chev';
     chev.setAttribute('aria-hidden', 'true');
     row.append(text, chev);
+    // The sidebar owns navigation, including its unsaved-changes guard.
+    // syncSettingsNav closes the list once the page actually opens.
     row.addEventListener('click', () => {
-      activeGroupList = groupKey;
-      closePhoneGroupList(root);
-      const detail = root.getElementById ? root.getElementById('management-detail-container') : null;
-      if (detail) detail.style.display = 'block';
-      if (typeof p.click === 'function') p.click();
-      if (pagePath && !p.classList.contains('active')) {
-        /** @type {any} */ (window).openManagementSection?.(`settings/${pagePath}`);
-      }
+      if (!p.hidden) p.click();
     });
     set.append(row);
   }
@@ -546,7 +558,6 @@ export function openPhoneGroupList(groupKey, root = document) {
       : null,
   };
   KibotoEventBus.emit('phone:header', headerPayload);
-  return true;
 }
 
 /**
@@ -594,11 +605,7 @@ export function settingsBack(root = document) {
   const list = /** @type {HTMLElement | null} */ (
     root.getElementById ? root.getElementById('mgmt-phone-grouplist') : null
   );
-  if (list && !list.hidden) {
-    activeGroupList = '';
-    closePhoneGroupList(root);
-    return toOverview(false, root);
-  }
+  if (list && !list.hidden) return toOverview(false, root);
   if (activeGroupList && fromHome && !lastWasHub && document.body?.classList.contains('phone-shell')) {
     const cur = root.querySelector(`${ITEM}[aria-current="page"][data-settings-page]`);
     const grp = /** @type {HTMLElement | null} */ (groupOf(cur, root));
@@ -730,6 +737,22 @@ export function wireSettingsNav(root = document) {
   const nav = root.querySelector('.mgmt-sidebar-nav');
   if (!nav || nav.hasAttribute('data-groups-wired')) return false;
   nav.setAttribute('data-groups-wired', '');
+  nav.addEventListener('keydown', (event) => {
+    const e = /** @type {KeyboardEvent} */ (event);
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (!(e.target instanceof HTMLButtonElement) || !e.target.matches(ITEM)) return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    // Move focus without opening a page. Keep normal Tab stops and native Enter/Space activation.
+    const buttons = /** @type {NodeListOf<HTMLButtonElement>} */ (nav.querySelectorAll('button.mgmt-sidebar-item'));
+    const items = Array.from(buttons).filter((button) => !button.closest('[hidden], [inert]') && !button.disabled);
+    const index = items.indexOf(e.target);
+    if (index < 0) return;
+    e.preventDefault();
+    const next = e.key === 'ArrowDown' ? index + 1 : index - 1;
+    if (e.key === 'Home') items[0].focus();
+    else if (e.key === 'End') items[items.length - 1].focus();
+    else items[next]?.focus();
+  });
   nav.querySelectorAll(`${ITEM}[data-settings-group][aria-controls]`).forEach((g) => {
     g.addEventListener('click', () => firstPage(g, root)?.click());
   });

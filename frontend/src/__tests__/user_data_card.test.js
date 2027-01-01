@@ -17,6 +17,14 @@ describe('Your data', () => {
     globalThis.URL.revokeObjectURL = vi.fn();
   });
 
+  it('uses the existing My data heading without adding a second card', async () => {
+    document.body.innerHTML = '<section><h4>My data</h4><div id="account-data-mount"></div></section>';
+    api.get.mockResolvedValue(LEA);
+    await installMyData(document);
+    expect(document.querySelector('#account-data-mount .kb-card')).toBeNull();
+    expect(document.querySelectorAll('#account-data-mount [data-udata]')).toHaveLength(2);
+  });
+
   it('shows your own card in Security and downloads your data', async () => {
     api.get.mockImplementation(async (url) =>
       url === '/api/auth/me' ? { id: 'u-me', username: 'me' } : { format: 1 }

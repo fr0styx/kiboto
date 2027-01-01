@@ -1008,6 +1008,37 @@ def _open_settings(page):
     page.wait_for_timeout(500)
 
 
+@pytest.mark.parametrize("width,height", [(1280, 820), (390, 844)])
+def test_household_settings_separate_rules_and_desktop_defaults(width, height):
+    """Rows have space between their contents and wallpaper never touches the pin editor."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_context(viewport={"width": width, "height": height}).new_page()
+        _sign_in(page)
+        _close_wizard(page)
+        _open_settings(page)
+        page.evaluate("() => window.openManagementSection('settings/people/rules')")
+        page.wait_for_selector("#stdef-role")
+        page.wait_for_selector("#hhd-wallpaper-select")
+        page.wait_for_selector("#household-mount .hh-row + .hh-row")
+        gaps = page.evaluate("""() => {
+          const rect = el => el.getBoundingClientRect();
+          const [first, second] = document.querySelectorAll('#household-mount .hh-row');
+          const bottom = Math.max(...Array.from(first.children, el => rect(el).bottom));
+          const top = Math.min(...Array.from(second.children, el => rect(el).top));
+          return {
+            rows: top - bottom,
+            panels: rect(document.querySelector('#stdef-card')).top - rect(document.querySelector('#hhd-wallpaper')).bottom,
+            role: rect(document.querySelector('#stdef-role')).height,
+          };
+        }""")
+        assert gaps["rows"] >= 16 and gaps["panels"] >= 12, gaps
+        assert gaps["role"] >= (44 if width == 390 else 36), gaps
+        browser.close()
+
+
 def test_settings_navigation_at_every_width():
     from playwright.sync_api import sync_playwright
 

@@ -37,7 +37,8 @@
 .smb-pw-value { font-family: var(--font-mono); font-size: var(--kb-fs); user-select: all; color: var(--kb-text-strong); }
 
 /* The mgmt-pane-language pane: Canvas .sth-card layout + searchable .kb-sheet--side picker (PR 3) */
-#mgmt-pane-language .lng-col { display: flex; flex-direction: column; gap: 16px; }
+/* The embedded time-zone panel is a block, so a flex gap cannot separate these cards. */
+#mgmt-pane-language .lng-card + .lng-preview-card { margin-top: var(--kb-space-4); }
 #mgmt-pane-language .lng-card { gap: 0; padding: 0; overflow: hidden; }
 #mgmt-pane-language .lng-card-head { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px 14px; border-bottom: 1px solid var(--kb-line-8); }
 #mgmt-pane-language .lng-card-desc { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.45; }
@@ -181,13 +182,30 @@
 /* The mgmt-pane-dock pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-dock .dck-col { display: flex; flex-direction: column; gap: 10px; }
 #mgmt-pane-dock .dck-box { padding: 12px 14px; background: var(--kb-glaze-3); border-radius: 12px; border: 1px solid var(--kb-line-8); }
-#mgmt-pane-dock .dck-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+#mgmt-pane-dock .dck-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--kb-space-2);
+  margin-bottom: var(--kb-space-3);
+}
+#mgmt-pane-dock .dck-row > div { flex: 1 1 12rem; overflow-wrap: anywhere; }
+#mgmt-pane-dock #dock-reset-btn { flex: none; max-width: 100%; white-space: normal; }
 #mgmt-pane-dock .dck-fs135-bold-strong { font-size: 13.5px; font-weight: 700; color: var(--kb-text-strong); }
 #mgmt-pane-dock .dck-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
-#mgmt-pane-dock .dck-grid-box { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--kb-line-6); padding-top: 10px; }
+/* Stack the two segmented controls when the pane cannot fit both sets of labels. */
+#mgmt-pane-dock .dck-grid-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--kb-space-3); border-top: 1px solid var(--kb-line-6); padding-top: 10px; }
 #mgmt-pane-dock .dck-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 6px; letter-spacing: 0.5px; }
 #mgmt-pane-dock .dck-row-2 { display: flex; gap: 6px; }
-#mgmt-pane-dock .dck-grow { flex: 1; }
+#mgmt-pane-dock .dck-grid-box .dck-row-2 { width: 100%; box-sizing: border-box; }
+#mgmt-pane-dock .dck-grid-box .dck-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body.phone-shell #mgmt-pane-dock .dck-grid-box .dck-grow { min-height: 44px; }
 #mgmt-pane-dock .dck-size { position: relative; display: inline-block; width: 38px; height: 20px; cursor: pointer; }
 #mgmt-pane-dock .dck-size-2 { opacity: 0; width: 0; height: 0; }
 #mgmt-pane-dock .dck-box-2 { border-top: 1px solid var(--kb-line-6); padding-top: 10px; }
@@ -724,3 +742,274 @@
 /* Pairing an Apple TV: the four digits the TV shows */
 .cast-pair { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cast-pin { width: 96px; min-height: 36px; box-sizing: border-box; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--kb-line-12); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); letter-spacing: 0.2em; }
+
+/* Settings detail pages. Keep the description with the title when the actions wrap.
+   The shared header and the pages that supply their own use the same rhythm. */
+#management-window :is(.sth-head, .apps-head) {
+  gap: var(--kb-space-2) var(--kb-space-4);
+}
+#management-window .sth-head-text {
+  flex: 1 1 18rem;
+  gap: var(--kb-space-1);
+  overflow-wrap: anywhere;
+}
+#management-window :is(.sth-line, .mgmt-card-intro-desc) {
+  color: var(--kb-text-soft);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+#management-window .sth-head-acts {
+  flex-wrap: wrap;
+  gap: var(--kb-space-2) var(--kb-space-3);
+  max-width: 100%;
+}
+#management-window .sth-saves::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 5px;
+  margin-inline-end: var(--kb-space-2);
+  border-inline-start: 2px solid var(--kb-text-ok);
+  border-bottom: 2px solid var(--kb-text-ok);
+  transform: translateY(-2px) rotate(-45deg);
+}
+#management-window :is(.sth-card-title, .mgmt-card-intro-title, .apps-card-name) {
+  color: var(--kb-text-strong);
+  font-size: var(--kb-fs);
+  font-weight: 700;
+  line-height: 1.4;
+}
+#management-window :is(.sth-card, .sth-box, .apps-card) {
+  border-radius: 12px;
+}
+#management-window :is(.sth-muted, .sth-link-text, .sth-pool-text, .sth-card-head) {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#management-window .sth-field {
+  flex-wrap: wrap;
+  row-gap: var(--kb-space-2);
+}
+#management-window .sth-field > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The app name, audience and status can all be long. Let the pane choose one
+   or two columns and keep the action below the text in a narrow window. */
+#mgmt-pane-apps { container: settings-apps / inline-size; }
+#mgmt-pane-apps .apps-grid { gap: var(--kb-space-3) var(--kb-space-4); }
+#mgmt-pane-apps .apps-head + .apps-grid { margin-top: var(--kb-space-3); }
+#mgmt-pane-apps .apps-card-btn:not(:hover, :focus-visible, :active) {
+  background: transparent;
+  border-color: var(--kb-line-20);
+  color: var(--kb-text-strong);
+}
+#mgmt-pane-apps .apps-card-head {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+#mgmt-pane-apps :is(.apps-card-text, .apps-card-who, .apps-card-line, .apps-access) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+#mgmt-pane-apps .apps-access { max-width: 100%; }
+@container settings-apps (max-width: 50rem) {
+  .apps-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container settings-apps (max-width: 22rem) {
+  .apps-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--kb-space-2);
+  }
+  .apps-card-btn {
+    grid-column: 2;
+    justify-self: start;
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+/* The phone bar already names the page. A promoted description also belongs
+   in just one place. Keep any controls in the original introduction. */
+body.phone-shell #management-window .apps-head .sth-title,
+body.phone-shell #management-window:has(#mgmt-page-head:not([hidden], .is-own)) :is(
+  [data-kb-promoted-desc="1"], [data-kb-promoted-empty="1"]
+) { display: none; }
+body.phone-shell #mgmt-page-head .mgmt-phone-subpages { order: -1; flex-basis: 100%; }
+body.phone-shell #mgmt-page-head .sth-head-acts { margin-inline-start: 0; }
+body.phone-shell #mgmt-pane-language .lng-preview-meta { align-items: flex-start; text-align: start; }
+body.phone-shell #mgmt-pane-apps :is(.apps-access, .apps-card-btn),
+body.phone-shell #mgmt-pane-language :is(.lng-lang-select, .lng-seg-btn) {
+  min-height: 44px;
+}
+body.phone-shell #mgmt-pane-language :is(.lng-seg, .lng-lang-select) {
+  width: 100%;
+  box-sizing: border-box;
+}
+body.phone-shell #mgmt-pane-language .lng-seg-btn { flex: 1; }
+
+/* Keep issue names readable next to the actions in a resized Settings window. */
+#management-window #mgmt-pane-security .sec-advisor-item {
+  flex-wrap: wrap;
+  gap: var(--kb-space-2) var(--kb-space-4);
+}
+#management-window #mgmt-pane-security .sec-advisor-item-main { flex: 1 1 15rem; }
+#management-window #mgmt-pane-security .sec-advisor-item-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#management-window #mgmt-pane-security .sec-advisor-item-acts {
+  flex-wrap: wrap;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+#management-window #mgmt-pane-security .sec-advisor-action-pill {
+  min-height: var(--kb-hit, var(--kb-btn-h));
+  padding-inline: var(--kb-btn-px);
+}
+body.phone-shell #management-window #mgmt-pane-security :is(.sec-advisor-action-pill, .sec-passed-toggle) {
+  min-height: 44px;
+}
+
+/* Network search sits outside the Network app. */
+#management-window #net-ports-search {
+  min-height: var(--kb-hit, var(--kb-btn-h));
+  padding: var(--kb-space-1) var(--kb-space-3);
+  border: 1px solid var(--c-border);
+  border-radius: var(--kb-radius);
+  color: var(--kb-text-strong);
+  background-color: var(--kb-shade-20);
+  font: inherit;
+}
+body.phone-shell #management-window #net-ports-search { min-height: 44px; }
+
+/* Security: separate policy choices and keep each description with its action. */
+#sec-signin > .sec-advisor-card,
+#sec-check #sec-advisor-card,
+#net-sec-ports #wake-on-lan-card,
+#mgmt-sec-ups :is(#power-schedule-card, #heat-shutdown-card) {
+  padding: var(--kb-space-4);
+  margin-block: 0 var(--kb-space-4);
+}
+#mgmt-sec-hardware #mgmt-pane-hardware-lcd { border-top: 0; margin-top: 0; }
+#mgmt-sec-hardware #lcd-splash-card { padding: var(--kb-space-4); margin-block: var(--kb-space-4); }
+#sec-check #sec-advisor-items { gap: var(--kb-space-3); }
+#sec-check .sec-advisor-item { padding: var(--kb-space-3) var(--kb-space-4); }
+#sec-check .sec-advisor-item-title { font-size: var(--kb-fs); }
+#sec-check .sec-advisor-detail { margin-top: var(--kb-space-1); }
+#sec-mfa-policy > h3 { margin: 0; font-size: var(--kb-fs-title); }
+#sec-mfa-policy > .immich-note { margin: 0; line-height: 1.5; }
+#sec-signin .sec-oc-words { line-height: 1.45; }
+#sec-mfa-policy .sec-role-grid:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0 var(--kb-space-5);
+}
+#sec-mfa-policy .sec-role-grid > label,
+#firewall-card .fw-row {
+  border-top: 1px solid var(--kb-line-8);
+  min-height: 44px;
+  font-size: var(--kb-fs);
+  cursor: pointer;
+}
+#sec-mfa-policy .sec-role-grid input { margin: 0; accent-color: var(--kb-text-accent); }
+#firewall-card .fw-set { gap: 0; }
+#firewall-card .fw-set-legend { font-size: var(--kb-fs); padding-bottom: var(--kb-space-2); }
+#firewall-card .fw-row { justify-content: space-between; padding-block: var(--kb-space-2); }
+#firewall-card .fw-row .sth-switch { order: 1; flex: none; }
+#mgmt-pane-security #machine-ssh-mount { gap: 0; padding: 0 var(--kb-space-4); }
+#machine-ssh-mount > .nsv-row-3 {
+  padding-block: var(--kb-space-4);
+  line-height: 1.45;
+  flex-wrap: wrap;
+}
+#machine-ssh-mount > .nsv-row-3 ~ .nsv-row-3 { border-top: 1px solid var(--kb-line-10); }
+#machine-ssh-mount > .nsv-row-3 > :first-child { flex: 1 1 12rem; min-width: 0; }
+
+/* Network: keep the two speed tests distinct from the tool launcher. */
+#net-sec-speed .net-tools,
+#net-sec-speed #net-internet-speed {
+  border-top: 1px solid var(--kb-line-10);
+  padding-top: var(--kb-space-4);
+  margin-block: var(--kb-space-5);
+  gap: var(--kb-space-3);
+  line-height: 1.45;
+}
+#net-sec-speed .net-tools-h,
+#net-sec-watch #snmp-title,
+#net-sec-watch #conn-redfish-card h3 {
+  font-size: var(--kb-fs-title);
+  color: var(--kb-text-strong);
+}
+#net-sec-speed .net-tools-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+#net-sec-speed .net-tools-row .btn-pill-toggle {
+  min-height: 44px;
+  height: auto;
+  padding: var(--kb-space-2) var(--kb-space-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#mgmt-pane-network-ports .nport-row > :first-child { flex: 1 1 24rem; min-width: 0; }
+#mgmt-pane-network-ports .nport-row-2 { flex: 1 1 18rem; min-width: 0; flex-wrap: wrap; }
+#mgmt-pane-network-ports #net-ports-search { flex: 1 1 10rem; min-width: 0; }
+#table-net-listening-ports :is(td, th) { padding: var(--kb-space-3); }
+#net-sec-watch :is(#conn-redfish-card, #conn-snmp-card):not(:empty) {
+  margin-top: var(--kb-space-4);
+  padding: var(--kb-space-4);
+  border: 1px solid var(--kb-line-10);
+  border-radius: var(--kb-radius);
+  background: var(--kb-glaze-3);
+}
+#conn-snmp-card #snmp-form:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--kb-space-4);
+  align-items: end;
+}
+#snmp-form > :not(.ddns-field) { grid-column: 1 / -1; }
+:is(#mgmt-sec-away, #net-sec-watch, #mgmt-pane-connections) .ddns-field {
+  gap: var(--kb-space-1);
+  min-width: 0;
+  line-height: 1.45;
+}
+#mgmt-sec-away .ddns-form,
+#mgmt-sec-away .remote-form { gap: var(--kb-space-3); }
+#mgmt-sec-away .remote-how-group { align-self: stretch; min-width: 0; }
+#mgmt-sec-away .remote-choice { padding: var(--kb-space-3); }
+#mgmt-sec-away #away-head-line { line-height: 1.5; margin-top: var(--kb-space-2); }
+#mgmt-sec-away #away-cards-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kb-space-1);
+  margin-top: var(--kb-space-3);
+}
+#away-cards-title .sth-muted { font-weight: 400; }
+#mgmt-sec-away #away-cards-grid > .nsv-col-box,
+#net-p-home #network-services-grid .nsv-col-box {
+  padding: var(--kb-space-4);
+  gap: var(--kb-space-3);
+}
+:is(#away-cards-grid, #network-services-grid) .nsv-xs-muted { line-height: 1.45; }
+
+/* Use the same grouped rows for desktop and phone diagnostics. */
+#mgmt-sec-ups :is(.ups-permission-banner, .pw-sec-title) { margin-bottom: var(--kb-space-4); }
+#mgmt-pane-sys-diag .dgx { gap: var(--kb-space-4); max-width: none; }
+#mgmt-pane-sys-diag .dgx-group-h {
+  margin: 0 0 var(--kb-space-2);
+  padding: 0;
+  font-size: var(--kb-fs);
+  color: var(--kb-text-strong);
+}
+#mgmt-pane-sys-diag .dgx-list {
+  border: 1px solid var(--kb-line-10);
+  border-radius: var(--kb-radius);
+}
+#mgmt-pane-sys-diag .dgx-list > li + li { border-top: 1px solid var(--kb-line-8); }
+#mgmt-pane-sys-diag .dgx-row { min-height: 44px; padding: var(--kb-space-2) var(--kb-space-3); }

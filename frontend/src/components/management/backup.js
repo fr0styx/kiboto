@@ -53,10 +53,6 @@ export async function fetchAndRenderBackupJobs(mountEl) {
           'backup.none_settings_desc',
           'A settings backup keeps people, shared folders and apps, so a new Kiboto can start where this one was. Your files are copied by Add a copy.'
         ),
-        action: {
-          target: 'btn-open-create-backup-job',
-          label: t('backup.add_settings_job', 'Back up the settings on a schedule'),
-        },
       });
       return;
     }

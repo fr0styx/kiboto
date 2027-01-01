@@ -64,9 +64,11 @@ import { wireTablists, markCurrent } from './tab-a11y.js';
 import { highlightEntry, homeEntry, mayNotOpen } from './management/sidebar-current.js';
 import { loadMovedPage } from './management/moved-pages.js';
 import {
+  beginSettingsNavigation,
   clearAddress,
   groupOf,
   settingsBack,
+  toOverview,
   syncFrontEntry,
   syncPageHead,
   settingsTarget,
@@ -821,9 +823,11 @@ export function wireSettingsSearch(win) {
     if (!field) continue;
     /** @type {HTMLElement} */ (field).dataset.ssetWired = '1';
     const load = () =>
-      import('./settings-search/settings-search.js').then((m) =>
-        m.mountWindowSearch(/** @type {HTMLInputElement} */ (field))
-      );
+      import('./settings-search/settings-search.js').then((m) => {
+        const search = m.mountWindowSearch(/** @type {HTMLInputElement} */ (field));
+        // The initial import may finish after the user typed and tabbed away.
+        if (field !== field.ownerDocument.activeElement) search?.hide();
+      });
     field.addEventListener('focus', () => load().catch((err) => console.error('Search settings did not load:', err)), {
       once: true,
     });
@@ -839,9 +843,16 @@ export function wireSettingsSearch(win) {
   if (kbd) kbd.textContent = searchShortcutLabel();
   win.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || !['f', 'k'].includes(e.key.toLowerCase())) return;
+    const phone = document.body.classList.contains('phone-shell') && win.querySelector('#mgmt-phone-search');
+    // The sidebar is hidden on phones. Open the Overview through its normal unsaved-changes guard.
+    if (phone && !win.classList.contains('is-hub')) {
+      if (toOverview(true)) e.preventDefault();
+      return;
+    }
     e.preventDefault();
-    input.focus();
-    input.select();
+    const field = phone || input;
+    field.focus();
+    field.select();
   });
 }
 
@@ -957,6 +968,7 @@ export function initManagement() {
   const closeBtn = document.getElementById('management-close');
   if (closeBtn) {
     const doClose = () => {
+      beginSettingsNavigation();
       markSettingsClean();
       overlay.classList.remove('open');
       overlay.style.setProperty('display', 'none', 'important');
@@ -981,6 +993,7 @@ export function initManagement() {
   }
 
   function showHub(remember = true) {
+    beginSettingsNavigation();
     // the Overview is the server's status: someone who may not read it starts on their first entry,
     // not on a box that says "no permission" (kidview)
     const home = homeEntry();
@@ -1201,6 +1214,7 @@ export function initManagement() {
   }
 
   function showSection(targetId, specificPane = null, subTabId = null, remember = true) {
+    const isCurrent = beginSettingsNavigation();
     if (CALENDAR_IDS.has(targetId) || CALENDAR_IDS.has(specificPane || '')) {
       // Calendar is an app of its own (D2): an old link to its Settings page opens the app
       KibotoEventBus.emit('app:open', { id: 'calendar' });
@@ -1234,12 +1248,14 @@ export function initManagement() {
       const saveWhenReady = remember && DockManager.windowSession?.phase !== 'HYDRATING';
       ensureManagementSection(targetId)
         .then(() => {
+          if (!isCurrent()) return;
           // Settings closed while the page loaded: drawing it now would put its address back in
           // the address bar, and a reload would open Settings again
           if (overlay && !overlay.classList.contains('open')) return;
           showSection(targetId, desiredSubPane, subTabId, saveWhenReady);
         })
         .catch(() => {
+          if (!isCurrent()) return;
           const el = document.getElementById(targetId);
           if (!el) return;
           el.innerHTML = `<div class="empty-state-box"><p>${escapeHtml(t('mgmt.section_load_failed', 'This settings page could not be loaded.'))}</p><button type="button" class="btn-pill-toggle is-primary" data-retry-section="${escapeHtml(targetId)}">${escapeHtml(t('net.retry_now', 'Retry now'))}</button></div>`;
@@ -1549,10 +1565,12 @@ export function initManagement() {
         openInApp('mgmt-sec-system-group', 'mgmt-pane-notifications');
         return;
       }
+      // A group delegates to its first page in wireSettingsNav. Only that page should prompt.
+      if (!targetId) return;
       guardDirtyNavigation(() => {
         if (targetId === 'management-hub-view') {
           showHub();
-        } else if (targetId) {
+        } else {
           showSection(targetId, item.dataset.mgmtPane || null);
         }
         saveOpenWindowsState();
@@ -1701,17 +1719,16 @@ export function initManagement() {
     return true;
   }
 
-  let _openSecGen = 0;
   // Explicit helper for section and subpane deep-linking: parallelize cold shell + lazy section loads
   window.openManagementSection = (sectionId, paneId = null, subTabId = null) => {
-    const gen = ++_openSecGen;
+    const isCurrent = beginSettingsNavigation();
     if (!isManagementDomReady()) {
       const lazySec = resolveLazySectionId(sectionId) || resolveLazySectionId(paneId);
       return Promise.all([
         ensureManagementDom(),
         lazySec ? ensureManagementSection(lazySec).catch(() => {}) : Promise.resolve(),
       ]).then(() => {
-        if (gen !== _openSecGen) return undefined;
+        if (!isCurrent()) return undefined;
         return window.openManagementWindow(sectionId, paneId, subTabId);
       });
     }
@@ -2363,7 +2380,7 @@ export function initManagement() {
   window.addEventListener('kiboto:lang-changed', () => {
     // The window exists before its requested page loads. Translating that hidden shell
     // must not open Overview or start its status requests behind the restored page.
-    if (!overlay.classList.contains('open')) return;
+    if (!overlay.classList.contains('open') || win.dataset.phoneGrouplist) return;
     const activeSection = Array.from(document.querySelectorAll('.mgmt-detail-card')).find(
       (c) => /** @type {HTMLElement} */ (c).style.display !== 'none'
     );

@@ -72,6 +72,17 @@ describe('Feature 4: SFTP file access Card & User Management', () => {
 
     expect(container.querySelector('#mgmt-sftp-subsystem-card')).toBeNull();
     expect(container.textContent).toContain('No cloud drives connected');
+    expect(container.querySelectorAll('.btn-trigger-new-remote')).toHaveLength(1);
+  });
+
+  it('uses the Settings toolbar as the only Connect action on an empty cloud page', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue([]);
+    container.id = 'mgmt-pane-storage-remotes';
+    container.innerHTML =
+      '<button id="btn-add-cloud-remote">Connect</button><div id="mgmt-storage-remotes-mount"></div>';
+    await fetchAndRenderRemoteStorage(container.lastElementChild);
+    expect(container.textContent).toContain('No cloud drives connected');
+    expect(container.querySelectorAll('button')).toHaveLength(1);
   });
 
   it('renders Inbound SFTP card in Network Shares subtab', async () => {

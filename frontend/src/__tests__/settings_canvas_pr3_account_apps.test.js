@@ -68,8 +68,8 @@ describe('PR 3 — You › Language and time Canvas rebuild', () => {
     // Open searchable picker via Change…
     const sheet = /** @type {HTMLDialogElement} */ (document.getElementById('tz-picker-dialog'));
     document.getElementById('btn-tz-change').click();
-    await flush();
-    expect(sheet.hasAttribute('open') || sheet.open).toBe(true);
+    // The picker imports the dialog module on demand. A single timer tick can finish first.
+    await vi.waitFor(() => expect(sheet.hasAttribute('open') || sheet.open).toBe(true));
 
     // Timezone rows use SVG icons and CSS classes (zero raw emojis, zero inline styles)
     const list = document.getElementById('tz-items-list');
@@ -387,8 +387,8 @@ describe('PR 3 — Review regression guards (timezone dismiss, 2FA flex step, se
 
     const sheet = /** @type {HTMLDialogElement} */ (document.getElementById('tz-picker-dialog'));
     document.getElementById('btn-tz-change').click();
-    await flush();
-    expect(sheet.hasAttribute('open') || sheet.open).toBe(true);
+    // The picker imports the dialog module on demand. A single timer tick can finish first.
+    await vi.waitFor(() => expect(sheet.hasAttribute('open') || sheet.open).toBe(true));
 
     // Select a different timezone without saving
     const altRow = document.querySelector('#tz-items-list [data-tz-id="UTC"]');

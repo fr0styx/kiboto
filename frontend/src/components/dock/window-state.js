@@ -8,6 +8,7 @@ import { openConsoleWindow } from './console-window.js';
 import { DockManager } from './dock-manager.js';
 import { getSnapGeometry } from './snap.js';
 import { applyDeterministicZIndex, bringToFront, syncActiveWindowZIndex } from './window-drag.js';
+import { readDockPrefsFromStorage, resolveEffectiveRect } from '../../window-geometry.js';
 import { isCompact } from '../../device.js';
 import {
   claimWindowShells,
@@ -277,6 +278,17 @@ export function applySavedBounds(dragEl, winId) {
   } else {
     if (sv.width) s.width = `${Math.min(vw - 20, Math.max(320, Math.round(sv.width)))}px`;
     if (sv.height) s.height = `${Math.min(vh - 80, Math.max(200, Math.round(sv.height)))}px`;
+  }
+
+  // A wide Settings window can be dragged partly off screen. Keep the same
+  // reachable title bar and position as the first frame painted by boot-hints.
+  if (cid === 'management' && pref?.width && pref.height && !sv.maximized && !sv.snapped) {
+    const rect = resolveEffectiveRect(
+      { id: cid, preferredRect: pref },
+      { w: vw, h: vh },
+      readDockPrefsFromStorage(st(false))
+    );
+    setBox(s, `${rect.left}px`, `${rect.top}px`, `${rect.width}px`, `${rect.height}px`);
   }
 
   if (pref && typeof pref === 'object') {

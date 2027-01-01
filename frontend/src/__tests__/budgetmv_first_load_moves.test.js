@@ -12,7 +12,7 @@ vi.mock('../management-dom.js', async (importOriginal) => {
     ...real,
     // Appearance's and Performance's parts are still on their way, as on a reload that had one open
     isManagementSectionReady: (id) => id !== 'mgmt-sec-wallpaper' && id !== 'mgmt-sec-activity',
-    ensureManagementSection: () => new Promise(() => {}),
+    ensureManagementSection: vi.fn(() => new Promise(() => {})),
   };
 });
 
@@ -136,6 +136,20 @@ describe('a page whose part still loads (a reload that had it open)', () => {
 
   const shown = () => PAGES.map(([id]) => id).filter((id) => document.getElementById(id)?.style.display === 'block');
   const active = () => [...document.querySelectorAll('.mgmt-sidebar-item.active')].map((b) => b.textContent);
+
+  it('keeps the most recent selection when an earlier section finishes late', async () => {
+    const { ensureManagementSection } = await import('../management-dom.js');
+    const first = Promise.withResolvers();
+    vi.mocked(ensureManagementSection).mockReturnValueOnce(first.promise);
+    window.openManagementWindow('mgmt-sec-wallpaper');
+    document.getElementById('management-modal-overlay').classList.add('open');
+    document.querySelector('[data-mgmt-target="mgmt-sec-activity"]').click();
+    expect(active()).toEqual(['Performance']);
+    first.resolve();
+    await first.promise;
+    expect(active()).toEqual(['Performance']);
+    expect(shown()).toEqual(['mgmt-sec-activity']);
+  });
 
   it("shows that page's place and sidebar entry, not the Overview", () => {
     window.openManagementWindow('mgmt-sec-wallpaper');

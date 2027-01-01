@@ -98,9 +98,9 @@ export function resolveEffectiveRect(winRec, viewport, dockPrefs = DEFAULT_DOCK_
       maximized: false,
     };
   }
-  return {
-    ...clampFloatingRect(winRec?.preferredRect || winRec?.rect || winRec || null, wa),
-    snapped: '',
-    maximized: false,
-  };
+  const rect = clampFloatingRect(winRec?.preferredRect || winRec?.rect || winRec || null, wa);
+  // Settings can fill most of a desktop. Keep Close reachable when restoring
+  // on a smaller display, both in the boot shell and the interactive window.
+  if (winRec?.id === 'management') rect.left = Math.min(rect.left, wa.right + wa.insetRight - rect.width);
+  return { ...rect, snapped: '', maximized: false };
 }

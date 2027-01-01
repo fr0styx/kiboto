@@ -5,6 +5,7 @@
  */
 import { html, raw } from '../html.js';
 import { t } from '../i18n.js';
+import { guardDirtyNavigation } from './management/dirty-guard.js';
 import { ROUTES } from '../router.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { watchDom } from '../dom-watch.js';
@@ -680,6 +681,7 @@ function renderPhoneHeader(page = topPage()) {
       titleEl.textContent = nextTitle;
     }
     titleEl.classList.toggle('is-tappable', tappable);
+    titleEl.classList.toggle('is-settings-page', page?.id === 'management-window');
     if (tappable) {
       titleEl.setAttribute('role', 'button');
       titleEl.setAttribute('tabindex', '0');
@@ -908,6 +910,14 @@ function closeHardwarePanel() {
 }
 
 function openTab(id, label = '') {
+  // A tab change closes every page. Keep the current tab and draft until
+  // the user accepts leaving Settings, before changing any shell state.
+  if (openPages().some((page) => page.id === 'management-window')) {
+    guardDirtyNavigation(() => switchTab(id, label));
+  } else switchTab(id, label);
+}
+
+function switchTab(id, label) {
   const gen = ++navGen;
   openedFrom = id;
   const isLauncherTab = id === 'home' || id === 'all';

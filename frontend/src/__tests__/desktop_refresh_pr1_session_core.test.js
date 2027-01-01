@@ -412,6 +412,18 @@ describe('PR 1: TabSessionV3 core, dirty Tier-2 seed, LWW geometry, Web Locks & 
     expect(snapped.preferredRect).toEqual({ left: 100, top: 81, width: 900, height: 601 });
   });
 
+  it('restores a wide Settings window where its first frame was painted', () => {
+    const rect = { left: 200, top: 124, width: 1240, height: 732 };
+    saveWindowBounds('management', rect);
+    const win = document.createElement('div');
+    applySavedBounds(win, 'management');
+    for (const [key, value] of Object.entries(rect)) expect(win.style[key]).toBe(`${value}px`);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    applySavedBounds(win, 'management');
+    expect(win.style.left).toBe('40px');
+    expect(win.style.width).toBe('1240px');
+  });
+
   it('canonicalizes all window ID aliases and preserves Front Panel (#fsapp-window) size while stripping #console-window size', () => {
     expect(windowSession.canonicalWindowId('file-manager-window')).toBe('fm');
     expect(windowSession.canonicalWindowId('file-manager-window-3')).toBe('fm-3');

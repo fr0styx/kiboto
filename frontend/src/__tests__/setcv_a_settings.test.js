@@ -27,7 +27,7 @@ const { markStorage } = await import('../components/management/status-box.js');
 const { renderDriveSleepCard, asleepLine } = await import('../components/drive-sleep-card.js');
 const { renderScrubCard } = await import('../components/management/protection.js');
 const { renderUpsTelemetry } = await import('../components/management/ups.js');
-const { groupOf, syncPageHead } = await import('../components/management/settings-nav.js');
+const { groupOf, syncPageHead, wireSettingsNav } = await import('../components/management/settings-nav.js');
 const { wireSettingsSearch } = await import('../components/management.js');
 const { renderStatusSummary } = await import('../components/management/overview.js');
 const toast = await import('../toast.js');
@@ -124,6 +124,72 @@ describe('the sidebar as the board draws it', () => {
     const other = new KeyboardEvent('keydown', { key: 'j', ctrlKey: true, bubbles: true, cancelable: true });
     byId('b').dispatchEvent(other);
     expect(other.defaultPrevented).toBe(false);
+  });
+
+  it('uses the visible phone search field without leaving the Overview', () => {
+    document.body.innerHTML =
+      '<div id="w" class="is-hub"><input id="mgmt-search-input"><input id="mgmt-phone-search" value="dock"></div>';
+    document.body.classList.add('phone-shell');
+    try {
+      const win = byId('w');
+      wireSettingsSearch(win);
+      win.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }));
+      const phone = /** @type {HTMLInputElement} */ (byId('mgmt-phone-search'));
+      expect(document.activeElement).toBe(phone);
+      expect(phone.selectionEnd).toBe(4);
+    } finally {
+      document.body.classList.remove('phone-shell');
+    }
+  });
+
+  it('waits for the discard decision before focusing phone search from a detail page', async () => {
+    const guard = await import('../components/management/dirty-guard.js');
+    const pending = vi.spyOn(guard, 'guardDirtyNavigation').mockReturnValue(false);
+    document.body.innerHTML =
+      '<div id="w"><input id="mgmt-search-input"><input id="mgmt-phone-search"><button class="mgmt-sidebar-item" data-mgmt-target="management-hub-view"></button></div>';
+    document.body.classList.add('phone-shell');
+    try {
+      const win = byId('w');
+      wireSettingsSearch(win);
+      const open = vi.fn();
+      win.querySelector('button')?.addEventListener('click', open);
+      win.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+      expect(open).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(byId('mgmt-phone-search'));
+      pending.mock.calls[0][0]();
+      expect(open).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(document.activeElement).toBe(byId('mgmt-phone-search')));
+    } finally {
+      pending.mockRestore();
+      document.body.classList.remove('phone-shell');
+    }
+  });
+
+  it('navigates the visible sidebar without opening pages or trapping search keys', () => {
+    realStorage();
+    wireSettingsNav();
+    const key = (name) =>
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+      );
+    byId('mgmt-search-input').focus();
+    expect(key('ArrowDown')).toBe(true);
+    const overview = /** @type {HTMLElement} */ (document.querySelector('[data-settings-page="overview"]'));
+    const you = /** @type {HTMLElement} */ (document.querySelector('[data-settings-group="you"]'));
+    const people = /** @type {HTMLElement} */ (document.querySelector('[data-settings-group="people"]'));
+    overview.focus();
+    key('ArrowDown');
+    expect(document.activeElement).toBe(you);
+    key('ArrowDown');
+    expect(document.activeElement).toBe(people);
+    expect(you.getAttribute('aria-expanded')).toBe('false');
+    byId('mgmt-pages-you').hidden = false;
+    key('ArrowUp');
+    expect(document.activeElement?.getAttribute('data-settings-page')).toBe('you/data');
+    key('End');
+    expect(document.activeElement?.getAttribute('data-settings-group')).toBe('system');
+    key('Home');
+    expect(document.activeElement).toBe(overview);
   });
 
   it('the marks are plain: Storage counts the drives to look at; Power is a 1 only when the UPS needs a look', () => {

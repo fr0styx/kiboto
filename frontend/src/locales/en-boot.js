@@ -162,6 +162,7 @@ export default {
   "media.org_not_sorted": "{count, plural, one {# file could not be sorted.} other {# files could not be sorted.}}",
   "mgmt.network_sec_title": "Network",
   "mgmt.sidebar_ups": "Power",
+  "mgmt.unsaved_count": "{count, plural, one {# field modified} other {# fields modified}}",
   "mgmt.ups_btn_simulate": "Practice run",
   "mgmt.ups_sec_title": "Power",
   "mgmt.wallpaper_theme_default": "Default desktop theme",

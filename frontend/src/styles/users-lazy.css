@@ -190,3 +190,146 @@ body.theme-oled:not(.theme-light) dialog.kb-dialog.ap-modal {
 .people-away-text .invite-meta {
   margin: 0;
 }
+
+/* People: separate policies, household preferences and lists, even inside a resized window. */
+#mgmt-pane-users {
+  --people-gap: var(--kb-space-4);
+  container: people / inline-size;
+}
+#mgmt-pane-users :is(.invite-meta, .hh-note, .person-sub, .person-status, .kb-muted) {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#mgmt-pane-users :is(.invite-title, .people-group-h, .users-bar-title, .stdef-title) {
+  color: var(--kb-text-strong);
+  font-size: var(--kb-fs-title);
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+#mgmt-pane-users :is(.invite-card, #stdef-card, #hhd-wallpaper) {
+  border: 1px solid var(--kb-line-10);
+  border-radius: 12px;
+  padding: var(--people-gap);
+  background: var(--kb-glaze-3);
+}
+#mgmt-pane-users :is(#hh-title, #pgrp-title) { display: none; }
+#mgmt-pane-users :is(#ppl-rules, #ppl-groups) > .invite-card { margin-top: 0; }
+#mgmt-pane-users .btn-pill-toggle {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  min-height: var(--kb-hit, var(--kb-btn-h));
+  height: auto;
+}
+
+/* A rule's explanation stays under its label and its action sits at the trailing edge. */
+#mgmt-pane-users #ppl-rules > .invite-card:first-child { padding-block: 0; }
+#household-mount .hh-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  gap: var(--kb-space-1) var(--people-gap);
+  padding-block: var(--people-gap);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#household-mount .hh-row:not(:first-child) { border-top: 1px solid var(--kb-line-10); }
+#household-mount .hh-label { font-size: var(--kb-fs); font-weight: 700; }
+#household-mount .hh-row > :nth-child(2) { grid-column: 1; font-size: var(--kb-fs-sm); color: var(--kb-text-muted); }
+#household-mount .hh-row > button { grid-area: 1 / 2 / 3 / 3; justify-self: end; align-self: center; }
+#household-mount .hh-note { margin: calc(-1 * var(--kb-space-2)) 0 var(--people-gap); }
+
+/* The desktop heading belongs to both the wallpaper picker and the pins editor. */
+#mgmt-pane-users #ppl-rules #hhd-section {
+  margin-top: var(--kb-space-5);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+#hhd-section > .invite-meta { margin: 0 0 var(--kb-space-3); }
+#hhd-wallpaper .kb-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 36%);
+  gap: var(--kb-space-1) var(--people-gap);
+}
+#hhd-wallpaper .kb-title { font-size: var(--kb-fs); }
+#hhd-wallpaper .kb-muted { grid-column: 1; }
+#hhd-wallpaper-select { grid-area: 1 / 2 / 3 / 3; align-self: center; min-width: 0; }
+#hhd-wallpaper:not([hidden]) + #hhd-start:not(:empty) { margin-top: var(--people-gap); }
+#mgmt-pane-users #stdef-card { box-sizing: border-box; min-width: 0; gap: 0; }
+#stdef-card .stdef-head .dck-xs-muted { margin-top: var(--kb-space-1); color: var(--kb-text-muted); line-height: 1.45; }
+#hhd-start #stdef-card .stdef-bar { gap: var(--kb-space-2) var(--kb-space-3); margin-top: var(--people-gap); }
+#hhd-start #stdef-card .stdef-h {
+  color: var(--kb-text-soft);
+  margin: var(--kb-space-5) 0 var(--kb-space-2);
+}
+#hhd-start #stdef-card .stdef-list { gap: 0; border-top: 1px solid var(--kb-line-10); }
+#hhd-start #stdef-card .stdef-row { padding-block: var(--kb-space-2); gap: var(--kb-space-3); }
+#mgmt-pane-users :is(#hhd-wallpaper-select, #pg-name, #stdef-role, #stdef-add) {
+  min-height: var(--kb-hit, 36px);
+  padding-inline: var(--kb-space-3) var(--kb-space-6);
+  font-size: var(--kb-fs);
+  border: 1px solid var(--c-border);
+  border-radius: var(--kb-radius);
+  background-color: var(--kb-shade-20);
+  color: var(--kb-text-strong);
+  box-sizing: border-box;
+}
+
+#mgmt-pane-users :is(#hhd-wallpaper-select, #pg-name, #stdef-role, #stdef-add):focus-visible {
+  outline: 2px solid var(--focus-ring, var(--kb-text-accent));
+  outline-offset: 2px;
+}
+
+/* Distinguish the existing groups and invites from forms that create new ones. */
+#mgmt-pane-users :is(.pg-form, .invite-form) {
+  margin-block-start: var(--people-gap);
+  padding-block-start: var(--people-gap);
+  border-top: 1px solid var(--kb-line-10);
+  gap: var(--people-gap);
+}
+#groups-mount > .hh-note { margin-top: var(--kb-space-3); }
+#groups-mount .pg-row { padding-block: var(--kb-space-2); }
+#groups-mount .pg-row + .pg-row { border-top: 1px solid var(--kb-line-8); }
+#groups-mount .pg-name { overflow-wrap: anywhere; }
+#groups-mount .pg-form > .hh-row:first-child { display: grid; gap: var(--kb-space-2); }
+#groups-mount #pg-name { width: min(100%, 28rem); min-width: 0; }
+#groups-mount .pg-people {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--kb-space-2) var(--people-gap);
+}
+#groups-mount .pg-people legend { margin-bottom: var(--kb-space-2); font-weight: 600; color: var(--kb-text-strong); padding: 0; }
+#groups-mount .pg-person { gap: var(--kb-space-2); min-height: 32px; overflow-wrap: anywhere; cursor: pointer; }
+#groups-mount .pg-form .hh-note { margin: 0; }
+#mgmt-pane-users #ppl-add-title + .invite-meta { margin-bottom: var(--people-gap); }
+#mgmt-pane-users .invite-form > label { gap: var(--kb-space-2); }
+#mgmt-pane-users .invite-form > label :is(input, select) { min-height: var(--kb-hit, 36px); }
+#mgmt-pane-users #people-family-links { padding: 0; }
+#people-family-links.kb-group-card .pf-rows .pf-row { padding: var(--kb-space-3) var(--people-gap); }
+#mgmt-pane-users .pf-text { gap: var(--kb-space-1); flex: 1 1 10rem; }
+#mgmt-pane-users .people-group-h { margin-block: var(--kb-space-5) var(--kb-space-3); }
+#mgmt-pane-users .people-away-card { margin-top: var(--people-gap); }
+#mgmt-pane-users .kr-row { padding: var(--kb-space-3) var(--people-gap); }
+#mgmt-pane-users .kr-part { gap: var(--kb-space-3); }
+#mgmt-pane-users .kr-part > h3 { font-size: var(--kb-fs); }
+
+@container people (max-width: 36rem) {
+  #household-mount .hh-row,
+  #hhd-wallpaper .kb-field { grid-template-columns: minmax(0, 1fr); }
+  #household-mount .hh-row > button,
+  #hhd-wallpaper-select { grid-area: auto; margin-top: var(--kb-space-2); justify-self: start; }
+  #hhd-wallpaper-select { width: 100%; }
+  #hhd-start #stdef-card .stdef-state { margin: 0; flex-basis: 100%; }
+  #hhd-start #stdef-card .stdef-select { flex: 1 1 10rem; min-width: 0; }
+  #hhd-start #stdef-card .stdef-acts { flex-basis: 100%; gap: var(--kb-space-2); }
+  #hhd-start .stdef-acts > button { flex: 1 1 auto; }
+  #mgmt-pane-users .invite-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+}
+body.phone-shell #mgmt-pane-users :is(.btn-pill-toggle, .invite-form > label input, .invite-form select, .pg-person, .people-advanced > summary, #hhd-wallpaper-select, #stdef-role, #stdef-add, #pg-name) { min-height: 44px; }
+body.phone-shell #mgmt-pane-users .people-advanced > summary { align-content: center; }
+body.phone-shell #mgmt-pane-users :is(.invite-form > label input, .invite-form select, #hhd-wallpaper-select, #stdef-role, #stdef-add, #pg-name) { font-size: 16px; }

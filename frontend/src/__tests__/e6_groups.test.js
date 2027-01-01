@@ -69,6 +69,64 @@ describe('Groups on People (E6)', () => {
     expect(/** @type {HTMLElement} */ (document.getElementById('sec')).hidden).toBe(true);
   });
 
+  it('guards changed membership and only clears it on a successful manual save', async () => {
+    const guard = await import('../components/management/dirty-guard.js');
+    document.body.innerHTML =
+      '<div id="management-detail-container"><section class="mgmt-tab-pane"><button type="submit">Other form</button><div id="mount"></div></section></div>';
+    guard.initSettingsDirtyGuard();
+    try {
+      const mount = document.getElementById('mount');
+      await pg.renderGroups(mount, 'family');
+      const member = /** @type {HTMLInputElement} */ (mount.querySelector('[data-pg-member][value="ben"]'));
+      member.click();
+      expect(guard.isSettingsDirty()).toBe(true);
+      await pg.renderGroups(mount);
+      expect(member.isConnected).toBe(true);
+      expect(member.checked).toBe(false);
+      mount.querySelector('[data-pg-delete]').click();
+      expect(showConfirmToast.mock.calls[0][0]).toContain('unsaved changes');
+      expect(del).not.toHaveBeenCalled();
+      guard.discardSettingsChanges({ silent: true });
+      expect(member.checked).toBe(true);
+      member.click();
+      put.mockRejectedValueOnce(new Error('offline'));
+      guard.applySettingsChanges();
+      await flush();
+      expect(guard.isSettingsDirty()).toBe(true);
+      guard.applySettingsChanges();
+      await flush();
+      expect(put).toHaveBeenCalledWith('/api/groups/family', { members: ['anna'] });
+      expect(guard.isSettingsDirty()).toBe(false);
+    } finally {
+      guard._resetDirtyGuardForTesting();
+    }
+  });
+
+  it('keeps a newer draft protected when an earlier Groups save completes', async () => {
+    const guard = await import('../components/management/dirty-guard.js');
+    document.body.innerHTML =
+      '<div id="management-detail-container"><div id="mount"></div><div class="mgmt-tab-pane"><input id="other"><button type="submit">Save</button></div></div>';
+    guard.initSettingsDirtyGuard();
+    try {
+      const result = Promise.withResolvers();
+      put.mockReturnValueOnce(result.promise);
+      await pg.renderGroups(document.getElementById('mount'), 'family');
+      document.querySelector('[data-pg-member]').click();
+      guard.applySettingsChanges();
+      expect(put).toHaveBeenCalledOnce();
+      guard.discardSettingsChanges({ silent: true });
+      const other = document.getElementById('other');
+      other.value = 'new draft';
+      other.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(guard.isSettingsDirty()).toBe(true);
+      result.resolve(GROUPS);
+      await flush();
+      expect(guard.isSettingsDirty()).toBe(true);
+    } finally {
+      guard._resetDirtyGuardForTesting();
+    }
+  });
+
   it('changes a group: its members are ticked and its name is fixed', async () => {
     const mount = /** @type {HTMLElement} */ (document.getElementById('mount'));
     await pg.renderGroups(mount);
