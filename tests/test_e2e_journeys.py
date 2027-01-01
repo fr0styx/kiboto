@@ -542,6 +542,13 @@ def test_a_deleted_file_comes_back_from_the_bin_with_one_tap(journey_folder, wid
         rules = window.locator(".fmbin-rules").inner_text()
         assert "30" in rules, rules
         assert row.locator(".fmbin-av").count() == 1  # the deleter's initial
+        row.locator("[data-bin-act=preview]").click()
+        viewer = page.locator("#quicklook-modal-dialog")
+        assert "bring me back" in viewer.locator(".quicklook-code").inner_text(timeout=10000)
+        assert viewer.locator("#ql-edit-btn, #ql-actions-btn").count() == 0
+        assert not os.path.exists(gone)
+        viewer.locator("#quicklook-close-btn").click()
+        viewer.wait_for(state="detached")
         row.locator("[data-bin-act=restore]").click()
         deadline = time.time() + 8
         while not os.path.exists(gone) and time.time() < deadline:

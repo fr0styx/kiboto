@@ -135,6 +135,53 @@ def test_a_failed_removal_is_said(client, as_role, tree, monkeypatch):
     assert r.json()["results"] == [{"id": ident, "ok": False, "error": "failed"}]
 
 
+@pytest.mark.parametrize("same_bin", [False, True])
+def test_ambiguous_ids_cannot_restore_or_purge_either_copy(client, as_role, tmp_path, monkeypatch, same_bin):
+    first = tmp_path / "one" / SHARE / rb.BIN
+    second = first if same_bin else tmp_path / "two" / SHARE / rb.BIN
+    copies = [first / "files" / "same.jpg", second / "same.jpg"]
+    for i, copy in enumerate(copies):
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes(bytes([i]))
+    monkeypatch.setattr(rb, "all_bins", lambda: [str(first)] if same_bin else [str(first), str(second)])
+    ident = rb.item_id(str(first), "same.jpg")
+    headers = as_role("storage_admin", "sam")
+    assert rb.locate(ident) is None
+    assert client.post("/api/fs/trash/restore", json={"item_id": ident}, headers=headers).status_code == 404
+    r = client.post("/api/fs/trash/purge", json={"item_ids": [ident]}, headers=headers)
+    assert r.json()["results"] == [{"id": ident, "ok": False, "error": "not_found"}]
+    assert [copy.read_bytes() for copy in copies] == [bytes([0]), bytes([1])]
+
+
+def test_preview_target_cannot_switch_drives(client, as_role, tmp_path, monkeypatch):
+    bins = [tmp_path / drive / SHARE / rb.BIN for drive in ("one", "two")]
+    copies = [b / "files" / "same.jpg" for b in bins]
+    for i, copy in enumerate(copies):
+        copy.parent.mkdir(parents=True)
+        copy.write_bytes(bytes([i]))
+    monkeypatch.setattr(rb, "all_bins", lambda: list(map(str, bins)))
+    monkeypatch.setattr(trash, "user_can_access_path", lambda *_a, **_kw: True)
+    headers = as_role("storage_admin", "sam")
+    ident = rb.item_id(str(bins[0]), "same.jpg")
+    selected = str(copies[0])
+    monkeypatch.setattr(rb, "asleep", lambda b: b == str(bins[1]))
+    assert rb.locate(ident, selected) == (str(bins[0]), "same.jpg")
+    monkeypatch.setattr(rb, "asleep", lambda b: b == str(bins[0]))
+    restore = {"item_id": ident, "item_path": selected}
+    purge = {"item_ids": [ident], "item_paths": [selected]}
+    assert client.post("/api/fs/trash/restore", json=restore, headers=headers).status_code == 404
+    assert client.post("/api/fs/trash/purge", json=purge, headers=headers).json()["purged_count"] == 0
+    assert (
+        client.post("/api/fs/trash/purge", json={**purge, "item_ids": [ident, ident]}, headers=headers).status_code
+        == 400
+    )
+    assert [copy.read_bytes() for copy in copies] == [bytes([0]), bytes([1])]
+    monkeypatch.setattr(rb, "asleep", lambda _b: False)
+    purge["item_paths"] = [str(copies[1])]
+    assert client.post("/api/fs/trash/purge", json=purge, headers=headers).json()["purged_count"] == 1
+    assert copies[0].read_bytes() == bytes([0]) and not copies[1].exists()
+
+
 def test_a_sleeping_bin_is_never_looked_in(client, as_role, tree, monkeypatch):
     ident = _delete(client, as_role("share_user", "alex"), os.path.join(tree["shared"], "budget.ods"))
     looked = []

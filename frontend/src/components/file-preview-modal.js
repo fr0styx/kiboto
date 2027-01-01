@@ -156,7 +156,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
   _currentAiMeta = aiMeta && aiMeta.standbySafe ? { ...aiMeta, forPath: path } : aiMeta;
   _currentMeta = null;
   const standby = Boolean(aiMeta && aiMeta.standbySafe);
-  if (path && !standby) noteOpened(path);
+  if (path && !standby && !aiMeta?.trash) noteOpened(path);
 
   _isMaximized = false;
   _isInfoOpen = false;
@@ -264,13 +264,21 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
     </div>
   `;
 
+  if (aiMeta?.trash) {
+    // The interactive photo viewer and Quick Actions can delete, rename or move the stored copy.
+    overlay
+      .querySelectorAll(
+        '#quicklook-image-tools, #ql-edit-btn, #ql-app-action-btn, #ql-actions-btn, #quicklook-copy-btn'
+      )
+      .forEach((el) => el.remove());
+  }
   document.body.appendChild(overlay);
   if (isPhone) document.body.classList.add('kb-phone-fs-open');
   _activePreviewModal = overlay;
   bindToolbarScrollHint(overlay.querySelector('#quicklook-toolbar'), overlay.querySelector('#quicklook-toolbar-more'));
 
   bindModalGlobalEvents(overlay);
-  _imageViewer = createImageViewer(imageHost(overlay));
+  _imageViewer = aiMeta?.trash ? null : createImageViewer(imageHost(overlay));
   // keyboard focus moves into the viewer, stays there with Tab, and goes back on close
   _releaseFocus = holdFocus(overlay, overlay.querySelector('#quicklook-modal-dialog'));
 
@@ -429,6 +437,9 @@ function bindModalGlobalEvents(overlay) {
       closeFilePreviewModal();
       return;
     }
+
+    // Native media controls own Space and the arrow keys while they have focus.
+    if (_currentAiMeta?.trash && (activeTag === 'video' || activeTag === 'audio')) return;
 
     // The video and audio player has its own keys; page keys still move through the folder
     if (_activeVideoController) {
@@ -632,7 +643,17 @@ async function loadCurrentItem() {
         }
       }
 
-      if (res.type === 'media') {
+      if (res.type === 'image' && _currentAiMeta?.trash) {
+        metaEl.textContent = formatSize(res.size);
+        const image = new Image();
+        image.className = 'quicklook-img';
+        image.alt = _currentName;
+        image.onerror = () => {
+          bodyEl.textContent = t('ui.preview_error', 'Preview error');
+        };
+        image.src = signedUrl(`/api/fs/preview/image?path=${encodeURIComponent(_currentPath)}&max_dim=2048`);
+        bodyEl.replaceChildren(image);
+      } else if (res.type === 'media') {
         await renderMedia(bodyEl, metaEl, res);
       } else if (res.type === 'pdf') {
         metaEl.textContent = `${t('ql.pdf', 'PDF document')}${szStr}`;
@@ -678,7 +699,7 @@ async function loadCurrentItem() {
             .split('.')
             .pop()
             ?.toUpperCase() || '';
-        const canDocs = canOpen('docs', user);
+        const canDocs = !_currentAiMeta?.trash && canOpen('docs', user);
         metaEl.textContent = `${t('ql.office_kind', '{ext} document', { ext })}${szStr}`;
         renderOfficePreviewCard(bodyEl, {
           canDocs,
@@ -878,7 +899,7 @@ async function renderArchivePreview(bodyEl, metaEl, szStr) {
 }
 
 export async function triggerCopy() {
-  if (!_currentPath) return;
+  if (!_currentPath || _currentAiMeta?.trash) return;
   const kind = copyKind(_currentMeta, _currentName);
   if (kind === 'text') {
     try {
@@ -922,6 +943,15 @@ async function renderMedia(bodyEl, metaEl, res) {
   const ext = String(res.ext || '').toLowerCase();
   const kind = VIDEO_EXTS.has(ext) ? 'video' : 'audio';
   metaEl.textContent = kind === 'video' ? t('ql.video', 'Video') : t('ql.audio', 'Audio');
+  if (_currentAiMeta?.trash) {
+    // The regular player records playback history and looks for files alongside the original.
+    const player = document.createElement(kind);
+    player.controls = true;
+    player.className = 'quicklook-img';
+    player.src = signedUrl(`/api/fs/stream?path=${encodeURIComponent(forPath)}`);
+    bodyEl.replaceChildren(player);
+    return;
+  }
   const { renderMediaPlayer } = await import('./player/player.js');
   if (forPath !== _currentPath || !_activePreviewModal) return; // moved on to another file meanwhile
   const controller = await renderMediaPlayer(bodyEl, {
@@ -1082,7 +1112,7 @@ function _parentDirOf(filePath) {
 
 /** Builds contextual Cmd+K Quick Actions for the currently previewed file. */
 export function buildQuickActions() {
-  if (!_currentPath) return [];
+  if (!_currentPath || _currentAiMeta?.trash) return [];
   const user = currentUser();
   const canWrite = _canWriteFiles(user);
   const path = _currentPath;
@@ -1303,7 +1333,7 @@ export function closeQuickActions({ restoreFocus = true } = {}) {
 }
 
 export function openQuickActions() {
-  if (!_activePreviewModal) return;
+  if (!_activePreviewModal || _currentAiMeta?.trash) return;
   const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const dialogEl = _activePreviewModal.querySelector('#quicklook-modal-dialog');
   const savedOpener =

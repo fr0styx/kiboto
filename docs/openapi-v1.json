@@ -87142,6 +87142,22 @@
       "minItems": 1,
       "title": "Item Ids",
       "type": "array"
+     },
+     "item_paths": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 1000,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Item Paths"
      }
     },
     "required": [
@@ -87155,6 +87171,17 @@
      "item_id": {
       "title": "Item Id",
       "type": "string"
+     },
+     "item_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Item Path"
      },
      "target_path": {
       "anyOf": [

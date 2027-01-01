@@ -32,11 +32,13 @@ router = APIRouter()
 
 class TrashRestoreRequest(BaseModel):
     item_id: str
+    item_path: str | None = None  # stored path from the listing, checked against the ID
     target_path: str | None = None
 
 
 class TrashPurgeRequest(BaseModel):
     item_ids: list[str] = Field(min_length=1, max_length=1000)
+    item_paths: list[str] | None = Field(default=None, min_length=1, max_length=1000)
 
 
 def _shown_name(item: dict, orig: str) -> str:
@@ -166,13 +168,15 @@ async def fs_trash_list(principal: AuthenticatedPrincipal = Depends(get_current_
 
 
 def _restore(req: TrashRestoreRequest, principal: AuthenticatedPrincipal) -> dict:
-    found = recycle_bin.locate(req.item_id.strip())
+    found = recycle_bin.locate(req.item_id.strip(), req.item_path)
     if not found:
         raise FileNotFoundError(req.item_id)
     b, name = found
     source = os.path.join(b, "files", name)
     if not os.path.lexists(source):
         source = os.path.join(b, name)
+    if req.item_path is not None and source != req.item_path:
+        raise FileNotFoundError(req.item_id)
     orig = recycle_bin.original_path(b, name)
     # the .trashinfo is in the share and anyone who can write there can change it: a restore only
     # goes back inside the share (or root) this bin belongs to (NSEC-8)
@@ -238,16 +242,18 @@ async def fs_trash_restore(
     return res
 
 
-def _purge_one(ident: str, principal: AuthenticatedPrincipal) -> str:
+def _purge_one(ident: str, principal: AuthenticatedPrincipal, expected_path: str | None = None) -> str:
     """Deletes one bin item for good; returns where it was. Raises FileNotFoundError for an item no
     bin holds, or one this person may not see (another's own file, a folder they can't open)."""
-    found = recycle_bin.locate(ident.strip()) if ident.strip() and "/" not in ident else None
+    found = recycle_bin.locate(ident.strip(), expected_path) if ident.strip() and "/" not in ident else None
     if not found:
         raise FileNotFoundError(ident)
     b, name = found
     orig = recycle_bin.note_of(b, name)[0]
     in_files = os.path.join(b, "files", name)
     path = in_files if os.path.lexists(in_files) else os.path.join(b, name)
+    if expected_path is not None and path != expected_path:
+        raise FileNotFoundError(ident)
     if _private_to_other(principal, b, orig) or not user_can_access_path(orig or path, principal):
         raise FileNotFoundError(ident)  # not told apart from a missing one: its name stays private
     st = os.lstat(os.path.dirname(path))
@@ -255,11 +261,12 @@ def _purge_one(ident: str, principal: AuthenticatedPrincipal) -> str:
     return orig or path
 
 
-def _purge(ids: list[str], principal: AuthenticatedPrincipal) -> dict:
+def _purge(ids: list[str], principal: AuthenticatedPrincipal, paths: list[str] | None = None) -> dict:
     results, gone = [], []
-    for ident in dict.fromkeys(ids):
+    pairs = [(ident, paths[i] if paths is not None else None) for i, ident in enumerate(ids)]
+    for ident, expected_path in dict.fromkeys(pairs):
         try:
-            gone.append(_purge_one(ident, principal))
+            gone.append(_purge_one(ident, principal, expected_path))
             results.append({"id": ident, "ok": True})
         except FileNotFoundError:
             results.append({"id": ident, "ok": False, "error": "not_found"})
@@ -278,7 +285,9 @@ def _purge(ids: list[str], principal: AuthenticatedPrincipal) -> dict:
 async def fs_trash_purge(req: TrashPurgeRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Deletes chosen bin items for good (administrators only; the page always asks first). A bin on
     a sleeping drive is not looked in, so its items answer not_found and the drive sleeps on."""
-    res = await asyncio.to_thread(_purge, req.item_ids, principal)
+    if req.item_paths is not None and len(req.item_ids) != len(req.item_paths):
+        raise HTTPException(status_code=400, detail="Each item ID needs its stored path")
+    res = await asyncio.to_thread(_purge, req.item_ids, principal, req.item_paths)
     for path in res.pop("paths"):
         await asyncio.to_thread(record_activity, "delete_permanent", path, principal, detail="from the Recycle Bin")
     return res

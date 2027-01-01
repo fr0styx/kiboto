@@ -320,11 +320,11 @@ describe('Wave 1 Item 2b: Trash retention badge & Space Quick Look preview', () 
     document.body.innerHTML =
       '<div class="fm-window"><div class="fm-head"><div class="fm-path-container"></div></div><div class="fm-main-pane"><div class="fm-viewport"></div></div></div>';
     const win = /** @type {HTMLElement} */ (document.querySelector('.fm-window'));
-    const previewSpy = vi.fn();
+    const loader = await import('../file-preview-loader.js');
+    const previewSpy = vi.spyOn(loader, 'openTrashPreview').mockResolvedValue(undefined);
     const fm = {
       windowEl: win,
       viewport: win.querySelector('.fm-viewport'),
-      handleAction: previewSpy,
       _bin: {
         data: {
           rules: { keep_days: 45, max_percent: 10 },
@@ -369,7 +369,7 @@ describe('Wave 1 Item 2b: Trash retention badge & Space Quick Look preview', () 
     expect(row).toBeTruthy();
     row.focus();
     row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
-    expect(previewSpy).toHaveBeenCalledWith('preview', '/mnt/user/Docs/.kiboto-bin/invoice.pdf', 'invoice.pdf');
+    expect(previewSpy).toHaveBeenCalledWith('/mnt/user/Docs/.kiboto-bin/invoice.pdf', 'invoice.pdf');
 
     // Folder row does not trigger file preview
     previewSpy.mockClear();
@@ -377,6 +377,7 @@ describe('Wave 1 Item 2b: Trash retention badge & Space Quick Look preview', () 
     dirRow.focus();
     dirRow.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
     expect(previewSpy).not.toHaveBeenCalled();
+    previewSpy.mockRestore();
   });
 });
 

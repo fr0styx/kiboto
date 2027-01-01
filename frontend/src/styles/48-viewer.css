@@ -92,6 +92,8 @@
 
 /* Mobile 2.0 Wave 4: True fullscreen Quick Look, 44px controls, overflow bottom sheet, Light 2.0 & OLED parity */
 body.phone-shell .quicklook-modal-overlay.kb-phone-fullscreen .quicklook-header {
+  /* The phone uses a More sheet, so the title and Close share one row. */
+  flex-wrap: nowrap;
   padding: calc(6px + var(--sat, 0px)) calc(8px + var(--sar, 0px)) 6px calc(12px + var(--sal, 0px));
   min-height: calc(52px + var(--sat, 0px));
 }
