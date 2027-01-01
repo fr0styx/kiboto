@@ -636,6 +636,7 @@ def _parse_hid_report_descriptor(desc_bytes: bytes) -> dict[tuple[int, int], tup
     globals_stack: list[tuple[int, int, int, int]] = []
     collections: list[tuple[int, int] | None] = []
     usages: list[tuple[int, int]] = []
+    usage_min: tuple[int, int] | None = None
     offsets: dict[int, int] = {}
     mapping: dict[tuple[int, int], tuple[int, int, int]] = {}
 
@@ -667,9 +668,24 @@ def _parse_hid_report_descriptor(desc_bytes: bytes) -> dict[tuple[int, int], tup
                 globals_stack.append((usage_page, report_id, report_size, report_count))
             elif tag == 11 and globals_stack:
                 usage_page, report_id, report_size, report_count = globals_stack.pop()
-        elif typ == 2 and tag == 0:  # Usage, optionally including the usage page
-            usages.append((val >> 16, val & 0xFFFF) if size == 4 else (usage_page, val))
+        elif typ == 2 and tag in (0, 1, 2):  # Usage, Usage Minimum, Usage Maximum
+            key = (val >> 16, val & 0xFFFF) if size == 4 else (usage_page, val)
+            if tag == 2:
+                if usage_min is None or usage_min[0] != key[0] or usage_min[1] > key[1]:
+                    return {}  # An ambiguous offset could turn mains power into an outage.
+                # Preserve declaration order, bounded by the 64-byte feature buffer.
+                stop = min(key[1] + 1, usage_min[1] + 512 - len(usages))
+                usages.extend((key[0], n) for n in range(usage_min[1], stop))
+                usage_min = None
+            elif usage_min is not None:
+                return {}
+            elif tag == 1:
+                usage_min = key
+            elif len(usages) < 512:
+                usages.append(key)
         elif typ == 0:
+            if usage_min is not None:
+                return {}
             if tag == 10:
                 collections.append(usages[-1] if usages else None)
             elif tag == 12 and collections:

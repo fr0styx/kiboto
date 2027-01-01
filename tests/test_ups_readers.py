@@ -308,6 +308,33 @@ class TestHid:
         assert reading["line_volts"] is None
         assert bool(ups.ups_state.shutdown_reason(raw["STATUS"], 19, 15, 0, {})) == (source == "on_battery")
 
+    @pytest.mark.parametrize(
+        ("flags", "expected"),
+        [(0b100, "ONLINE"), (0b101, "ONLINE CHRG"), (0b010, "OB DISCHRG")],
+    )
+    def test_usage_range_before_ac_present(self, monkeypatch, flags, expected):
+        # Charging through Discharging occupy bits 0 and 1. AC Present is bit 2.
+        desc = bytes.fromhex("05 85 85 01 75 01 95 03 19 44 29 45 09 d0 b1 02")
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl({1: bytes([flags])}))
+        raw = ups._read_hid_reports(3, ups._parse_hid_report_descriptor(desc), "", "", "")
+        assert raw["STATUS"] == expected
+        assert bool(ups.ups_state.shutdown_reason(raw["STATUS"], 10, 2, 0, {})) == (flags == 0b010)
+
+    def test_usage_ranges_keep_their_position_and_stop_at_the_feature_boundary(self):
+        desc = bytes.fromhex(
+            "05 85 75 01 95 05 09 4b 19 44 29 45 19 d0 29 d1 b1 02 "  # Five status flags
+            "75 08 95 01 09 66 b1 02"  # Capacity follows in the same report
+        )
+        mapping = ups._parse_hid_report_descriptor(desc)
+        assert mapping[(0x85, 0x44)] == (0, 1, 1)
+        assert mapping[(0x85, 0xD0)] == (0, 1, 3)
+        assert mapping[(0x85, 0x66)] == (0, 8, 5)
+
+    @pytest.mark.parametrize("ambiguous", ["19 45 29 44", "19 44", "29 45", "19 44 05 84 29 45 05 85", "09 d0 19 44"])
+    def test_invalid_usage_range_cannot_shift_ac_present(self, ambiguous):
+        desc = bytes.fromhex(f"05 85 85 01 75 01 95 03 {ambiguous} 09 d0 b1 02")
+        assert (0x85, 0xD0) not in ups._parse_hid_report_descriptor(desc)
+
     def test_truncated_or_absent_source_is_not_an_outage_or_mains(self, monkeypatch):
         mapping = ups._parse_hid_report_descriptor(hid_descriptor())
         monkeypatch.setattr(ups, "fcntl", FakeIoctl({1: bytes([43]), 6: b""}))

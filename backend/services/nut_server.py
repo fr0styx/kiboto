@@ -122,13 +122,14 @@ def _num(value: Any) -> str | None:
 
 def ups_vars(status: dict[str, Any], fsd: bool = False) -> dict[str, str]:
     """NUT variables from Kiboto's UPS reading (hardware/ups.read_ups_status)."""
-    if not status.get("available"):
-        return {}
     source = status.get("power_state") or ups_state.power_state(status.get("status"))
-    if source == ups_state.UNKNOWN or (
-        status.get("status") and ups_state.power_state(status["status"]) == ups_state.UNKNOWN
+    if (
+        not status.get("available")
+        or source == ups_state.UNKNOWN
+        or (status.get("status") and ups_state.power_state(status["status"]) == ups_state.UNKNOWN)
     ):
-        return {}  # the protocol returns DATA-STALE, never a guessed OL
+        # FSD is a latched command to secondaries. It survives loss of the UPS reading.
+        return {"ups.status": "FSD"} if fsd else {}
     on_battery = source == ups_state.ON_BATTERY or bool(status.get("on_battery"))
     flags = ["OB" if on_battery else "OL"]
     charge, left = _float(status.get("battery_charge_pct")), _float(status.get("time_left_min"))

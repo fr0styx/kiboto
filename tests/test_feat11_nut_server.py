@@ -130,6 +130,18 @@ def test_no_ups_reading_is_stale_data(cfg):
     assert s.handle("LIST VAR ups")[0] == ["ERR DATA-STALE"]
 
 
+@pytest.mark.parametrize("reading", [{"available": False}, {**ON_MAINS, "status": "OB STALE"}])
+def test_latched_shutdown_outlives_telemetry(cfg, reading):
+    s = _session(cfg, reading)
+    assert s.handle("GET VAR ups ups.status")[0] == ["ERR DATA-STALE"]
+    ns.forced_shutdown(wait=0)
+    signal = 'VAR ups ups.status "FSD"'
+    assert s.handle("GET VAR ups ups.status")[0] == [signal]
+    assert s.handle("LIST VAR ups")[0] == ["BEGIN LIST VAR ups", signal, "END LIST VAR ups"]
+    ns.clear_fsd()
+    assert s.handle("GET VAR ups ups.status")[0] == ["ERR DATA-STALE"]
+
+
 def _talk(port, *lines):
     with socket.create_connection(("127.0.0.1", port), timeout=5) as c:
         f = c.makefile("rw", encoding="utf-8", newline="\n")
