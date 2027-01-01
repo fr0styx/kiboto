@@ -70,3 +70,9 @@ def raise_drive_asleep(path: str) -> NoReturn:
         "drive_asleep",
         extra={"asleep": True, "path": path},
     )
+
+
+def guard_bin_read(path: str) -> None:
+    """A drive can go to sleep after Trash was listed. Check before any path resolution."""
+    if "/.RecycleBin/" in path and asleep_by_words(path):
+        raise_drive_asleep(path)

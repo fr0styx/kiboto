@@ -87142,6 +87142,38 @@
       "minItems": 1,
       "title": "Item Ids",
       "type": "array"
+     },
+     "item_paths": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 1000,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Item Paths"
+     },
+     "item_versions": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 1000,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Item Versions"
      }
     },
     "required": [
@@ -87155,6 +87187,28 @@
      "item_id": {
       "title": "Item Id",
       "type": "string"
+     },
+     "item_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Item Path"
+     },
+     "item_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Item Version"
      },
      "target_path": {
       "anyOf": [

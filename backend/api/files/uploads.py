@@ -40,7 +40,9 @@ router = APIRouter()
 @router.get("/fs/download", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 def fs_download(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     from backend.api.files.media_player import check_rating
+    from backend.services.standby_paths import guard_bin_read
 
+    guard_bin_read(path)
     check_user_path_access(path, principal)
     check_rating(path, principal)  # a video over the person's age limit (Videos P2)
     remote_guard.require_reachable(path)  # a cloud that stopped answering never hangs the page (ADR 0021)

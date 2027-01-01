@@ -298,6 +298,11 @@ def _folder_id(path: str) -> tuple[int, int] | None:
     return (st.st_dev, st.st_ino)
 
 
+def item_version(st: os.stat_result) -> str:
+    """A network client can reuse a stored name, size and mtime for a different file."""
+    return f"bin-{st.st_dev:x}-{st.st_ino:x}-{st.st_ctime_ns:x}-{st.st_mtime_ns:x}"
+
+
 def items(recycle_dir: str) -> list[dict[str, Any]]:
     """What a bin holds: name, path, when it was deleted, size. Nothing for a bin reached through a link.
     Each item keeps which folder it was found in, so _remove() works on that same folder only."""
@@ -313,8 +318,13 @@ def items(recycle_dir: str) -> list[dict[str, Any]]:
         for e in entries:
             if e.name.startswith(".") or (folder == recycle_dir and e.name in ("files", "info")):
                 continue
+            try:
+                version = item_version(e.stat(follow_symlinks=False))
+            except OSError:
+                continue  # restored or purged since scandir
             out.append(
                 {
+                    "version": version,
                     "name": e.name,
                     "path": e.path,
                     "deleted_at": _deleted_at(recycle_dir, e.name, e.path),
@@ -630,11 +640,12 @@ def item_id(recycle_dir: str, name: str) -> str:
     return f"{os.path.basename(parent)}::{name}"
 
 
-def locate(ident: str) -> tuple[str, str] | None:
-    """The bin and the entry name of an item id; None when no bin holds it."""
+def locate(ident: str, expected_path: str | None = None) -> tuple[str, str] | None:
+    """Return only an unambiguous match. Different roots can have shares with the same name."""
     share, _, name = ident.rpartition("::")
     if not name or "/" in name or name in (".", ".."):
         return None
+    match = None
     for b in all_bins():
         if share and os.path.basename(os.path.dirname(b)) != share:
             continue
@@ -642,9 +653,17 @@ def locate(ident: str) -> tuple[str, str] | None:
             continue
         if asleep(b):
             continue  # its items are not listed, and looking for one would wake the drive (NREL-16)
-        if os.path.lexists(os.path.join(b, "files", name)) or os.path.lexists(os.path.join(b, name)):
-            return b, name
-    return None
+        in_files = os.path.lexists(os.path.join(b, "files", name))
+        loose = name not in ("files", "info") and os.path.lexists(os.path.join(b, name))
+        if in_files or loose:
+            # Only compare with paths derived from known bins. Never access a caller-supplied path.
+            path = os.path.join(b, "files", name) if in_files else os.path.join(b, name)
+            if expected_path is not None and expected_path != path:
+                continue
+            if match is not None or (in_files and loose):
+                return None  # never guess which copy to restore or permanently remove
+            match = b, name
+    return match
 
 
 BY_LINE = "X-Kiboto-DeletedBy="  # who deleted it: Kiboto's own line in the note (bincv-a)

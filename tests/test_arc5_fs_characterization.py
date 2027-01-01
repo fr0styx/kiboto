@@ -172,6 +172,8 @@ class _Norm:
             if key == "items" and all(isinstance(x, dict) and "deleted_at" in x for x in out):
                 out.sort(key=lambda x: (str(x.get("name")), str(x.get("id"))))  # Recycle Bin: ties in time
             return out
+        if key == "version" and isinstance(v, str) and v.startswith("bin-"):
+            return "<bin-version>"  # the stored file's identity changes on each test run
         if key in _VOLATILE and v is not None:
             return f"<{type(v).__name__}>"
         if isinstance(v, (int, float)) and not isinstance(v, bool) and _TS.match(str(v)):

@@ -72,7 +72,12 @@ def cache_limit_bytes() -> int:
 
 
 def _key(path: str, st: os.stat_result, limit: int) -> str:
-    return _key_of(path, st.st_size, st.st_mtime_ns, limit, turn_of(path))
+    turn = turn_of(path)
+    if "/.RecycleBin/" in path:
+        from backend.services.recycle_bin import item_version
+
+        turn = f"{turn}|{item_version(st)}"
+    return _key_of(path, st.st_size, st.st_mtime_ns, limit, turn)
 
 
 def turn_of(path: str) -> str:
