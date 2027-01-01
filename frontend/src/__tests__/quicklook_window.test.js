@@ -56,6 +56,44 @@ afterEach(() => {
   delete window.isSecureContext;
 });
 
+describe('read-only Trash preview', () => {
+  it('shows only the stored file without editing, deleting, browsing siblings or recording a recent file', async () => {
+    const { openTrashPreview } = await import('../file-preview-loader.js');
+    const { buildQuickActions } = await import('../components/file-preview-modal.js');
+    const get = serve({
+      'copy.jpg': { type: 'image' },
+      'copy.txt': { type: 'text', content: 'sample' },
+      'copy.mp4': { type: 'media', ext: '.mp4' },
+    });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({});
+    const del = vi.spyOn(api, 'delete').mockResolvedValue({});
+    await openTrashPreview('/Trash/copy.jpg', 'photo.jpg', 'bin-first');
+    expect(q('#quicklook-body img').getAttribute('src')).toContain('no_wake=1&v=bin-first');
+    expect(q('#quicklook-body img').getAttribute('src')).toContain('copy.jpg');
+    expect(q('#quicklook-image-tools')).toBeNull();
+    key('Delete');
+    key('k', { ctrlKey: true });
+    expect(buildQuickActions()).toEqual([]);
+    expect(q('#ql-cmd-backdrop')).toBeNull();
+    expect(q('#ql-actions-btn, #quicklook-copy-btn')).toBeNull();
+    await triggerCopy();
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+    await openTrashPreview('/Trash/copy.txt', 'notes.txt');
+    expect(q('.quicklook-code').textContent).toBe('sample');
+    expect(q('#ql-edit-btn, #ql-app-action-btn')).toBeNull();
+    await openTrashPreview('/Trash/copy.mp4', 'clip.mp4');
+    expect(q('#quicklook-body video').getAttribute('src')).toContain('copy.mp4');
+    const video = q('#quicklook-body video');
+    video.tabIndex = 0;
+    video.focus();
+    expect(key(' ', { code: 'Space' })).toBe(true);
+    expect(q('#quicklook-body video')).toBe(video);
+    expect(get).toHaveBeenCalledTimes(3);
+    expect(post).not.toHaveBeenCalled();
+    expect(del).not.toHaveBeenCalled();
+  });
+});
+
 describe('documents in the window', () => {
   const DOCS = [file('notes.txt'), file('readme.md'), file('data.zip'), file('blob.bin'), file('report.pdf')];
   const ANSWERS = {

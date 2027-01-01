@@ -17,6 +17,8 @@ vi.mock('../components/fm-settings.js', () => ({ openFilesSettings: vi.fn() }));
 
 const { showToast, showDangerConfirm, showActionToast } = await import('../toast.js');
 const { api } = await import('../api.js');
+vi.mock('../file-preview-loader.js', () => ({ openTrashPreview: vi.fn(async () => {}) }));
+const { openTrashPreview } = await import('../file-preview-loader.js');
 const bin = await import('../components/fm-bin-view.js');
 
 const DAY = 86400;
@@ -235,7 +237,10 @@ describe('the page', () => {
     api.post.mockResolvedValueOnce({ status: 'ok', path: `${POOL}/Household/Recipes/Lasagne.docx` });
     page(fm).querySelector('[data-bin-name="Lasagne.docx"] [data-bin-act="restore"]').click();
     await vi.waitFor(() => expect(showActionToast).toHaveBeenCalled());
-    expect(api.post).toHaveBeenCalledWith('/api/fs/trash/restore', { item_id: 'Lasagne.docx' });
+    expect(api.post).toHaveBeenCalledWith('/api/fs/trash/restore', {
+      item_id: 'Lasagne.docx',
+      item_path: DATA().items[1].path,
+    });
     const [msg, action, open] = showActionToast.mock.calls[0];
     expect(msg).toBe('“Lasagne.docx” is back in Recipes');
     expect(action).toBe('Open the folder');
@@ -270,7 +275,10 @@ describe('the page', () => {
     expect(opts).toMatchObject({ okText: 'Delete for good', cancelText: 'Keep them' });
     api.post.mockResolvedValueOnce({ results: [{ id: 'Lasagne.docx', ok: false, error: 'failed' }] });
     await ok();
-    expect(api.post).toHaveBeenCalledWith('/api/fs/trash/purge', { item_ids: ['Lasagne.docx'] });
+    expect(api.post).toHaveBeenCalledWith('/api/fs/trash/purge', {
+      item_ids: ['Lasagne.docx'],
+      item_paths: [DATA().items[1].path],
+    });
     expect(showToast).toHaveBeenCalledWith('Some items could not be deleted for good.', 'error');
     bin.askForGood(fm, []);
     expect(showDangerConfirm).toHaveBeenCalledTimes(2);
@@ -289,7 +297,10 @@ describe('the page', () => {
     expect(opts).not.toHaveProperty('typeToConfirm');
     api.post.mockResolvedValueOnce({ results: [] });
     await ok({ ticked: true });
-    expect(api.post).toHaveBeenCalledWith('/api/fs/trash/purge', { item_ids: ['Beach.mov', 'Old letter.pdf'] });
+    expect(api.post).toHaveBeenCalledWith('/api/fs/trash/purge', {
+      item_ids: ['Beach.mov', 'Old letter.pdf'],
+      item_paths: [DATA().items[0].path, DATA().items[3].path],
+    });
     expect(api.delete).not.toHaveBeenCalled();
     api.delete.mockResolvedValueOnce({ purged_count: 7, skipped_asleep: 1 });
     await ok({ ticked: false });
@@ -332,5 +343,137 @@ describe('the page', () => {
     expect(bin.mayEmpty(admin)).toBe(true);
     expect(bin.mayEmpty(person)).toBe(false);
     expect(bin.mayEmpty(null)).toBe(false);
+  });
+});
+
+describe('previews in Trash', () => {
+  async function openPhotos(collision = false) {
+    vi.mocked(openTrashPreview).mockClear();
+    const fm = fakeFm();
+    const items = ['first', 'second'].map((id) =>
+      item({
+        id: collision ? 'shared' : id,
+        version: 'bin-' + id,
+        name: 'same.jpg',
+        path: '/Photos/.RecycleBin/files/' + id + '_same.jpg',
+        deleted_at: NOW,
+      })
+    );
+    items.push(item({ name: 'folder.jpg', is_dir: true, deleted_at: NOW }));
+    api.get.mockResolvedValueOnce({ ...DATA(), items });
+    await bin.showBin(fm);
+    return fm;
+  }
+
+  it('previews the exact stored copy, keeps rows stable for double click and never restores it', async () => {
+    const fm = await openPhotos();
+    const box = page(fm);
+    const [first, second, folder] = box.querySelectorAll('.fmbin-row');
+    expect(folder.querySelector('img, [data-bin-act="preview"]')).toBeNull();
+    const thumbs = [...box.querySelectorAll('.fmbin-kind img')];
+    expect(thumbs).toHaveLength(2);
+    expect(thumbs[0].src).toContain('first_same.jpg');
+    expect(thumbs[0].src).toContain('thumb=1');
+    expect(thumbs[0].src).toContain('v=bin-first');
+    expect(thumbs[0].getAttribute('loading')).toBe('lazy');
+    first.querySelector('.fmbin-title').click();
+    expect(box.querySelector('.fmbin-side img').src).toContain('first_same.jpg');
+    expect(openTrashPreview).not.toHaveBeenCalled();
+    first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    const larger = box.querySelector('.fmbin-side img');
+    expect(larger.src).toContain('second_same.jpg');
+    expect(larger.src).toContain('no_wake=1');
+    expect(larger.src).toContain('v=bin-second');
+    expect(larger.src).toContain('max_dim=');
+    second.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(openTrashPreview).toHaveBeenCalledWith(second.dataset.path, 'same.jpg', 'bin-second');
+    first.querySelector('[data-bin-act="preview"]').click();
+    expect(openTrashPreview).toHaveBeenLastCalledWith(first.dataset.path, 'same.jpg', 'bin-first');
+    first.querySelector('[data-bin-act="restore"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(openTrashPreview).toHaveBeenCalledTimes(2);
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.delete).not.toHaveBeenCalled();
+  });
+
+  it('keeps duplicate IDs on different shares distinct and leaves Enter to the focused button', async () => {
+    const box = page(await openPhotos(true));
+    const second = box.querySelectorAll('.fmbin-row')[1];
+    const preview = second.querySelector('.fmbin-open');
+    const onKey = vi.fn();
+    box.parentElement.addEventListener('keydown', onKey);
+    expect(preview.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))).toBe(
+      true
+    );
+    expect(onKey).not.toHaveBeenCalled();
+    preview.click();
+    expect(openTrashPreview).toHaveBeenCalledWith(second.dataset.path, 'same.jpg', 'bin-second');
+    second.querySelector('input').click();
+    expect(box.querySelectorAll('.is-selected')).toHaveLength(1);
+    box.querySelector('.fmbin-preview').click();
+    expect(openTrashPreview).toHaveBeenLastCalledWith(second.dataset.path, 'same.jpg', 'bin-second');
+    api.post.mockRejectedValueOnce(new Error('drive asleep'));
+    box.querySelector('[data-bin-act="restore-sel"]').click();
+    expect(api.post).toHaveBeenCalledWith('/api/fs/trash/restore', {
+      item_id: 'shared',
+      item_path: second.dataset.path,
+      item_version: 'bin-second',
+    });
+    api.post.mockResolvedValueOnce({ results: [] });
+    box.querySelector('[data-bin-act="purge-sel"]').click();
+    await showDangerConfirm.mock.calls[0][2]();
+    expect(api.post).toHaveBeenLastCalledWith('/api/fs/trash/purge', {
+      item_ids: ['shared'],
+      item_paths: [second.dataset.path],
+      item_versions: ['bin-second'],
+    });
+  });
+
+  it('preserves distinct carriage returns and newlines in stored paths through preview and restore', async () => {
+    const fm = fakeFm();
+    const items = ['\n', '\r'].map((ending, i) =>
+      item({ id: 'id' + i, name: 'same.jpg', path: '/Photos/a"&' + ending + 'same.jpg', deleted_at: NOW })
+    );
+    api.get.mockResolvedValueOnce({ ...DATA(), items });
+    await bin.showBin(fm);
+    const box = page(fm);
+    const second = box.querySelectorAll('.fmbin-row')[1];
+    expect(second.dataset.path).toBe(items[1].path);
+    second.click();
+    box.querySelector('.fmbin-preview').click();
+    expect(openTrashPreview).toHaveBeenLastCalledWith(items[1].path, 'same.jpg', undefined);
+    api.post.mockRejectedValueOnce(new Error('offline'));
+    second.querySelector('.fmbin-back').click();
+    expect(api.post).toHaveBeenLastCalledWith('/api/fs/trash/restore', {
+      item_id: items[1].id,
+      item_path: items[1].path,
+    });
+  });
+
+  it('follows a single checked file and clears hidden or ambiguous previews', async () => {
+    const fm = await openPhotos();
+    const box = page(fm);
+    const check = (id) => box.querySelector('[data-bin-check="' + id + '"]').click();
+    check('first');
+    expect(box.querySelector('.fmbin-side img').src).toContain('first_same.jpg');
+    check('second');
+    expect(box.querySelector('.fmbin-side img')).toBeNull();
+    check('first');
+    expect(box.querySelector('.fmbin-side img').src).toContain('second_same.jpg');
+    bin.binSearch(fm, 'folder');
+    expect(box.querySelector('.fmbin-side img')).toBeNull();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(openTrashPreview).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the file icon on errors and respects the thumbnail preference', async () => {
+    const fm = await openPhotos();
+    const tile = page(fm).querySelector('.fmbin-kind');
+    tile.querySelector('img').dispatchEvent(new Event('error'));
+    expect(tile.querySelector('img')).toBeNull();
+    expect(tile.querySelector('svg')).not.toBeNull();
+    globalThis.kibotoUser = { ...admin, preferences: { files: { thumbs: 'never' } } };
+    bin.drawBin(fm);
+    expect(page(fm).querySelector('img')).toBeNull();
+    expect(page(fm).querySelector('[data-bin-act="preview"]')).not.toBeNull();
   });
 });

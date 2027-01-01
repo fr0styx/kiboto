@@ -23,6 +23,11 @@ export function opensInVideos(path, name, aiMeta = null) {
   return VIDEO_NAME.test(name || path || '') && !(aiMeta && aiMeta.standbySafe);
 }
 
+// Keep deleted files in read-only Quick Look, even videos. Never list the raw bin as a gallery.
+export function openTrashPreview(path, name, version = undefined) {
+  return loadFilePreview().then((m) => m.openInViewer(path, name, { trash: true, version }, []));
+}
+
 export function openFilePreview(...args) {
   const [path, name, aiMeta, fileList] = args;
   if (opensInVideos(path, name, aiMeta)) {
