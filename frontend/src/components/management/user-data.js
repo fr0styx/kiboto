@@ -39,11 +39,12 @@ function saveJson(name, data) {
 }
 
 export function renderUserData(card, user, own) {
-  // your own account: a card titled "Your data"; someone else's: no card and no second title, since
-  // their page's "Their data" section already names it (it showed "Your data" under "Their data")
-  card.innerHTML = own
-    ? uiCard({ title: t('udata.title', 'Your data'), body: String(userDataHtml(user, own)), variant: 'divided' })
-    : String(userDataHtml(user, own));
+  // My data and the person page already supply a heading. Only the standalone
+  // Security card needs its own title and divider.
+  card.innerHTML =
+    own && !card.closest('#account-data-mount')
+      ? uiCard({ title: t('udata.title', 'Your data'), body: String(userDataHtml(user, own)), variant: 'divided' })
+      : String(userDataHtml(user, own));
   card.querySelector('[data-udata="export"]')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
     try {
@@ -84,7 +85,7 @@ export async function installMyData(root = document) {
   }
   const user = me.user || me;
   if (!user || !user.id) return;
-  const card = Object.assign(document.createElement('div'), { id: CARD_ID, className: 'kb-card kb-card--divided' });
+  const card = Object.assign(document.createElement('div'), { id: CARD_ID });
   if (mount) mount.append(card);
   else anchor.insertAdjacentElement('afterend', card);
   renderUserData(card, user, true);

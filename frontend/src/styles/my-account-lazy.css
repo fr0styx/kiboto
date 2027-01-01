@@ -2,7 +2,7 @@
    components/my-profile.js. */
 .acc-card { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 16px; border: 1px solid var(--kb-line-10); border-radius: 12px; background: var(--kb-glaze-3); }
 .acc-card-avatar { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; font-weight: 700; background: var(--kb-glaze-6); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); }
-.acc-card-text { flex: 1 1 14em; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.acc-card-text { flex: 1 1 14em; min-width: 0; display: flex; flex-direction: column; gap: var(--kb-space-1); }
 .acc-card-name { margin: 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); overflow-wrap: anywhere; }
 .acc-card-user { font-size: var(--kb-fs-sm); color: var(--kb-text-soft); overflow-wrap: anywhere; }
 .acc-card-meta { font-size: var(--kb-fs-xs); color: var(--muted); }
@@ -48,20 +48,19 @@
 
 /* the four groups, the index that stays in view, and the rows */
 /* stuck at the pane's top it also covers the pane's padding above it (--acc-index-cover, my-profile.js):
-   text scrolled past showed in that band, over the index (ui-account-sticky-pills-cover); the margin
-   keeps it where it was before it sticks */
-.acc-index { position: sticky; top: calc(var(--acc-index-top, 0px) - var(--acc-index-cover, 0px)); z-index: 2; display: inline-flex; flex-wrap: wrap; align-items: center; align-self: flex-start; gap: 2px; margin-top: calc(0px - var(--acc-index-cover, 0px)); padding: 3px; border: 1px solid var(--kb-line-10); border-radius: 9px; background: var(--kb-glaze-4); }
+   text scrolled past showed in that band, over the index (ui-account-sticky-pills-cover). */
+.acc-index { position: sticky; top: calc(var(--acc-index-top, 0px) - var(--acc-index-cover, 0px)); z-index: 2; display: inline-flex; flex-wrap: wrap; align-items: center; align-self: stretch; gap: var(--kb-space-1); padding: 3px; border: 1px solid var(--kb-line-10); border-radius: 9px; background: var(--kb-glaze-4); }
 /* like Settings' tab strip: the window's own tint only while the page is scrolled (window glass) */
 .subnav-over .acc-index { background: rgba(var(--win-tint, 14, 27, 29), var(--win-glass, 0.88)); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.acc-index-link { min-height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+.acc-index-link { flex: 1 1 auto; min-height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
 .acc-index-link:hover { color: var(--kb-text-strong); }
 .acc-index-link[aria-current="true"], .acc-index-link.is-active, :where(.acc-index:not(:has([aria-current="true"], .is-active))) > .acc-index-link:first-child { color: var(--kb-text-accent); border-color: color-mix(in srgb, var(--brand) 32%, transparent); background: rgba(var(--c-primary-rgb), 0.14); font-weight: 700; }
 .acc-index-link:focus-visible { outline: none; box-shadow: var(--focus-shadow); }
-.acc-group { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: var(--acc-scroll-gap, 110px); }
+.acc-group { display: flex; flex-direction: column; gap: 10px; }
 .acc-group-h { margin: 8px 0 0; font-size: var(--kb-fs-title); color: var(--kb-text-strong); }
 .acc-group-h:focus { outline: none; }
 .acc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: var(--kb-radius); background: var(--kb-glaze-3); }
-.acc-row-text { flex: 1 1 16em; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.acc-row-text { flex: 1 1 16em; min-width: 0; display: flex; flex-direction: column; gap: var(--kb-space-1); }
 .acc-row-title { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); }
 .acc-row-sub { font-size: var(--kb-fs-xs); color: var(--kb-text-soft); overflow-wrap: anywhere; }
 .acc-row > button { min-height: 36px; }
@@ -95,10 +94,26 @@
   .acc-index-link { flex: 1 1 calc(50% - 6px); }
 }
 
-/* PR B Screen 02: unified inset grouped Profile rows & compact vertical rhythm */
-.account-body { gap: 12px; }
-.acc-group { gap: 8px; }
-.acc-group-h { margin: 4px 0 0; font-size: var(--kb-fs-sm); font-weight: 700; }
-.acc-rows-group > .acc-row { border: 0; border-radius: 0; background: transparent; padding: 9px 14px; }
+/* The sticky index covers the pane padding only when scrolled. Leave its normal
+   position in flow so the profile card always has a clear bottom edge. */
+#mgmt-pane-account .account-body { gap: var(--kb-space-4); }
+#mgmt-pane-account .acc-group { gap: var(--kb-space-3); }
+#mgmt-pane-account .acc-group-h { font-size: var(--kb-fs-lg); }
+#mgmt-pane-account .account-section {
+  gap: var(--kb-space-2);
+  padding: var(--kb-space-4);
+  border-radius: var(--kb-radius);
+  border: 1px solid var(--kb-line-10);
+  background: var(--kb-glaze-3);
+}
+#mgmt-pane-account .account-h { font-size: var(--kb-fs); }
+#mgmt-pane-account .account-section > button { align-self: start; }
+#mgmt-pane-account :is(.kb-sub, .kb-muted, .acc-row-sub, .acc-card-note) { line-height: 1.5; }
+:is(#my-activity-mount, #passkeys-body) > p + button { margin-block-start: var(--kb-space-3); }
+body.phone-shell #mgmt-pane-account :is(.acc-index-link, .btn-pill-toggle, .btn-save-preset) { min-height: 44px; }
+.acc-rows-group > .acc-row { border: 0; border-radius: 0; background: transparent; padding: var(--kb-space-3) var(--kb-space-4); }
 .acc-rows-group > .acc-row + .acc-row { border-top: 1px solid var(--kb-line-8); }
 body:not(.phone-shell) .acc-row > button { min-height: 32px; border-radius: 8px; }
+
+#account-data-mount { scroll-margin-block-start: var(--kb-space-6); }
+#account-data-mount .kb-row { margin-block-start: var(--kb-space-3); flex-wrap: wrap; }

@@ -191,6 +191,38 @@ describe('Wave 6 — 1. Settings 30+ nested sub-pages navigation & desktop resiz
     }
   });
 
+  it('keeps phone detail visible until discard is confirmed for header and browser Back', async () => {
+    buildSettingsDom();
+    const nav = await import('../components/management/settings-nav.js');
+    const guard = await import('../components/management/dirty-guard.js');
+    const headers = [];
+    const off = KibotoEventBus.on('phone:header', (payload) => headers.push(payload));
+    const pending = vi.spyOn(guard, 'guardDirtyNavigation');
+    try {
+      nav.clearAddress();
+      nav.syncSettingsNav(document.querySelector('[data-settings-page="overview"]'));
+      nav.openPhoneGroupList('system');
+      const entry = document.querySelector('[data-settings-page="system/about"]');
+      entry.setAttribute('aria-current', 'page');
+      document.getElementById('management-detail-container').style.display = 'block';
+      nav.syncSettingsNav(entry);
+      const list = document.getElementById('mgmt-phone-grouplist');
+      pending.mockClear().mockReturnValue(false);
+      headers.at(-1).onBack();
+      expect(list.hidden).toBe(true);
+      expect(nav.settingsBack()).toBe(true);
+      expect(list.hidden).toBe(true);
+      expect(document.getElementById('management-detail-container').style.display).toBe('block');
+      expect(pending).toHaveBeenCalledTimes(2);
+      pending.mock.calls[1][0]();
+      expect(list.hidden).toBe(false);
+    } finally {
+      pending.mockRestore();
+      off();
+      nav.clearAddress();
+    }
+  });
+
   it('opens inset sub-list for large groups (6+ pages), steps Back cleanly, and restores hub when leaving phone-shell', async () => {
     const headerEvents = [];
     const off = KibotoEventBus.on('phone:header', (p) => headerEvents.push(p));
@@ -202,15 +234,16 @@ describe('Wave 6 — 1. Settings 30+ nested sub-pages navigation & desktop resiz
 
       home.drawRows(document);
       home.wireHome(document);
-      window.openManagementSection = vi.fn((target) => {
-        const p = target.replace(/^settings\//, '');
-        const el = document.querySelector(`[data-settings-page="${p}"]`);
-        if (el) {
-          document.querySelectorAll('[aria-current="page"]').forEach((x) => x.removeAttribute('aria-current'));
-          el.setAttribute('aria-current', 'page');
-          nav.syncSettingsNav(el);
-        }
-      });
+      // The real sidebar dispatches its click only after the discard guard accepts.
+      window.openManagementSection = vi.fn();
+      const about = document.querySelector('[data-settings-page="system/about"]');
+      const showAbout = () => {
+        document.querySelectorAll('[aria-current="page"]').forEach((x) => x.removeAttribute('aria-current'));
+        about.setAttribute('aria-current', 'page');
+        nav.syncSettingsNav(about);
+      };
+      const pageClick = vi.fn();
+      about.addEventListener('click', pageClick);
 
       const hubEntry = document.querySelector('[data-mgmt-target="management-hub-view"]');
       const hubClick = vi.fn(() => nav.syncSettingsNav(hubEntry));
@@ -230,6 +263,10 @@ describe('Wave 6 — 1. Settings 30+ nested sub-pages navigation & desktop resiz
       // Tap About (data-own-head page) -> subpage pills remain visible!
       const subRows = [...groupList.querySelectorAll('.mgmt-phone-grouplist-row')];
       subRows[0].click();
+      expect(pageClick).toHaveBeenCalledOnce();
+      expect(window.openManagementSection).not.toHaveBeenCalled();
+      expect(groupList.hidden).toBe(false);
+      showAbout();
       expect(groupList.hidden).toBe(true);
       expect(document.getElementById('mgmt-page-head')?.classList.contains('is-own')).toBe(true);
       expect(document.getElementById('mgmt-phone-subpages')?.hidden).toBe(false);

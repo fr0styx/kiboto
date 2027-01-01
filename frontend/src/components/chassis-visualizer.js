@@ -2653,6 +2653,10 @@ export async function fetchAndRenderRemoteStorage(container) {
     // WebDAV and SFTP are ways into this NAS: they are on Shared folders now (SET-22 Storage 3)
     const remotes = await api.get('/api/remotes');
 
+    // Settings supplies its own Connect button alongside Refresh.
+    const showConnect = !container
+      .closest('#mgmt-pane-storage-remotes')
+      ?.querySelector('#btn-add-cloud-remote:not([hidden])');
     let remotesHtml = '';
     if (!remotes || remotes.length === 0) {
       remotesHtml = `
@@ -2662,9 +2666,13 @@ export async function fetchAndRenderRemoteStorage(container) {
           <div class="cv-xs-muted-3">
             ${t('chassis.no_remotes_desc', 'Connect your cloud storage (Amazon S3, Backblaze B2, Google Drive, OneDrive, SFTP) to open it in Files under /mnt/remotes.')}
           </div>
-          <button class="btn-pill-toggle btn-trigger-new-remote is-primary">
+          ${
+            showConnect
+              ? `<button class="btn-pill-toggle btn-trigger-new-remote is-primary">
             ${ico('☁️')} ${t('chassis.connect_first', 'Connect a cloud drive')}
-          </button>
+          </button>`
+              : ''
+          }
         </div>
       `;
     } else {
@@ -2745,9 +2753,13 @@ export async function fetchAndRenderRemoteStorage(container) {
             <div class="cv-fs13-bold-strong">
               ${t('chassis.remotes_count', 'Connected cloud drives ({count})', { count: remotes ? remotes.length : 0 })}
             </div>
-            <button class="btn-pill-toggle btn-trigger-new-remote" style="background: rgba(51,205,184,0.15); color: var(--kb-text-accent); border-color: rgba(51,205,184,0.3);" title="${t('ui.connect_new_cloud_remote', 'Connect New Cloud Remote')}" data-i18n-title="ui.connect_new_cloud_remote">
+            ${
+              showConnect && remotes?.length
+                ? `<button class="btn-pill-toggle btn-trigger-new-remote" style="background: rgba(51,205,184,0.15); color: var(--kb-text-accent); border-color: rgba(51,205,184,0.3);" title="${t('ui.connect_new_cloud_remote', 'Connect New Cloud Remote')}" data-i18n-title="ui.connect_new_cloud_remote">
               ${ico('☁️')} ${t('chassis.add_remote', 'Add cloud drive')}
-            </button>
+            </button>`
+                : ''
+            }
           </div>
           ${remotesHtml}
         </div>

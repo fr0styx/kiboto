@@ -456,3 +456,20 @@ body.theme-light #mgmt-pane-backups .offsite-folder-row.offsite-folder-chip:has(
 body.theme-light #mgmt-pane-backups .offsite-folder-row.offsite-folder-chip:has(input:checked) .protect-folder-name {
   color: var(--role-primary-text, var(--kb-text-accent));
 }
+
+/* The drive map and its labels change together once the light palette is ready. */
+body.theme-light #mgmt-pane-chassis-twin .chassis-twin-view { --muted: var(--kb-text-soft); }
+body.theme-light #mgmt-pane-chassis-twin .chassis-bay-slot.empty { opacity: 1; }
+body.theme-light #mgmt-pane-chassis-twin :is(.chassis-enclosure-faceplate, .chassis-bay-slot, .m2-slot-card, .bay-tray-handle) {
+  background: var(--kb-glaze-3);
+  border-color: var(--kb-line-15);
+  box-shadow: none;
+}
+body.theme-light #mgmt-pane-chassis-twin :is(.bay-drive-model, .m2-name, .chassis-brand-mark, .bay-num) {
+  color: var(--kb-text-strong);
+}
+body.theme-light #mgmt-pane-chassis-twin .chassis-config-btn {
+  color: var(--kb-text-accent);
+  border-color: var(--kb-line-15);
+  background: var(--kb-glaze-6);
+}

@@ -309,22 +309,40 @@ body:not(.phone-shell) .effects-style-swatch.is-soft::after {
   cursor: default;
 }
 
-/* SET-17: 13 entries and four headings fit the default window (586 px of sidebar) */
-@media (min-width: 769px) {
-  .mgmt-sidebar-nav {
-    gap: 2px; /* with 14 px entries, all of them and the four headings still fit 586 px */
-  }
+/* Group separators, page hierarchy and search spacing in the desktop sidebar. */
+@media (min-width: 1025px) {
   .mgmt-sidebar-nav .mgmt-sidebar-item {
-    padding-top: 3px; /* 26 px rows: above the 24 px pointer target, and Calendar fits too */
-    padding-bottom: 3px;
-    line-height: 1.25; /* Chinese fonts set taller lines on "normal" */
-  }
-  .mgmt-sidebar-nav .mgmt-sidebar-category {
-    padding-top: 9px; /* room above each group: the headings are plain words now, not capitals */
-    padding-bottom: 2px;
-    margin-top: 2px;
+    min-height: 34px;
+    gap: var(--kb-space-2);
+    padding-block: var(--kb-space-2);
     line-height: 1.25;
-    letter-spacing: 0;
+  }
+  .mgmt-sidebar-nav .mgmt-sidebar-cluster {
+    margin-block: var(--kb-space-1);
+    padding: 0;
+  }
+  @container mgmtwin (min-width: 681px) {
+    .mgmt-sidebar-search { margin-bottom: var(--kb-space-3); }
+    .mgmt-sidebar-item:not(.mgmt-sidebar-page, .active, :hover) { color: var(--kb-text-soft); }
+    .mgmt-sidebar-nav .mgmt-sidebar-svg { width: 17px; height: 17px; }
+    .mgmt-sidebar-pages {
+      margin-inline-start: 18px;
+      padding-inline-start: var(--kb-space-2);
+      border-inline-start: 1px solid var(--kb-line-14);
+    }
+    .mgmt-sidebar-nav .mgmt-sidebar-page { padding-inline: var(--kb-space-2); }
+    .mgmt-sidebar-group .mgmt-sidebar-text { white-space: normal; overflow-wrap: anywhere; }
+    .mgmt-sidebar-group::after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      flex: none;
+      margin-inline-end: var(--kb-space-1);
+      border-inline-end: 1.5px solid currentColor;
+      border-block-end: 1.5px solid currentColor;
+      transform: rotate(-45deg);
+    }
+    .mgmt-sidebar-group[aria-expanded="true"]::after { transform: rotate(45deg); }
   }
 }
 
@@ -403,7 +421,7 @@ body:not(.phone-shell) .effects-style-swatch.is-soft::after {
 #mgmt-pane-backups [data-bk-act="protect"] { margin-bottom: 12px; }
 /* the add forms (copies outside, two-way sync): labelled fields in a grid, in a panel of their own */
 #mgmt-pane-backups .offsite-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; align-items: end; margin-top: 12px; padding: 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-25); }
-#mgmt-pane-backups .offsite-form label { gap: 4px; min-width: 0; }
+#mgmt-pane-backups .offsite-form label { gap: var(--kb-space-2); min-width: 0; }
 #mgmt-pane-backups .offsite-form input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; min-height: 34px; }
 #mgmt-pane-backups .offsite-form label:has(> input[name="name"]),
 #mgmt-pane-backups .offsite-form label:has(> input[name="location"]),
@@ -415,7 +433,7 @@ body:not(.phone-shell) .effects-style-swatch.is-soft::after {
 /* mkt-e: "Where to" and the place's account fields */
 #mgmt-pane-backups .offsite-form .opre-where { grid-column: span 2; min-width: 0; }
 /* PR B Screen 14: Copies elsewhere [data-off-form] 5-col grid (leaves two-way-sync [data-sync-form] on auto-fill) */
-#mgmt-pane-backups .offsite-form[data-off-form] { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px 12px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; }
+#mgmt-pane-backups .offsite-form[data-off-form] { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: var(--kb-space-4); margin-top: var(--kb-space-4); padding: var(--kb-space-4); border-radius: 12px; }
 #mgmt-pane-backups .offsite-form[data-off-form] label:has(> input[name="name"]) { grid-column: 1 / 3; }
 #mgmt-pane-backups .offsite-form[data-off-form] .opre-where { grid-column: 3 / -1; }
 #mgmt-pane-backups .offsite-form[data-off-form] label:has(> input[name="location"]),
@@ -2277,10 +2295,12 @@ body:not(.phone-shell) .nr-dialog::backdrop { backdrop-filter: blur(4px); }
   contain: layout style;
 }
 body:not(.phone-shell) #management-hub-view {
-  gap: 10px;
+  gap: var(--kb-space-3);
 }
 body:not(.phone-shell) .mgmt-home-account {
   min-height: 68px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--kb-text-accent) 11%, transparent), var(--kb-glaze-3));
+  border-color: var(--kb-line-8);
   padding: 12px 16px;
   box-sizing: border-box;
   contain: layout style;
@@ -2288,7 +2308,34 @@ body:not(.phone-shell) .mgmt-home-account {
 body:not(.phone-shell) .mgmt-home-account .mgmt-home-avatar {
   width: 44px;
   height: 44px;
-  font-size: 16px;
+  font-size: var(--kb-fs-lg);
+  background: color-mix(in srgb, var(--kb-text-accent) 16%, transparent);
+  color: var(--kb-text-accent);
+}
+@container mgmtpane (min-width: 760px) {
+  body:not(.phone-shell) .mgmt-home-account .mgmt-home-avatar { width: 56px; height: 56px; }
+}
+.mgmt-home-who strong { font-size: var(--kb-fs-lg); overflow-wrap: anywhere; }
+.mgmt-home-title { font-size: var(--kb-fs-title); flex-wrap: wrap; }
+.mgmt-home-note { line-height: 1.4; }
+.mgmt-home-block, .mgmt-home-tile { min-width: 0; overflow-wrap: anywhere; }
+body:not(.phone-shell) .mgmt-home-block:has(> p) {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+}
+body:not(.phone-shell) :is(.mgmt-home-rows, .mgmt-home-changes) { grid-column: 1 / -1; }
+body:not(.phone-shell) .mgmt-home-row-line,
+body.phone-shell .mgmt-home-set .mgmt-home-row-line {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+body.phone-shell .mgmt-home-set > .mgmt-home-row { min-height: 56px; padding-block: var(--kb-space-2); }
+body.phone-shell .mgmt-phone-search { height: 44px; }
+body.phone-shell .mgmt-home-tile { flex-basis: min(46%, 192px); }
+body.phone-shell .mgmt-home-me:not([hidden]) {
+  background: color-mix(in srgb, var(--kb-text-accent) 7%, var(--kb-glaze-3));
 }
 body:not(.phone-shell) .mgmt-home-acts .btn-pill-toggle {
   min-height: 32px;
@@ -2302,12 +2349,19 @@ body:not(.phone-shell) #mgmt-home-look {
 }
 body:not(.phone-shell) #mgmt-home-look .mgmt-home-tiles {
   min-height: 112px;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 184px), 1fr));
+  gap: var(--kb-space-3);
+}
+/* Keep four readings balanced when three would fit on the first line. */
+@container mgmtpane (min-width: 576px) and (max-width: 771px) {
+  body:not(.phone-shell) #mgmt-home-look .mgmt-home-tiles:has(> :nth-child(4 of :not([hidden]))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 body:not(.phone-shell) .mgmt-home-tile {
   min-height: 112px;
-  padding: 10px 12px;
-  gap: 4px;
+  padding: var(--kb-space-3);
+  gap: var(--kb-space-2);
   box-sizing: border-box;
 }
 body:not(.phone-shell) .mgmt-home-tile .mgmt-home-act {
@@ -4278,5 +4332,161 @@ body:not(.phone-shell) #mgmt-sec-wallpaper > .look-head .sth-crumb {
   #mgmt-pane-backups .offsite-form[data-off-form] .opre-where,
   #mgmt-pane-backups .offsite-form[data-off-form] > button[type="submit"] {
     grid-column: 1 / -1;
+  }
+}
+
+/* Settings hardware actions must keep their label when the pane gets narrow. */
+#management-window .hwo-jump-card { flex-wrap: wrap; row-gap: var(--kb-space-3); }
+#management-window .hwo-jump-copy { flex: 1 1 15rem; }
+#management-window .hwo-jump-card .btn-pill-toggle {
+  flex: none;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body.phone-shell #management-window .ps-day { min-height: 44px; min-width: 44px; box-sizing: border-box; }
+body.phone-shell #management-window .fan-profile-btn { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+/* The shell owns the phone title. Let long translations use both lines of the bar. */
+body.phone-shell:not(.phone-root-tab) .phone-page-title.is-settings-page:not([hidden]) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-height: 1.2;
+}
+
+
+/* Settings pairs captions with their labels, then leaves a full step before controls. */
+#management-window :is(.mgmt-home-row-text, .mgmt-home-who, .apps-card-text,
+  .lng-setting-text, .look-row-text, .effects-style-text, .theme-preset-info,
+  .sys-setup-row-text, .dt-text, .prot-empty-text, .scr-words) {
+  gap: var(--kb-space-1);
+  line-height: 1.4;
+}
+#management-window :is(.mgmt-card-intro-desc, .bk-desc, .look-desc, .tm-steps, .share-comment,
+  .sys-setup-row-desc, .apps-card-line, .wdg-xs-muted-3, .sth-muted) { line-height: 1.5; }
+#management-window :is(.wdg-xs-muted-3, .wdg-xs-muted, .scr-xs-muted, .dck-xs-muted,
+  .share-comment, #about-id-line, #update-status-desc) { margin-block-start: var(--kb-space-1); }
+#management-window :is(.look-prev-head, .look-card-top) { margin-block-end: var(--kb-space-3); }
+#management-window .look-next > * + * { margin-block-start: var(--kb-space-3); }
+#management-window :is(.look-themes, .effects-styles, .look-sliders) { gap: var(--kb-space-2); }
+#management-window :is(.effects-fine, .ab-tech, .bk-all-versions, #storage-experts)[open] > summary {
+  margin-block-end: var(--kb-space-3);
+}
+#management-window[data-settings-at="you/desktop"] :is(#mgmt-pane-screensaver, #mgmt-pane-widgets) {
+  margin-block-start: var(--kb-space-5);
+  border-top: 1px solid var(--kb-line-10);
+  padding-block-start: var(--kb-space-5);
+}
+
+/* The backup form uses stacked labels except for selectable folder rows. */
+#mgmt-pane-backups .offsite-form .offsite-folder-row {
+  flex-direction: row;
+  gap: var(--kb-space-3);
+  max-width: 100%;
+  min-height: 40px;
+}
+#mgmt-pane-backups .offsite-folder-row .protect-folder-name { overflow-wrap: anywhere; }
+#mgmt-pane-backups .offsite-folder-row > .sth-switch { flex: none; }
+#mgmt-pane-backups .offsite-form .offsite-folders-sec {
+  gap: var(--kb-space-3);
+  padding-block-start: var(--kb-space-4);
+  border-top: 1px solid var(--kb-line-10);
+}
+#mgmt-pane-backups .snap-sched-list:not(:empty) + .snap-sched-form { margin-block-start: var(--kb-space-4); }
+#mgmt-pane-backups .snap-sched-form { gap: var(--kb-space-3); }
+#mgmt-pane-backups .rd-choice { gap: var(--kb-space-2); }
+#bkp-devices > .bk-section { margin: 0; }
+#bkp-devices #phone-backup-card .kb-card { padding: 0; border: 0; background: none; }
+#phone-backup-card .kb-card > button { align-self: start; }
+#bkp-devices #tm-section {
+  margin: 0;
+  padding: var(--kb-space-4);
+  border: 1px solid var(--kb-line-10);
+  border-radius: var(--kb-radius);
+  background: var(--kb-glaze-3);
+  gap: var(--kb-space-3);
+}
+#bkp-devices .tm-steps { gap: var(--kb-space-2); }
+#shr-connect > :is(#iscsi-card, #desktop-sync-mount), #bkp-devices > :is(#shr-mac, #bkp-computers) {
+  margin-block-start: var(--kb-space-4);
+}
+#desktop-sync-mount .dsy-body > .bk-desc + * { margin-block-start: var(--kb-space-3); }
+body.phone-shell #mgmt-pane-backups :is(.offsite-form .offsite-folder-row, .snap-sched-field select,
+  .snap-sched-field input, .offsite-form select, .offsite-form input:not([type="checkbox"])) { min-height: 44px; }
+
+#mgmt-pane-storage-remotes .mgmt-card-intro > div:last-child { flex-wrap: wrap; }
+#tiering-card .invite-meta + #tiering-none, #mgmt-pane-storage-topo #storage-facts,
+#management-window .sth-box > .sth-pool-acts { margin-block-start: var(--kb-space-3); }
+#mgmt-pane-chassis-twin > :is(#mgmt-pane-storage-topo, #storage-experts) { margin-block-start: var(--kb-space-4); }
+#management-window .hbe-page #hbe-body {
+  padding: var(--kb-space-4);
+  border: 1px solid var(--kb-line-10);
+  border-radius: var(--kb-radius);
+  background: var(--kb-glaze-3);
+  align-self: start;
+}
+
+/* The empty schedule points back to the header action. Keep a single action. */
+#bkp-settings .bk-section:has(#backup-jobs-mount .empty-state-action) .bk-actions:has(#btn-open-create-backup-job) { display: none; }
+body.phone-shell #management-window #mgmt-content-pane :is(
+  select, input[type="number"], input[type="time"], summary, .window-radius-btn,
+  .kib-look-filter, .bay-locate-btn, .bay-open-btn, .nut-server-row input[type="text"], #about-upd
+) { min-height: 44px; box-sizing: border-box; }
+body.phone-shell #management-window #mgmt-content-pane summary { align-content: center; }
+body.phone-shell #mgmt-pane-backups .offsite-form .offsite-folder-row > input.sth-switch {
+  min-height: 0;
+  height: 22px;
+}
+body.phone-shell #mgmt-pane-sys-power .sys-setup-row { flex-direction: column; align-items: stretch; gap: var(--kb-space-3); }
+body.phone-shell #mgmt-pane-sys-power .sys-setup-row-text { flex: auto; }
+
+/* Fit controls to the Settings pane, which can be narrower than the screen. */
+#mgmt-sec-hardware .mgmt-sticky-subnav { margin-inline: 0; padding-inline: 0; }
+#mgmt-pane-storage-shares .shares-more-grid .btn-pill-toggle,
+#mgmt-pane-backups .bk-row > *, #mgmt-pane-backups .bk-upload .btn-pill-toggle,
+#shr-connect .webdav-card-header > * {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#shr-connect .webdav-card-header { flex-wrap: wrap; gap: var(--kb-space-2); }
+#mgmt-sec-wallpaper .look-mode { container-type: inline-size; }
+@container (max-width: 23rem) {
+  #mgmt-sec-wallpaper .look-mode > .look-mode-btn {
+    flex: 1 1 auto;
+    padding-inline: var(--kb-space-1);
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Drive health is read as a list. Separate alerts from one another and let
+   the bay map reflow inside a resized window. */
+#storage-summary { padding: var(--kb-space-4); line-height: 1.5; gap: var(--kb-space-3); }
+#storage-summary .storage-sum-when { display: block; margin: var(--kb-space-1) 0 0; }
+#storage-summary .storage-sum-list { gap: var(--kb-space-3); }
+#storage-summary .storage-sum-item { padding-top: var(--kb-space-3); border-top: 1px solid var(--kb-line-10); }
+#mgmt-pane-chassis-twin .chassis-twin-view { padding-inline: 0; }
+#mgmt-pane-chassis-twin :is(.bay-header, .bay-footer, .chassis-top-actions, .chassis-top-bar) {
+  flex-wrap: wrap;
+  gap: var(--kb-space-2);
+}
+#mgmt-pane-chassis-twin :is(.chassis-bay-slot, .bay-drive-info, .chassis-top-actions) { min-width: 0; }
+#mgmt-pane-chassis-twin :is(.bay-drive-info, .m2-body) { gap: var(--kb-space-1); }
+#mgmt-pane-chassis-twin :is(.bay-open-btn, .m2-slot-card) { gap: var(--kb-space-2); }
+#mgmt-pane-chassis-twin :is(.bay-guide-btn, .bay-locate-btn, .chassis-config-btn) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+@container mgmtpane (max-width: 720px) {
+  #mgmt-pane-chassis-twin .chassis-bay-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   }
 }

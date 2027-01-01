@@ -125,6 +125,50 @@ describe('where the field lives', () => {
     expect(view.hidden).toBe(true);
   });
 
+  it('closes on keyboard exit, restores the query and keeps the empty-state action reachable', () => {
+    document.body.innerHTML =
+      '<div id="management-window"><input id="mgmt-search-input"><button id="next"></button></div>';
+    const input = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-search-input'));
+    const api = mountWindowSearch(input);
+    const view = /** @type {HTMLElement} */ (document.getElementById('mgmt-search-view'));
+    input.focus();
+    input.value = 'dock';
+    api?.update(input.value);
+    expect(input.hasAttribute('aria-activedescendant')).toBe(true);
+    document.getElementById('next')?.focus();
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+    expect(view.hidden).toBe(true);
+    input.focus();
+    expect(view.hidden).toBe(false);
+    input.value = 'zzqqxx';
+    api?.update(input.value);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
+    const start = view.querySelector('.sset-start');
+    expect(document.activeElement).toBe(start);
+    expect(view.hidden).toBe(false);
+    start?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true }));
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('cancels a pending query when focus leaves before the list opens', () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML =
+        '<div id="management-window"><input id="mgmt-search-input"><button id="next"></button></div>';
+      const input = /** @type {HTMLInputElement} */ (document.getElementById('mgmt-search-input'));
+      mountWindowSearch(input);
+      input.focus();
+      input.value = 'dock';
+      input.dispatchEvent(new Event('input'));
+      document.getElementById('next')?.focus();
+      vi.runOnlyPendingTimers();
+      expect(document.getElementById('mgmt-search-view')?.hidden).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a page opened while words are typed clears the search (OS10-UI-13)', () => {
     document.body.innerHTML = `<div id="management-window"><div class="mgmt-sidebar-search"><input id="mgmt-search-input"></div>
       <section id="mgmt-content-pane"><div id="management-hub-view" style="display: grid;"></div></section></div>`;

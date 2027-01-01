@@ -45,7 +45,7 @@ export function groupsHtml(groups, people, editing = '') {
       <input id="pg-name" class="tz-select-input" data-pg-name maxlength="32" autocomplete="off"
         value="${escapeHtml(current?.name || '')}"${current ? ' readonly' : ''}
         placeholder="${escapeHtml(t('pgrp.name_hint', 'family'))}"></div>
-      <div class="pg-people" role="group" data-i18n-aria-label="pgrp.members" aria-label="${escapeHtml(t('pgrp.members', 'Members'))}">${boxes}</div>
+      <fieldset class="pg-people"><legend data-i18n="pgrp.members">${escapeHtml(t('pgrp.members', 'Members'))}</legend>${boxes}</fieldset>
       <div class="hh-row"><button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('pgrp.save', 'Save group'))}</button>
       ${current ? `<button type="button" class="btn-pill-toggle" data-pg-cancel>${escapeHtml(t('pgrp.cancel', 'Cancel'))}</button>` : ''}</div>
       <p class="hh-note">${escapeHtml(

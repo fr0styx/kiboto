@@ -9,6 +9,23 @@
 .dgx-group-h { margin: 10px 0 2px; padding: 0 10px; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-soft); }
 .dgx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .dgx-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; text-align: left; cursor: pointer; }
+.dgx-row::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-inline-end: 2px solid var(--kb-text-muted);
+  border-block-end: 2px solid var(--kb-text-muted);
+  transform: rotate(-45deg);
+}
+.dgx-row .dgx-verdict { margin-inline-start: auto; }
+body.phone-shell .dgx-list {
+  background: var(--kb-glaze-3);
+  border-radius: var(--kb-radius);
+}
+body.phone-shell .dgx-list > li + li { border-top: 1px solid var(--kb-line-8); }
+body.phone-shell .dgx-group-h { margin-block: var(--kb-space-4) var(--kb-space-2); }
+body.phone-shell .dgx-row { min-height: 44px; gap: var(--kb-space-2); }
 .dgx-row:hover { background: var(--kb-glaze-5); }
 .dgx-row:focus-visible, .dgx-experts-sum:focus-visible, .dgs-x:focus-visible, .dgs-link:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
 .dgx-row.is-open { background: var(--kb-glaze-8); color: var(--kb-text-accent); }
@@ -16,7 +33,7 @@
 .dgx-verdict { flex: none; max-width: 50%; font-weight: 400; color: var(--kb-text-soft); text-align: right; overflow-wrap: anywhere; }
 .dgx-experts { margin-top: 10px; border-top: 1px solid var(--kb-line-8); padding-top: 6px; }
 .dgx-experts-sum { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 10px; cursor: pointer; }
-.dgx-experts-sum .dgx-verdict { max-width: none; text-align: left; }
+.dgx-experts-sum .dgx-verdict { flex: 1; min-width: 0; max-width: none; text-align: left; }
 .dgx-experts-h { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
 
 /* the side sheet: beside the page in the window's body, over the page when the window is narrow */
@@ -51,7 +68,7 @@
   .dgs-x { width: 44px; height: 44px; border-radius: 22px; }
   .dgs-again, .dgs-tools .btn-pill-toggle, .dgs-select { min-height: 44px; }
   .dgx-row { min-height: 44px; }
-  .dgx-experts-sum { min-height: 44px; }
+  .dgx-experts-sum { min-height: 44px; flex-direction: column; align-items: start; gap: var(--kb-space-1); padding-block: var(--kb-space-3); }
   #mgmt-pane-sys-diag .mgmt-card-intro { grid-template-columns: minmax(0, 1fr); }
   .dgx-support { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 8px; min-height: 44px; }
 }

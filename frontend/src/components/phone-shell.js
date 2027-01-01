@@ -680,6 +680,7 @@ function renderPhoneHeader(page = topPage()) {
       titleEl.textContent = nextTitle;
     }
     titleEl.classList.toggle('is-tappable', tappable);
+    titleEl.classList.toggle('is-settings-page', page?.id === 'management-window');
     if (tappable) {
       titleEl.setAttribute('role', 'button');
       titleEl.setAttribute('tabindex', '0');

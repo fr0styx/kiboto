@@ -144,7 +144,7 @@ export function attachSettingsSearch(input, host, hooks = {}) {
     // the apps' own settings say their values once their apps' answers are here (setcv-f)
     loadSetValues(results, currentUser())
       .then((more) => {
-        if (!more || input.value.trim() !== q) return;
+        if (!more || !shown || input.value.trim() !== q) return;
         const keep = active;
         draw(q);
         mark(keep); // the result the arrow keys were on stays chosen
@@ -211,7 +211,7 @@ export function attachSettingsSearch(input, host, hooks = {}) {
     if (ime.busy(e)) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       flushSearch();
-      if (!results.length) return;
+      if (!shown || !results.length) return;
       e.preventDefault();
       mark(active + (e.key === 'ArrowDown' ? 1 : -1));
     } else if (e.key === 'Home' && results.length && shown && e.ctrlKey) {
@@ -222,7 +222,7 @@ export function attachSettingsSearch(input, host, hooks = {}) {
       mark(results.length - 1);
     } else if (e.key === 'Enter') {
       flushSearch();
-      if (active < 0) return;
+      if (!shown || active < 0) return;
       e.preventDefault();
       open(active);
     } else if (e.key === 'Escape' && input.value) {
@@ -244,7 +244,7 @@ export function attachSettingsSearch(input, host, hooks = {}) {
   });
   window.addEventListener('kiboto:lang-changed', () => {
     all = null;
-    if (input.value.trim()) draw(input.value.trim());
+    if (shown && input.value.trim()) draw(input.value.trim());
   });
   if (input.value.trim()) update(input.value);
   return {
@@ -253,6 +253,7 @@ export function attachSettingsSearch(input, host, hooks = {}) {
     open,
     hide: () => {
       cancelSearch();
+      input.removeAttribute('aria-activedescendant');
       show(false);
     },
     results: () => results,
@@ -297,10 +298,24 @@ export function mountWindowSearch(input, doc = document) {
       echo();
     },
   });
-  // a click or tap anywhere else folds the results (the words stay); back in the field they show again
-  doc.addEventListener('pointerdown', (e) => {
+  // Tab, click or tap elsewhere must also cancel a pending search. Keep the empty-state action reachable.
+  const hideOutside = (e) => {
     const at = /** @type {Node} */ (e.target);
-    if (!drop.hidden && !drop.contains(at) && !field.contains(at)) api.hide();
+    if (!drop.contains(at) && !field.contains(at)) api.hide();
+  };
+  doc.addEventListener('pointerdown', hideOutside);
+  doc.addEventListener('focusin', hideOutside);
+  // The popup is appended after the whole window, so Tab cannot reach its action directly.
+  const start = /** @type {HTMLButtonElement} */ (drop.querySelector('.sset-start'));
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.shiftKey || drop.hidden || api.results().length) return;
+    e.preventDefault();
+    start.focus();
+  });
+  start.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !e.shiftKey) return;
+    e.preventDefault();
+    input.focus();
   });
   input.addEventListener('focus', () => {
     if (input.value.trim()) api.update(input.value);
