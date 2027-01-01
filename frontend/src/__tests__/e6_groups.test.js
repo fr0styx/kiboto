@@ -69,6 +69,117 @@ describe('Groups on People (E6)', () => {
     expect(/** @type {HTMLElement} */ (document.getElementById('sec')).hidden).toBe(true);
   });
 
+  it.each(['success', 'failure'])('ignores a late %s from the first of two saves', async (outcome) => {
+    const mount = document.getElementById('mount');
+    await pg.renderGroups(mount, 'family');
+    const first = Promise.withResolvers();
+    get.mockReturnValueOnce(first.promise);
+    const form = mount.querySelector('[data-pg-form]');
+    const member = form.querySelector('[value="cleo"]');
+    member.click();
+    form.requestSubmit();
+    await flush();
+    member.click();
+    form.requestSubmit();
+    await flush();
+    expect(put.mock.calls.map(([, body]) => body.members)).toEqual([
+      ['anna', 'ben', 'cleo'],
+      ['anna', 'ben'],
+    ]);
+    if (outcome === 'success') first.resolve({ groups: [{ name: 'family', members: ['anna', 'ben', 'cleo'] }] });
+    else first.reject(new Error('offline'));
+    await flush();
+    expect(mount.closest('section').hidden).toBe(false);
+    expect(mount.querySelector('.pg-members').textContent).toBe('anna, ben');
+  });
+
+  it('keeps a focused group open on a background refresh but allows explicit Cancel', async () => {
+    const mount = document.getElementById('mount');
+    await pg.renderGroups(mount, 'family');
+    const member = mount.querySelector('[value="cleo"]');
+    member.focus();
+    await pg.renderGroups(mount);
+    expect(document.activeElement).toBe(member);
+    expect(mount.querySelector('[data-pg-name]').value).toBe('family');
+    mount.querySelector('[data-pg-cancel]').click();
+    await flush();
+    expect(mount.querySelector('[data-pg-cancel]')).toBeNull();
+  });
+
+  it('follows the focused person when the roster changes and keeps the group if they leave', async () => {
+    const mount = document.getElementById('mount');
+    await pg.renderGroups(mount, 'family');
+    mount.querySelector('[value="ben"]').focus();
+    get.mockResolvedValueOnce(GROUPS).mockResolvedValueOnce({ users: [{ username: 'dana' }, ...USERS.users] });
+    await pg.renderGroups(mount);
+    expect(mount.querySelector('[data-pg-name]').value).toBe('family');
+    expect(mount.querySelector('[value="dana"]')).not.toBeNull();
+    expect(document.activeElement).toBe(mount.querySelector('[value="ben"]'));
+    expect(document.activeElement.checked).toBe(true);
+    get.mockResolvedValueOnce(GROUPS).mockResolvedValueOnce({ users: [{ username: 'Anna' }] });
+    await pg.renderGroups(mount);
+    expect(mount.querySelector('[value="ben"]')).toBeNull();
+    expect(document.activeElement).toBe(mount.querySelector('[data-pg-name]'));
+    expect(document.activeElement.value).toBe('family');
+  });
+
+  it('keeps an explicit Change or Cancel when a background request overtakes it', async () => {
+    const mount = document.getElementById('mount');
+    await pg.renderGroups(mount);
+    for (const target of ['family', '']) {
+      mount.querySelector('[data-pg-name]').focus();
+      const first = Promise.withResolvers();
+      get.mockReturnValueOnce(first.promise);
+      const pending = pg.renderGroups(mount, target);
+      await pg.renderGroups(mount);
+      first.resolve(GROUPS);
+      await pending;
+      expect(mount.querySelector('[data-pg-name]').value).toBe(target);
+    }
+  });
+
+  it('updates clean membership and the Discard baseline without dropping focus', async () => {
+    const guard = await import('../components/management/dirty-guard.js');
+    document.body.innerHTML = '<div id="management-detail-container"><div id="mount"></div></div>';
+    guard.initSettingsDirtyGuard();
+    try {
+      const mount = document.getElementById('mount');
+      await pg.renderGroups(mount, 'family');
+      const member = mount.querySelector('[value="cleo"]');
+      member.focus();
+      get.mockResolvedValueOnce({ groups: [{ name: 'family', members: ['cleo'] }] });
+      await pg.renderGroups(mount);
+      expect(document.activeElement).toBe(member);
+      expect(member.checked).toBe(true);
+      expect(mount.querySelector('[value="anna"]').checked).toBe(false);
+      member.click();
+      expect(guard.isSettingsDirty(mount)).toBe(true);
+      guard.discardSettingsChanges({ silent: true });
+      expect(member.checked).toBe(true);
+      get.mockResolvedValueOnce({ groups: [] });
+      member.focus();
+      await pg.renderGroups(mount);
+      expect(mount.querySelector('[data-pg-cancel]')).toBeNull();
+    } finally {
+      guard._resetDirtyGuardForTesting();
+    }
+  });
+
+  it('does not unhide a denied section on late success or cancel a separate mount', async () => {
+    const mount = document.getElementById('mount');
+    const other = document.createElement('div');
+    const first = Promise.withResolvers();
+    get.mockReturnValueOnce(first.promise);
+    const stale = pg.renderGroups(mount);
+    const independent = pg.renderGroups(other);
+    get.mockRejectedValueOnce(new Error('403'));
+    await pg.renderGroups(mount);
+    first.resolve(GROUPS);
+    await Promise.all([stale, independent]);
+    expect(mount.closest('section').hidden).toBe(true);
+    expect(other.querySelector('.pg-name').textContent).toBe('family');
+  });
+
   it('guards changed membership and only clears it on a successful manual save', async () => {
     const guard = await import('../components/management/dirty-guard.js');
     document.body.innerHTML =

@@ -31,9 +31,7 @@ function groupListHtml(groups) {
     : `<p class="hh-note">${escapeHtml(t('pgrp.none', 'No groups yet.'))}</p>`;
 }
 
-/** The list of groups, and the form to make or change one ("editing" is a group's name or ''). */
-export function groupsHtml(groups, people, editing = '') {
-  const current = groups.find((g) => g.name === editing);
+function groupMembersHtml(people, current) {
   const chosen = new Set(current?.members || []);
   const boxes = people
     .map(
@@ -41,6 +39,12 @@ export function groupsHtml(groups, people, editing = '') {
         `<label class="pg-person"><input type="checkbox" role="switch" class="sth-switch" data-pg-member value="${escapeHtml(p)}"${chosen.has(p) ? ' checked' : ''}> <span>${escapeHtml(p)}</span></label>`
     )
     .join('');
+  return `<legend data-i18n="pgrp.members">${escapeHtml(t('pgrp.members', 'Members'))}</legend>${boxes}`;
+}
+
+/** The list of groups, and the form to make or change one ("editing" is a group's name or ''). */
+export function groupsHtml(groups, people, editing = '') {
+  const current = groups.find((g) => g.name === editing);
   return `${groupListHtml(groups)}
     <form class="pg-form" data-pg-form data-mgmt-manual-form>
       <div class="hh-row"><label class="hh-label" for="pg-name">${escapeHtml(
@@ -49,7 +53,7 @@ export function groupsHtml(groups, people, editing = '') {
       <input id="pg-name" class="tz-select-input" data-pg-name maxlength="32" autocomplete="off"
         value="${escapeHtml(current?.name || '')}"${current ? ' readonly' : ''}
         placeholder="${escapeHtml(t('pgrp.name_hint', 'family'))}"></div>
-      <fieldset class="pg-people"><legend data-i18n="pgrp.members">${escapeHtml(t('pgrp.members', 'Members'))}</legend>${boxes}</fieldset>
+      <fieldset class="pg-people">${groupMembersHtml(people, current)}</fieldset>
       <div class="hh-row"><button type="submit" data-mgmt-async-save="1" class="btn-pill-toggle is-primary">${escapeHtml(t('pgrp.save', 'Save group'))}</button>
       ${current ? `<button type="button" class="btn-pill-toggle" data-pg-cancel>${escapeHtml(t('pgrp.cancel', 'Cancel'))}</button>` : ''}</div>
       <p class="hh-note">${escapeHtml(
@@ -85,30 +89,63 @@ export function groupsMount(doc = document) {
   return doc.getElementById('groups-mount');
 }
 
-/** Fills the mount; hidden for someone who may not see the groups. */
-export async function renderGroups(mount = groupsMount(), editing = '') {
+// Keep keyboard focus without leaving old permissions in a clean editor.
+function refreshFocusedForm(form, groups, people) {
+  const name = form.querySelector('[data-pg-name][readonly]')?.value;
+  const group = groups.find((g) => g.name === name);
+  if (name && !group) return false;
+  const boxes = [...form.querySelectorAll('[data-pg-member]')];
+  if (boxes.length !== people.length || boxes.some((box, i) => box.value !== people[i])) {
+    const active = form.ownerDocument.activeElement;
+    const username = boxes.includes(active) ? active.value : null;
+    form.querySelector('.pg-people').innerHTML = groupMembersHtml(people, group);
+    if (username) {
+      const member = [...form.querySelectorAll('[data-pg-member]')].find((box) => box.value === username);
+      (member ?? form.querySelector('[data-pg-name]')).focus({ preventScroll: true });
+    }
+  } else if (group) {
+    const members = new Set(group.members);
+    for (const box of boxes) box.checked = members.has(box.value);
+  }
+  snapshotPane(form);
+  return true;
+}
+
+// A background People refresh can overlap an explicit Change, Cancel or post-save refresh.
+// Carry forward the pending destination, but only let the newest response update this mount.
+const pendingRefresh = new WeakMap();
+
+/** A background refresh keeps the focused editor. An explicit empty name opens New group. */
+export async function renderGroups(mount = groupsMount(), editing = null) {
   if (!mount) return;
+  const request = { editing: editing ?? pendingRefresh.get(mount)?.editing ?? null };
+  pendingRefresh.set(mount, request);
   const section = mount.closest('section');
   let groups;
   let people;
   try {
     const [g, u] = await Promise.all([api.get('/api/groups'), api.get('/api/users')]);
+    if (pendingRefresh.get(mount) !== request) return;
     groups = g?.groups || [];
     people = (u?.users || []).map((p) => String(p.username || '').toLowerCase()).filter(Boolean);
   } catch {
-    if (section) section.hidden = true;
+    if (pendingRefresh.get(mount) === request && section) section.hidden = true;
     return;
+  } finally {
+    if (pendingRefresh.get(mount) === request) pendingRefresh.delete(mount);
   }
   // Restore access after a failed refresh, even when we must keep the existing draft.
   if (section) section.hidden = false;
   if (mount.querySelector('[data-pg-form][aria-busy="true"]')) return;
-  const draft = isSettingsDirty(mount) && mount.querySelector('[data-pg-form]');
-  if (draft) {
-    // A new edit can start before the post-save refresh. Update just the list.
-    draft.previousElementSibling?.remove();
-    draft.insertAdjacentHTML('beforebegin', groupListHtml(groups));
+  const current = mount.querySelector('[data-pg-form]');
+  const dirty = isSettingsDirty(mount);
+  const focused = request.editing === null && current?.contains(mount.ownerDocument.activeElement);
+  const keepForm = current && (dirty || (focused && refreshFocusedForm(current, groups, people)));
+  if (keepForm) {
+    current.previousElementSibling?.remove();
+    current.insertAdjacentHTML('beforebegin', groupListHtml(groups));
   } else {
-    mount.innerHTML = groupsHtml(groups, people, editing);
+    mount.innerHTML = groupsHtml(groups, people, request.editing ?? '');
   }
   mount.querySelectorAll('[data-pg-edit]').forEach((b) => {
     /** @type {HTMLElement} */ (b).onclick = () => {
@@ -119,7 +156,7 @@ export async function renderGroups(mount = groupsMount(), editing = '') {
   if (cancel)
     cancel.onclick = () => {
       if (isSettingsDirty(mount)) markSettingsClean(mount.querySelector('[data-pg-form]'));
-      renderGroups(mount);
+      renderGroups(mount, '');
     };
   mount.querySelectorAll('[data-pg-delete]').forEach((b) => {
     const name = /** @type {HTMLElement} */ (b).dataset.pgDelete || '';
@@ -132,7 +169,7 @@ export async function renderGroups(mount = groupsMount(), editing = '') {
             try {
               await api.delete(`/api/groups/${encodeURIComponent(name)}`);
               showToast(t('pgrp.deleted', 'Group removed.'), 'success');
-              renderGroups(mount);
+              renderGroups(mount, '');
             } catch (err) {
               showToast(/** @type {Error} */ (err)?.message || t('pgrp.failed', "That didn't save."), 'error');
             }
@@ -140,7 +177,7 @@ export async function renderGroups(mount = groupsMount(), editing = '') {
         )
       );
   });
-  if (draft) return;
+  if (keepForm) return;
   const form = /** @type {HTMLFormElement | null} */ (mount.querySelector('[data-pg-form]'));
   if (!form) return;
   form.onsubmit = async (ev) => {
@@ -179,6 +216,6 @@ export async function renderGroups(mount = groupsMount(), editing = '') {
     if (!form.isConnected) return;
     if (isSettingsDirty(form)) markSettingsClean(form);
     else snapshotPane(form);
-    renderGroups(mount);
+    renderGroups(mount, '');
   };
 }
