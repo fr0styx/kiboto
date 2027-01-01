@@ -3250,6 +3250,7 @@
   "TrashRestoreRequest": {
    "class": [
     "item_id",
+    "item_path",
     "target_path"
    ]
   },
