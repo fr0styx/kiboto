@@ -4370,6 +4370,13 @@ body.phone-shell:not(.phone-root-tab) .phone-page-title.is-settings-page:not([hi
   .sys-setup-row-desc, .apps-card-line, .wdg-xs-muted-3, .sth-muted) { line-height: 1.5; }
 #management-window :is(.wdg-xs-muted-3, .wdg-xs-muted, .scr-xs-muted, .dck-xs-muted,
   .share-comment, #about-id-line, #update-status-desc) { margin-block-start: var(--kb-space-1); }
+/* Revert sits outside the optional release details, even when there is no pending update. */
+#management-window #update-status-box > #btn-revert-system-update {
+  margin-block-start: var(--kb-space-4);
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #management-window :is(.look-prev-head, .look-card-top) { margin-block-end: var(--kb-space-3); }
 #management-window .look-next > * + * { margin-block-start: var(--kb-space-3); }
 #management-window :is(.look-themes, .effects-styles, .look-sliders) { gap: var(--kb-space-2); }
