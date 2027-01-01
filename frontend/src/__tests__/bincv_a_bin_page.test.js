@@ -353,6 +353,7 @@ describe('previews in Trash', () => {
     const items = ['first', 'second'].map((id) =>
       item({
         id: collision ? 'shared' : id,
+        version: 'bin-' + id,
         name: 'same.jpg',
         path: '/Photos/.RecycleBin/files/' + id + '_same.jpg',
         deleted_at: NOW,
@@ -373,6 +374,7 @@ describe('previews in Trash', () => {
     expect(thumbs).toHaveLength(2);
     expect(thumbs[0].src).toContain('first_same.jpg');
     expect(thumbs[0].src).toContain('thumb=1');
+    expect(thumbs[0].src).toContain('v=bin-first');
     expect(thumbs[0].getAttribute('loading')).toBe('lazy');
     first.querySelector('.fmbin-title').click();
     expect(box.querySelector('.fmbin-side img').src).toContain('first_same.jpg');
@@ -381,11 +383,12 @@ describe('previews in Trash', () => {
     const larger = box.querySelector('.fmbin-side img');
     expect(larger.src).toContain('second_same.jpg');
     expect(larger.src).toContain('no_wake=1');
+    expect(larger.src).toContain('v=bin-second');
     expect(larger.src).toContain('max_dim=');
     second.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    expect(openTrashPreview).toHaveBeenCalledWith(second.dataset.path, 'same.jpg');
+    expect(openTrashPreview).toHaveBeenCalledWith(second.dataset.path, 'same.jpg', 'bin-second');
     first.querySelector('[data-bin-act="preview"]').click();
-    expect(openTrashPreview).toHaveBeenLastCalledWith(first.dataset.path, 'same.jpg');
+    expect(openTrashPreview).toHaveBeenLastCalledWith(first.dataset.path, 'same.jpg', 'bin-first');
     first.querySelector('[data-bin-act="restore"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     expect(openTrashPreview).toHaveBeenCalledTimes(2);
     expect(api.post).not.toHaveBeenCalled();
@@ -403,16 +406,17 @@ describe('previews in Trash', () => {
     );
     expect(onKey).not.toHaveBeenCalled();
     preview.click();
-    expect(openTrashPreview).toHaveBeenCalledWith(second.dataset.path, 'same.jpg');
+    expect(openTrashPreview).toHaveBeenCalledWith(second.dataset.path, 'same.jpg', 'bin-second');
     second.querySelector('input').click();
     expect(box.querySelectorAll('.is-selected')).toHaveLength(1);
     box.querySelector('.fmbin-preview').click();
-    expect(openTrashPreview).toHaveBeenLastCalledWith(second.dataset.path, 'same.jpg');
+    expect(openTrashPreview).toHaveBeenLastCalledWith(second.dataset.path, 'same.jpg', 'bin-second');
     api.post.mockRejectedValueOnce(new Error('drive asleep'));
     box.querySelector('[data-bin-act="restore-sel"]').click();
     expect(api.post).toHaveBeenCalledWith('/api/fs/trash/restore', {
       item_id: 'shared',
       item_path: second.dataset.path,
+      item_version: 'bin-second',
     });
     api.post.mockResolvedValueOnce({ results: [] });
     box.querySelector('[data-bin-act="purge-sel"]').click();
@@ -420,6 +424,7 @@ describe('previews in Trash', () => {
     expect(api.post).toHaveBeenLastCalledWith('/api/fs/trash/purge', {
       item_ids: ['shared'],
       item_paths: [second.dataset.path],
+      item_versions: ['bin-second'],
     });
   });
 
@@ -435,7 +440,7 @@ describe('previews in Trash', () => {
     expect(second.dataset.path).toBe(items[1].path);
     second.click();
     box.querySelector('.fmbin-preview').click();
-    expect(openTrashPreview).toHaveBeenLastCalledWith(items[1].path, 'same.jpg');
+    expect(openTrashPreview).toHaveBeenLastCalledWith(items[1].path, 'same.jpg', undefined);
     api.post.mockRejectedValueOnce(new Error('offline'));
     second.querySelector('.fmbin-back').click();
     expect(api.post).toHaveBeenLastCalledWith('/api/fs/trash/restore', {

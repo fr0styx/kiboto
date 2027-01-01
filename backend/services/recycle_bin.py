@@ -298,6 +298,11 @@ def _folder_id(path: str) -> tuple[int, int] | None:
     return (st.st_dev, st.st_ino)
 
 
+def item_version(st: os.stat_result) -> str:
+    """A network client can reuse a stored name, size and mtime for a different file."""
+    return f"bin-{st.st_dev:x}-{st.st_ino:x}-{st.st_ctime_ns:x}-{st.st_mtime_ns:x}"
+
+
 def items(recycle_dir: str) -> list[dict[str, Any]]:
     """What a bin holds: name, path, when it was deleted, size. Nothing for a bin reached through a link.
     Each item keeps which folder it was found in, so _remove() works on that same folder only."""
@@ -313,8 +318,13 @@ def items(recycle_dir: str) -> list[dict[str, Any]]:
         for e in entries:
             if e.name.startswith(".") or (folder == recycle_dir and e.name in ("files", "info")):
                 continue
+            try:
+                version = item_version(e.stat(follow_symlinks=False))
+            except OSError:
+                continue  # restored or purged since scandir
             out.append(
                 {
+                    "version": version,
                     "name": e.name,
                     "path": e.path,
                     "deleted_at": _deleted_at(recycle_dir, e.name, e.path),

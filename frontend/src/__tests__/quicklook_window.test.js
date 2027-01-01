@@ -67,7 +67,8 @@ describe('read-only Trash preview', () => {
     });
     const post = vi.spyOn(api, 'post').mockResolvedValue({});
     const del = vi.spyOn(api, 'delete').mockResolvedValue({});
-    await openTrashPreview('/Trash/copy.jpg', 'photo.jpg');
+    await openTrashPreview('/Trash/copy.jpg', 'photo.jpg', 'bin-first');
+    expect(q('#quicklook-body img').getAttribute('src')).toContain('no_wake=1&v=bin-first');
     expect(q('#quicklook-body img').getAttribute('src')).toContain('copy.jpg');
     expect(q('#quicklook-image-tools')).toBeNull();
     key('Delete');

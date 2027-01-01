@@ -87158,6 +87158,22 @@
        }
       ],
       "title": "Item Paths"
+     },
+     "item_versions": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 1000,
+        "minItems": 1,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Item Versions"
      }
     },
     "required": [
@@ -87182,6 +87198,17 @@
        }
       ],
       "title": "Item Path"
+     },
+     "item_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Item Version"
      },
      "target_path": {
       "anyOf": [

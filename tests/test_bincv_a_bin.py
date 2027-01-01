@@ -219,3 +219,73 @@ def test_display_names_are_looked_up_once(monkeypatch):
     name_of = trash._names()
     assert [name_of("alex"), name_of("alex"), name_of(""), name_of("gone")] == ["Alex", "Alex", "", "gone"]
     assert asked == ["alex", "gone"]
+
+
+def test_reused_bin_path_is_a_new_picture_and_old_actions_are_refused(client, as_role, tree, monkeypatch):
+    from backend.services import thumbs
+
+    headers = as_role("storage_admin", "sam")
+    b = os.path.join(tree["shared"], rb.BIN)
+    os.makedirs(b, exist_ok=True)
+    monkeypatch.setattr(rb, "all_bins", lambda: [b])
+    path = os.path.join(b, "photo.jpg")
+
+    def put(content):
+        with open(path, "wb") as f:
+            f.write(content)
+        os.utime(path, (1000000000, 1000000000))
+        row = client.get("/api/fs/trash", headers=headers).json()["items"][0]
+        return row, thumbs._key(path, os.stat(path), 128)
+
+    old, first = put(b"old")
+    os.rename(path, os.path.join(tree["shared"], "back.jpg"))
+    new, second = put(b"new")
+    assert new["version"] != old["version"] and first != second
+    restore = {"item_id": old["id"], "item_path": path, "item_version": old["version"]}
+    purge = {"item_ids": [old["id"]], "item_paths": [path], "item_versions": [old["version"]]}
+    assert client.post("/api/fs/trash/restore", json=restore, headers=headers).status_code == 404
+    assert client.post("/api/fs/trash/purge", json=purge, headers=headers).json()["purged_count"] == 0
+    assert os.path.isfile(path)
+    purge["item_versions"] = [new["version"]]
+    assert client.post("/api/fs/trash/purge", json=purge, headers=headers).json()["purged_count"] == 1
+
+
+@pytest.mark.parametrize(
+    "route", ["fs/preview", "fs/preview/image", "fs/download", "fs/stream", "preview/archive-list"]
+)
+def test_quick_look_refuses_bin_reads_after_drive_sleeps(client, as_role, monkeypatch, route):
+    from backend.api.files import preview, uploads
+    from backend.services import standby_paths
+
+    path = "/share/.RecycleBin/files/photo.jpg"
+    monkeypatch.setattr(standby_paths, "asleep_by_words", lambda p: p == path)
+    monkeypatch.setattr(preview, "asleep_by_words", lambda p: p == path)
+    for module in (preview, uploads):
+        monkeypatch.setattr(module, "check_user_path_access", lambda *_a: pytest.fail("resolved a sleeping path"))
+    response = client.get("/api/" + route, params={"path": path, "no_wake": 1}, headers=as_role("storage_admin", "sam"))
+    assert response.status_code == 409
+
+
+@pytest.mark.parametrize("ext", ["jpg", "svg", "ico"])
+def test_preview_checks_reused_bin_path_before_serving_any_format(tmp_path, monkeypatch, ext):
+    from fastapi import HTTPException
+
+    from backend.api.files import media_player, preview
+
+    folder = tmp_path / rb.BIN / "files"
+    folder.mkdir(parents=True)
+    photo = folder / ("same." + ext)
+    photo.write_bytes(b"first")
+    old = rb.item_version(photo.stat())
+    photo.rename(tmp_path / "restored")
+    photo.write_bytes(b"other")
+    monkeypatch.setattr(preview, "check_user_path_access", lambda *_: None)
+    monkeypatch.setattr(media_player, "check_rating", lambda *_: None)
+    monkeypatch.setattr(preview.remote_guard, "require_reachable", lambda *_: None)
+    monkeypatch.setattr(preview, "_contained", lambda path, **_: path)
+    monkeypatch.setattr(preview, "_drive_asleep", lambda *_: False)
+    monkeypatch.setattr(preview, "asleep_by_words", lambda *_: False)
+    for limit in (None, 2048):
+        with pytest.raises(HTTPException) as error:
+            preview._serve_preview_image(str(photo), "", None, limit, old, None, None, True, None)
+        assert error.value.status_code == 404

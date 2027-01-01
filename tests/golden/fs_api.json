@@ -2699,7 +2699,8 @@
       "original_path": "<work>/sub/a.txt",
       "path": "<work>/.RecycleBin/files/<ts>_a.txt",
       "root_path": "<work>",
-      "size": 5
+      "size": 5,
+      "version": "<bin-version>"
      },
      {
       "count": 0,
@@ -2714,7 +2715,8 @@
       "original_path": "<work>/sub/a.txt",
       "path": "<work>/.RecycleBin/files/<ts>_a.txt",
       "root_path": "<work>",
-      "size": 5
+      "size": 5,
+      "version": "<bin-version>"
      },
      {
       "count": 0,
@@ -2729,7 +2731,8 @@
       "original_path": "<work>/up.txt",
       "path": "<work>/.RecycleBin/files/<ts>_up.txt",
       "root_path": "<work>",
-      "size": 8
+      "size": 8,
+      "version": "<bin-version>"
      }
     ],
     "leaving_soon": 0,
@@ -3251,6 +3254,7 @@
    "class": [
     "item_id",
     "item_path",
+    "item_version",
     "target_path"
    ]
   },

@@ -154,7 +154,9 @@ function stateOf(fm) {
 
 function previewTrashItem(item) {
   if (!item || item.is_dir || !item.path) return false;
-  openTrashPreview(item.path, item.name).catch(() => showToast(t('ui.preview_error', 'Preview error'), 'error'));
+  openTrashPreview(item.path, item.name, item.version).catch(() =>
+    showToast(t('ui.preview_error', 'Preview error'), 'error')
+  );
   return true;
 }
 
@@ -171,7 +173,8 @@ function picture(item, large = false) {
   const icon = raw(kindIcon(kindOf(item), large ? 40 : 18));
   if (!item.path || item.is_dir || !thumbKind(item.name) || !wantsPicture(item) || asleepAt(item.path)) return icon;
   const size = large ? 'max_dim=640' : 'thumb=1';
-  const url = signedUrl(`/api/fs/preview/image?path=${encodeURIComponent(item.path)}&${size}&no_wake=1`);
+  const version = item.version ? `&v=${encodeURIComponent(item.version)}` : '';
+  const url = signedUrl(`/api/fs/preview/image?path=${encodeURIComponent(item.path)}&${size}&no_wake=1${version}`);
   return html`<img src="${url}" alt="" decoding="async" loading="lazy" />${icon}`;
 }
 
@@ -608,7 +611,14 @@ function wire(fm, box) {
 export async function loadBin(fm) {
   const state = stateOf(fm);
   try {
+    const previous = new Map((state.data?.items || []).map((item) => [item.path, item.version]));
     state.data = await api.get('/api/fs/trash');
+    for (const item of state.data.items || []) {
+      if (previous.get(item.path) !== item.version) {
+        state.sel.delete(item.path);
+        if (state.activePath === item.path) state.activePath = '';
+      }
+    }
   } catch (err) {
     state.data = state.data || { items: [] };
     showToast(err.message, 'error');
@@ -664,7 +674,11 @@ export async function putBack(fm, items) {
   let last = null;
   for (const item of items) {
     try {
-      last = await api.post('/api/fs/trash/restore', { item_id: item.id, item_path: item.path });
+      last = await api.post('/api/fs/trash/restore', {
+        item_id: item.id,
+        item_path: item.path,
+        item_version: item.version,
+      });
       back++;
     } catch (err) {
       showToast(t('toast.restore_failed', 'Restore failed: {error}', { error: err.message }), 'error');
@@ -713,6 +727,7 @@ async function purge(fm, items) {
     const res = await api.post('/api/fs/trash/purge', {
       item_ids: items.map((i) => i.id),
       item_paths: items.map((i) => i.path),
+      item_versions: items.every((i) => i.version) ? items.map((i) => i.version) : undefined,
     });
     const missed = (res?.results || []).filter((r) => !r.ok).length;
     if (missed) showToast(t('fmbin.some_failed', 'Some items could not be deleted for good.'), 'error');

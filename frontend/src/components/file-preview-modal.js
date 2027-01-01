@@ -651,7 +651,10 @@ async function loadCurrentItem() {
         image.onerror = () => {
           bodyEl.textContent = t('ui.preview_error', 'Preview error');
         };
-        image.src = signedUrl(`/api/fs/preview/image?path=${encodeURIComponent(_currentPath)}&max_dim=2048`);
+        const version = _currentAiMeta.version ? `&v=${encodeURIComponent(_currentAiMeta.version)}` : '';
+        image.src = signedUrl(
+          `/api/fs/preview/image?path=${encodeURIComponent(_currentPath)}&max_dim=2048&no_wake=1${version}`
+        );
         bodyEl.replaceChildren(image);
       } else if (res.type === 'media') {
         await renderMedia(bodyEl, metaEl, res);
@@ -872,9 +875,12 @@ async function renderArchivePreview(bodyEl, metaEl, szStr) {
     return;
   }
   try {
-    const listed = await api.get(`/api/preview/archive-list?path=${encodeURIComponent(forPath)}`, {
-      signal: _previewAbortController?.signal,
-    });
+    const listed = await api.get(
+      `/api/preview/archive-list?path=${encodeURIComponent(forPath)}${_currentAiMeta?.trash ? '&no_wake=1' : ''}`,
+      {
+        signal: _previewAbortController?.signal,
+      }
+    );
     if (forPath !== _currentPath || !_activePreviewModal) return;
     const entries = Array.isArray(listed?.entries) ? listed.entries : [];
     const total = Number(listed?.total_entries ?? entries.length);

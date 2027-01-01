@@ -35,7 +35,7 @@ from backend.fsutil import no_link_below, prune_download, resolve_within
 from backend.logging_config import one_line, sanitize_string
 from backend.services import media_info, photo_formats, remote_guard, thumb_prefetch, thumbs, video_compat
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, refuse_private_inside
-from backend.services.standby_paths import asleep_by_words, raise_drive_asleep
+from backend.services.standby_paths import asleep_by_words, guard_bin_read, raise_drive_asleep
 
 router = APIRouter()
 READ_SCOPES = ("shares:read", "storage:read", "system:view")
@@ -98,6 +98,7 @@ async def fs_preview(path: str, principal: AuthenticatedPrincipal = Depends(get_
     """Universal Quick Look preview generator.
     Redacts sensitive credentials from config/text files. Generates 1KB hex dumps for binaries.
     """
+    await asyncio.to_thread(guard_bin_read, path)
     await asyncio.to_thread(check_user_path_access, path, principal)
     await asyncio.to_thread(remote_guard.require_reachable, path)  # a cloud that stopped answering (ADR 0021)
     target = _contained(path, must_exist=True)
@@ -257,6 +258,14 @@ def _serve_preview_image(
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Cannot preview a directory")
 
+    mtime: float | str = os.path.getmtime(target)
+    if v and v.startswith("bin-") and "/.RecycleBin/" in path:
+        from backend.services.recycle_bin import item_version
+
+        if item_version(os.lstat(path)) != v:
+            raise HTTPException(status_code=404, detail="Trash item changed")
+        mtime = v
+
     ext = os.path.splitext(target)[1].lower()
     is_heif = photo_formats.server_copy(target)  # HEIC, TIFF, RAW: browsers can't show the file itself
     if not thumb and not max_dim and not is_heif:
@@ -269,7 +278,6 @@ def _serve_preview_image(
         raise HTTPException(status_code=415, detail="No preview for this file type")
 
     limit = thumbs.THUMB_SIZE if thumb else (_bucket_max_dim(max_dim) if max_dim else 2560)
-    mtime = os.path.getmtime(target)
     turn = thumbs.turn_of(target)  # a RAW file turned in its sidecar
     etag = f'"{hashlib.md5(f"{target}:{mtime}:{limit}{turn}".encode()).hexdigest()}"'
     # a RAW file's picture follows its sidecar, not its time: the browser asks again each time
@@ -629,6 +637,7 @@ def fs_stream(
     the person's age limit is refused (Videos P2)."""
     from backend.api.files.media_player import check_rating
 
+    guard_bin_read(path)
     check_user_path_access(path, principal)
     check_rating(path, principal)
     remote_guard.require_reachable(path)

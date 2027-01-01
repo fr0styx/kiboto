@@ -33,12 +33,14 @@ router = APIRouter()
 class TrashRestoreRequest(BaseModel):
     item_id: str
     item_path: str | None = None  # stored path from the listing, checked against the ID
+    item_version: str | None = None
     target_path: str | None = None
 
 
 class TrashPurgeRequest(BaseModel):
     item_ids: list[str] = Field(min_length=1, max_length=1000)
     item_paths: list[str] | None = Field(default=None, min_length=1, max_length=1000)
+    item_versions: list[str] | None = Field(default=None, min_length=1, max_length=1000)
 
 
 def _shown_name(item: dict, orig: str) -> str:
@@ -87,6 +89,7 @@ def _entry(b: str, item: dict, orig: str, by: str, goes: dict, me: str, name_of:
             count = len(os.listdir(item["path"]))  # the drive is awake: its bin is being listed
     return {
         "id": recycle_bin.item_id(b, item["name"]),
+        "version": item.get("version"),
         "name": _shown_name(item, orig),
         "original_path": orig,
         "path": item["path"],
@@ -177,6 +180,8 @@ def _restore(req: TrashRestoreRequest, principal: AuthenticatedPrincipal) -> dic
         source = os.path.join(b, name)
     if req.item_path is not None and source != req.item_path:
         raise FileNotFoundError(req.item_id)
+    if req.item_version is not None and recycle_bin.item_version(os.lstat(source)) != req.item_version:
+        raise FileNotFoundError(req.item_id)
     orig = recycle_bin.original_path(b, name)
     # the .trashinfo is in the share and anyone who can write there can change it: a restore only
     # goes back inside the share (or root) this bin belongs to (NSEC-8)
@@ -242,7 +247,9 @@ async def fs_trash_restore(
     return res
 
 
-def _purge_one(ident: str, principal: AuthenticatedPrincipal, expected_path: str | None = None) -> str:
+def _purge_one(
+    ident: str, principal: AuthenticatedPrincipal, expected_path: str | None = None, version: str | None = None
+) -> str:
     """Deletes one bin item for good; returns where it was. Raises FileNotFoundError for an item no
     bin holds, or one this person may not see (another's own file, a folder they can't open)."""
     found = recycle_bin.locate(ident.strip(), expected_path) if ident.strip() and "/" not in ident else None
@@ -254,6 +261,8 @@ def _purge_one(ident: str, principal: AuthenticatedPrincipal, expected_path: str
     path = in_files if os.path.lexists(in_files) else os.path.join(b, name)
     if expected_path is not None and path != expected_path:
         raise FileNotFoundError(ident)
+    if version is not None and recycle_bin.item_version(os.lstat(path)) != version:
+        raise FileNotFoundError(ident)
     if _private_to_other(principal, b, orig) or not user_can_access_path(orig or path, principal):
         raise FileNotFoundError(ident)  # not told apart from a missing one: its name stays private
     st = os.lstat(os.path.dirname(path))
@@ -261,12 +270,17 @@ def _purge_one(ident: str, principal: AuthenticatedPrincipal, expected_path: str
     return orig or path
 
 
-def _purge(ids: list[str], principal: AuthenticatedPrincipal, paths: list[str] | None = None) -> dict:
+def _purge(
+    ids: list[str], principal: AuthenticatedPrincipal, paths: list[str] | None = None, versions: list[str] | None = None
+) -> dict:
     results, gone = [], []
-    pairs = [(ident, paths[i] if paths is not None else None) for i, ident in enumerate(ids)]
-    for ident, expected_path in dict.fromkeys(pairs):
+    targets = [
+        (ident, paths[i] if paths is not None else None, versions[i] if versions is not None else None)
+        for i, ident in enumerate(ids)
+    ]
+    for ident, expected_path, version in dict.fromkeys(targets):
         try:
-            gone.append(_purge_one(ident, principal, expected_path))
+            gone.append(_purge_one(ident, principal, expected_path, version))
             results.append({"id": ident, "ok": True})
         except FileNotFoundError:
             results.append({"id": ident, "ok": False, "error": "not_found"})
@@ -287,7 +301,9 @@ async def fs_trash_purge(req: TrashPurgeRequest, principal: AuthenticatedPrincip
     a sleeping drive is not looked in, so its items answer not_found and the drive sleeps on."""
     if req.item_paths is not None and len(req.item_ids) != len(req.item_paths):
         raise HTTPException(status_code=400, detail="Each item ID needs its stored path")
-    res = await asyncio.to_thread(_purge, req.item_ids, principal, req.item_paths)
+    if req.item_versions is not None and len(req.item_versions) != len(req.item_ids):
+        raise HTTPException(status_code=400, detail="Each item ID needs its stored version")
+    res = await asyncio.to_thread(_purge, req.item_ids, principal, req.item_paths, req.item_versions)
     for path in res.pop("paths"):
         await asyncio.to_thread(record_activity, "delete_permanent", path, principal, detail="from the Recycle Bin")
     return res

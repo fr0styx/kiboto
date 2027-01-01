@@ -369,7 +369,7 @@ describe('Wave 1 Item 2b: Trash retention badge & Space Quick Look preview', () 
     expect(row).toBeTruthy();
     row.focus();
     row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
-    expect(previewSpy).toHaveBeenCalledWith('/mnt/user/Docs/.kiboto-bin/invoice.pdf', 'invoice.pdf');
+    expect(previewSpy).toHaveBeenCalledWith('/mnt/user/Docs/.kiboto-bin/invoice.pdf', 'invoice.pdf', undefined);
 
     // Folder row does not trigger file preview
     previewSpy.mockClear();
