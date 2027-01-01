@@ -278,6 +278,10 @@ describe('PR C Pixel-Match — Screens 17..26 + 17b (Cinema, Network, Away, Secu
     expect(mgmtCss).not.toMatch(/\.mgmt-sidebar-page\s+\.mgmt-sidebar-text\s*\{[^}]*text-overflow:\s*ellipsis;/);
   });
 
+  it('24: sizes restart and shutdown explanations to their text in stacked action groups', () => {
+    expect(mgmtCss).toMatch(/#mgmt-pane-sys-power\s+#power-switch\s+\.pwc-item\s+\.pwc-line\s*\{[^}]*flex:\s*none;/);
+  });
+
   it('25: puts Diagnostics subtitle in body, uses 2-col 2x2 grid, green dot banner, and 2-button sticky footer', async () => {
     const doc = new DOMParser().parseFromString(diagHtml, 'text/html');
     expect(doc.querySelector('#diagnostics-preview-header .kb-dialog-sub')).toBeNull();

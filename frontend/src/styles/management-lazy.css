@@ -4088,14 +4088,20 @@ body:not(.phone-shell) #mgmt-sec-wallpaper > .look-head .sth-crumb {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 10px;
+  gap: 16px 10px;
   margin-top: 10px;
 }
 #mgmt-pane-sys-power #power-switch .pwc-item {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-flow: column nowrap;
+  min-width: 0;
+  gap: 6px;
   margin: 0;
+}
+#mgmt-pane-sys-power #power-switch .pwc-item .pwc-line {
+  /* The shared row's 260px flex basis would become a height in this column. */
+  flex: none;
+  overflow-wrap: anywhere;
 }
 #mgmt-pane-sys-power .sys-setup-card {
   gap: 10px;
