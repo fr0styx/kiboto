@@ -32,6 +32,9 @@ CFG = {
         ("OL NOBATT", "online", False),  # "OB" was looked for inside "NOBATT"
         ("NOBATT", "unknown", False),
         ("COMMLOST", "unknown", False),
+        ("OL COMMLOST", "unknown", False),
+        ("OB STALE", "unknown", False),
+        ("ONLINE OFFLINE", "unknown", False),
         ("PERMISSION_REQUIRED", "unknown", False),
         ("", "unknown", False),
         (None, "unknown", False),
@@ -206,8 +209,15 @@ def test_the_time_rule_also_says_that_the_shutdown_starts(nas, monkeypatch):
     assert nas["host_off"] == 1 and nas["pushes"] == ["alert.ups_shutdown_now.title"]
 
 
-def test_a_ups_that_falls_silent_during_a_cut_is_said_once(nas):
-    silent = {"available": False, "unreadable": True}
+@pytest.mark.parametrize(
+    "silent",
+    [
+        {"available": False, "unreadable": True},
+        {"available": True, "power_state": "unknown", "status": "CHRG"},
+        {"available": True, "status": "OL COMMLOST"},
+    ],
+)
+def test_a_ups_that_falls_silent_during_a_cut_is_said_once(nas, silent):
     wd.check_ups_power_watchdog(silent, 0)  # no cut: nothing to say
     assert nas["pushes"] == []
     wd.check_ups_power_watchdog(reading("OB", 80, 30), 10)

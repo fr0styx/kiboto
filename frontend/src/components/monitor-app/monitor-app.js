@@ -17,6 +17,7 @@ import { loadTexts, t } from '../../i18n.js';
 import { canOpen, currentUser, mayUse } from '../../route-access.js';
 import { watchSideScrollIn } from '../../side-scroll.js';
 import { state } from '../../state.js';
+import { upsDescription, upsPresentation } from '../../ups-reading.js';
 import { showDangerConfirm, showToast } from '../../toast.js';
 import { uiButton } from '../../ui/primitives.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
@@ -1192,6 +1193,9 @@ export function renderCoolingHardwareCard(s) {
   // found but not readable (no USB access): Settings says so; here it would read "Online"
   const ups = s.ups?.available && !s.ups.permission_error && !s.ups.unreadable ? s.ups : null;
 
+  const reading = upsPresentation(ups);
+  const readable = reading.source === 'battery' || reading.source === 'mains';
+
   if (!gpu && !npu && !hasFans && !ups) return '';
 
   const zeroRpm =
@@ -1311,29 +1315,30 @@ export function renderCoolingHardwareCard(s) {
                 <span class="mon-hw-name">${ups.model || 'UPS'}</span>
               </div>
               <div class="mon-hw-badges">
+                ${statusPill(
+                  reading.tone,
+                  reading.state === 'mains'
+                    ? t('mon.ups_online', 'Online')
+                    : reading.source === 'battery' && reading.state !== 'battery'
+                      ? upsDescription(reading)
+                      : reading.label
+                )}
                 ${
-                  ups.on_battery
-                    ? statusPill('crit', t('mon.ups_on_battery', 'On battery'))
-                    : ups.power_state === 'unknown'
-                      ? statusPill('asleep', t('upx.no_reading', 'No reading'))
-                      : statusPill('ok', t('mon.ups_online', 'Online'))
-                }
-                ${
-                  ups.power_watts != null && Number.isFinite(num(ups.power_watts, NaN))
-                    ? html`<span class="mon-pill mon-mono">${formatFixed(num(ups.power_watts, 0), 0)} W</span>`
+                  readable && ups.power_watts != null && Number.isFinite(num(ups.power_watts, NaN))
+                    ? html`<span class="mon-pill mon-mono">${ups.power_watts_estimated ? '≈' : ''}${formatFixed(num(ups.power_watts, 0), 0)} W</span>`
                     : ''
                 }
                 ${
-                  ups.battery_charge_pct != null && Number.isFinite(num(ups.battery_charge_pct, NaN))
+                  reading.charge !== null
                     ? html`<span class="mon-pill mon-mono">
-                        ${t('mon.ups_battery', 'Battery')} ${formatFixed(num(ups.battery_charge_pct, 0), 0)}%
+                        ${t('mon.ups_battery', 'Battery')} ${formatFixed(reading.charge, 0)}%
                       </span>`
                     : ''
                 }
                 ${
-                  ups.time_left_min != null && Number.isFinite(num(ups.time_left_min, NaN))
+                  readable && ups.time_left_min != null && Number.isFinite(num(ups.time_left_min, NaN))
                     ? html`<span class="mon-hint mon-mono">
-                        ${t('mon.ups_runtime', '{min} min left', { min: Math.round(num(ups.time_left_min, 0)) })}
+                        ${t('upx.backup_time', 'About {min} min on battery', { min: Math.round(num(ups.time_left_min, 0)) })}
                       </span>`
                     : ''
                 }

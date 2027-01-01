@@ -28,6 +28,8 @@ def power_state(status: Any) -> str:
     unknown, never online. A low-battery flag with no word about mains counts as on battery: a
     UPS that says only that cannot be proven to be on mains."""
     words = _words(status)
+    if words & {"COMMLOST", "STALE", "OFFLINE"}:
+        return UNKNOWN
     if words & _ON_BATTERY_WORDS:
         return ON_BATTERY
     if words & _ONLINE_WORDS:
@@ -35,6 +37,23 @@ def power_state(status: Any) -> str:
     if words & _LOW_WORDS:
         return ON_BATTERY
     return UNKNOWN
+
+
+def battery_state(status: Any, charger: Any = None) -> str:
+    """Battery activity reported by the device, independent of the shutdown rule and charge level."""
+    words = _words(status)
+    if "NOBATT" in words:
+        return UNKNOWN
+    # NUT supplies battery.charger.status or the older ups.status flags.
+    mode = str(charger or "").strip().lower()
+    charging = mode == "charging" or bool(words & {"CHRG", "CHARGING"})
+    discharging = mode == "discharging" or bool(words & {"DISCHRG", "DISCHARGING"})
+    idle = mode in {"floating", "resting", "full", "not charging", "idle"}
+    if charging + discharging + idle != 1:
+        return UNKNOWN
+    if charging:
+        return UNKNOWN if words & _ON_BATTERY_WORDS else "charging"
+    return "discharging" if discharging else "idle"
 
 
 def battery_low(status: Any) -> bool:

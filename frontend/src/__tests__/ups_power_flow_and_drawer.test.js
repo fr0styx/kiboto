@@ -150,7 +150,7 @@ describe('UPS Power Flow Digital Twin & Drawer Controls', () => {
     expect(document.getElementById('mgmt-ups-status').title).toBe('ONLINE');
     expect(document.getElementById('mgmt-ups-model').textContent).toBe('Smart-UPS 1500');
     expect(document.getElementById('mgmt-ups-charge').textContent).toBe('100%');
-    expect(document.getElementById('mgmt-ups-runtime').textContent).toBe('45 min');
+    expect(document.getElementById('mgmt-ups-runtime').textContent).toBe('About 45 min on battery');
     expect(document.getElementById('mgmt-ups-linev').textContent).toBe('121.2 V');
     expect(document.getElementById('ups-twin-watts').textContent).toBe('198 W');
     expect(document.getElementById('ups-twin-batt-volts').textContent).toContain('27.4 V');

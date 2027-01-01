@@ -37,6 +37,14 @@ def cfg(tmp_path, monkeypatch):
     ns._LOGINS.clear()
 
 
+def test_incomplete_source_is_stale_and_discharge_does_not_mean_charging():
+    assert ns.ups_vars({**ON_MAINS, "power_state": "unknown"}) == {}
+    assert ns.ups_vars({**ON_MAINS, "power_state": "online", "status": "OL COMMLOST"}) == {}
+    assert ns.ups_vars({**ON_MAINS, "status": "DISCHARGING"}) == {}
+    assert ns.ups_vars({**ON_MAINS, "status": "OL DISCHARGING"})["ups.status"] == "OL"
+    assert ns.ups_vars({**ON_MAINS, "status": "OL CHRG"})["ups.status"] == "OL CHRG"
+
+
 def test_ups_vars():
     v = ns.ups_vars(ON_MAINS)
     assert v["ups.status"] == "OL CHRG" and v["battery.charge"] == "88" and v["battery.runtime"] == "2550"
@@ -120,6 +128,18 @@ def test_no_ups_reading_is_stale_data(cfg):
     s = _session(cfg, {"available": False})
     assert s.handle("GET VAR ups ups.status")[0] == ["ERR DATA-STALE"]
     assert s.handle("LIST VAR ups")[0] == ["ERR DATA-STALE"]
+
+
+@pytest.mark.parametrize("reading", [{"available": False}, {**ON_MAINS, "status": "OB STALE"}])
+def test_latched_shutdown_outlives_telemetry(cfg, reading):
+    s = _session(cfg, reading)
+    assert s.handle("GET VAR ups ups.status")[0] == ["ERR DATA-STALE"]
+    ns.forced_shutdown(wait=0)
+    signal = 'VAR ups ups.status "FSD"'
+    assert s.handle("GET VAR ups ups.status")[0] == [signal]
+    assert s.handle("LIST VAR ups")[0] == ["BEGIN LIST VAR ups", signal, "END LIST VAR ups"]
+    ns.clear_fsd()
+    assert s.handle("GET VAR ups ups.status")[0] == ["ERR DATA-STALE"]
 
 
 def _talk(port, *lines):

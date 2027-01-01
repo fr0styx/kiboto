@@ -192,8 +192,7 @@
 }
 
 .ups-power-flow-container.on-battery #ups-card-grid {
-  opacity: 0.35;
-  filter: grayscale(80%);
+  border-color: var(--warn);
 }
 
 .ups-power-flow-container.on-battery #ups-pulse-line-1 {

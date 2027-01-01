@@ -106,14 +106,30 @@ def test_ups_probe_and_format_helpers(monkeypatch):
     monkeypatch.setattr(ups, "_query_apcaccess_cli", lambda: {})
     assert ups._probe_ups_source("auto", "127.0.0.1", 3551, "ups", "", "") == ("upsc_cli", {"STATUS": "OL"})
 
-    # Format reading nominal power tags + power/load calculation
-    for model, expected_w in (("Mini W180", 180.0), ("Mini W150", 150.0), ("Mini W120", 120.0)):
-        out = ups._format_ups_reading({"STATUS": "ONLINE", "MODEL": model, "LOADPCT": "50"}, "nut_socket", {}, "auto")
-        assert out["nominal_power_watts"] == expected_w and out["power_watts"] == expected_w / 2.0
-    derived = ups._format_ups_reading(
-        {"STATUS": "ONLINE", "MODEL": "X", "OUTV": "120", "OUTCURR": "1.5", "NOMPOWER": "360"},
-        "direct_usb_hid",
-        {},
-        "usb_hid",
-    )
-    assert derived["power_watts"] == 180.0 and derived["load_pct"] == 50.0 and derived["is_usb"] is True
+
+def test_ups_load_estimates_require_a_known_rating():
+    for watts in (180, 150, 120):
+        raw = {"STATUS": "ONLINE", "MODEL": f"Smart UPS W{watts}", "LOADPCT": "50"}
+        out = ups._format_ups_reading(raw, "nut_socket", {}, "auto")
+        assert out["nominal_power_watts"] == watts and out["power_watts"] == watts / 2
+        assert out["power_watts_estimated"] is True
+
+        # A similar model suffix alone does not establish a watt rating.
+        raw["MODEL"] = f"Mini W{watts}"
+        out = ups._format_ups_reading(raw, "nut_socket", {}, "auto")
+        assert out["nominal_power_watts"] is None and out["power_watts"] is None
+        assert out["load_pct"] == 50 and out["power_watts_estimated"] is False
+
+
+def test_ups_ac_output_current_does_not_establish_real_power():
+    raw = {"STATUS": "ONLINE", "MODEL": "X", "OUTV": "120", "OUTCURR": "1.5", "NOMPOWER": "360"}
+    out = ups._format_ups_reading(raw, "direct_usb_hid", {}, "usb_hid")
+    assert out["is_usb"] is True
+    assert out["output_volts"] == 120 and out["output_amps"] == 1.5
+    assert out["power_watts"] is None and out["load_pct"] is None
+
+    # 180 VA can represent a real load below 180 W.
+    raw["REALPOWER"] = "144"
+    out = ups._format_ups_reading(raw, "direct_usb_hid", {}, "usb_hid")
+    assert out["power_watts"] == 144 and out["load_pct"] == 40
+    assert out["power_watts_estimated"] is False

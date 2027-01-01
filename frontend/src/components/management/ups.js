@@ -9,12 +9,12 @@ import { escapeHtml, scrollMotion } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { formatDateTime } from '../../format.js';
 import { setIconLabel } from '../../ui/primitives.js';
-import { renderPowerTop, stateFromReading } from './power-top.js';
+import { renderPowerTop, livePowerSummary, updatePowerStatus } from './power-top.js';
 import { renderPowerHistory } from './power-history.js';
 import { renderPowerCheck } from './power-check.js';
 import { renderPowerSwitch } from './power-switch.js';
 import { isAdministrator } from '../../admin-only.js';
-import { upsReading } from '../../ups-reading.js';
+import { upsReading, upsPresentation, observeUpsReading, upsDescription } from '../../ups-reading.js';
 
 /** The UPS's state in words (sweep, 18 Nov: "ONLINE" stayed English in every language). */
 export function upsStateWord(ups, permissionError = false) {
@@ -23,13 +23,75 @@ export function upsStateWord(ups, permissionError = false) {
   const read = upsReading(u);
   if (read === 'none') return t('upx.offline', 'Offline');
   if (read === 'unreadable' || read === 'unreachable') return t('upx.no_reading', 'No reading');
-  return read === 'battery' ? t('upx.state_battery', 'On battery') : t('upx.state_mains', 'On mains power');
+  return upsPresentation(u).label;
 }
 
-const STATE_COLOR = { none: 'var(--muted)', mains: 'var(--ok2)' };
+const COLORS = { ok: 'var(--ok2)', warn: 'var(--warn)', crit: 'var(--crit)', muted: 'var(--muted)' };
+
+// A pending fetch belongs to this window. A later stats event wins over an earlier request.
+const samples = new WeakMap();
+const policies = new WeakMap();
+const checkedAt = new WeakMap();
+let request = 0;
+
+// Ask the server at transitions and policy boundaries. The server alone decides whether a
+// shutdown is underway. A slow retry also covers timers whose start wasn't known on entry.
+export function needsPowerRefresh(previous, ups, policy, lastCheck, now) {
+  const before = upsPresentation(previous);
+  const view = upsPresentation(ups);
+  // The UPS's low flag can arrive after the gauge already crossed its visual threshold.
+  if (before.source !== view.source || before.low !== view.low || before.flaggedLow !== view.flaggedLow) return true;
+  if (['shutting', 'by_hand'].includes(policy?.state)) return now - lastCheck >= 30000;
+  if (view.source !== 'battery') return false;
+  const rule = policy?.rule;
+  const crossed = (a, b, limit) => b != null && b <= limit && (a == null || a > limit);
+  if (
+    crossed(before.charge, view.charge, rule?.battery_pct) ||
+    crossed(previous?.time_left_min, ups.time_left_min, rule?.minutes)
+  )
+    return true;
+  const timed = rule?.policy === 'timer' || (view.charge == null && ups.time_left_min == null);
+  const due = (policy?.since + rule?.timer_sec) * 1000;
+  return (timed && lastCheck < due && now >= due) || now - lastCheck >= 30000;
+}
 
 export function renderUpsTelemetry(ups) {
   if (!ups) return;
+  observeUpsReading(ups);
+  const view = upsPresentation(ups);
+  const onBattery = view.source === 'battery';
+  const known = onBattery || view.source === 'mains';
+  const box = document.getElementById('ups-status-line');
+  if (box) {
+    const previous = samples.get(box);
+    samples.set(box, ups);
+    const policy = policies.get(box);
+    if (policies.has(box)) {
+      const summary = livePowerSummary(ups, policy);
+      updatePowerStatus(box, summary);
+      const pane = document.getElementById('mgmt-sec-ups');
+      if (pane) {
+        pane.dataset.upsState = box.dataset.state;
+        pane.dataset.power = summary.state;
+      }
+    }
+    // A low-battery flag can arrive while the first policy is still in flight.
+    if (checkedAt.has(box) && needsPowerRefresh(previous, ups, policy, checkedAt.get(box), Date.now())) {
+      void renderPowerSummary(ups, ++request);
+    }
+  }
+  // Drop cached measurements together when communication is lost.
+  if (!known)
+    ups = {
+      available: false,
+      permission_error: ups.permission_error,
+      permission_detail: ups.permission_detail,
+      unreachable: ups.unreachable,
+      unreadable: view.source === 'unreadable',
+      status: ups.status,
+      model: ups.model,
+      protocol: ups.protocol,
+    };
   const isPermErr = Boolean(ups.permission_error);
   // an icon for the state beside the figure, and the state in words for a screen reader and on
   // hover: "on battery" was a colour only (SET-15, Power B10)
@@ -50,16 +112,7 @@ export function renderUpsTelemetry(ups) {
     upsPill.title = upsWords;
     upsPill.setAttribute('aria-label', upsWords);
     upsPill.textContent = upsVal;
-    if (isPermErr) {
-      upsPill.style.background = 'rgba(235,87,87,0.15)';
-      upsPill.style.color = 'var(--err, #eb5757)';
-    } else if (ups.available && ups.battery_charge_pct != null) {
-      upsPill.style.background = ups.battery_charge_pct <= 20 ? 'rgba(235,87,87,0.15)' : 'rgba(51,205,184,0.15)';
-      upsPill.style.color = ups.battery_charge_pct <= 20 ? 'var(--err, #eb5757)' : 'var(--ok2, #33cdb8)';
-    } else {
-      upsPill.style.background = '';
-      upsPill.style.color = '';
-    }
+    upsPill.style.color = isPermErr ? COLORS.crit : COLORS[view.tone];
   }
   // the sidebar's Power mark is plain (setcv-a): a 1 when the UPS needs a look (on battery, low,
   // or unreadable), nothing when all is well; the sentence says which on hover and to a screen reader
@@ -81,37 +134,45 @@ export function renderUpsTelemetry(ups) {
   const linevEl = document.getElementById('mgmt-ups-linev');
   const protocolEl = document.getElementById('mgmt-ups-protocol');
   const battvEl = document.getElementById('mgmt-ups-battv');
-  const policyEl = document.getElementById('mgmt-ups-policy');
+  const batteryState = document.getElementById('ups-battery-state');
 
   if (statusEl) {
     statusEl.textContent = upsStateWord(ups, isPermErr);
     statusEl.title = ups.status || ''; // the UPS's own word (ONLINE, OB DISCHRG) for whoever knows it
-    statusEl.style.color = isPermErr ? 'var(--err, #eb5757)' : STATE_COLOR[upsReading(ups)] || 'var(--warn)';
+    statusEl.style.color = isPermErr ? 'var(--err, #eb5757)' : COLORS[view.tone];
   }
-  if (modelEl) modelEl.textContent = ups.model || t('upx.generic', 'Generic UPS');
+  if (modelEl) modelEl.textContent = ups.model || '—';
   if (chargeEl) {
-    chargeEl.textContent = ups.battery_charge_pct != null ? `${ups.battery_charge_pct}%` : 'N/A';
-    chargeEl.style.color = ups.battery_charge_pct == null || ups.battery_charge_pct > 30 ? 'var(--ok2)' : 'var(--crit)';
+    chargeEl.textContent = view.charge != null ? `${Math.round(view.charge)}%` : '—';
+    chargeEl.style.color = view.charge == null ? COLORS.muted : COLORS[view.tone];
   }
-  if (runtimeEl) runtimeEl.textContent = ups.time_left_min != null ? `${ups.time_left_min} min` : 'N/A';
-  if (loadEl) loadEl.textContent = ups.load_pct != null ? `${ups.load_pct}%` : 'N/A';
-  if (linevEl)
-    linevEl.textContent =
-      ups.line_volts != null ? `${ups.line_volts} V` : ups.output_volts != null ? `${ups.output_volts} V` : 'N/A';
+  if (batteryState) {
+    batteryState.textContent =
+      view.state === 'battery'
+        ? ups.battery_state === 'discharging'
+          ? t('upx.discharging', 'Discharging')
+          : t('mgmt.ups_twin_battery', 'Battery')
+        : view.state !== 'mains'
+          ? view.label
+          : view.charge === 100
+            ? t('upx.full', 'Fully charged')
+            : ups.battery_state === 'idle'
+              ? t('upx.idle', 'Not charging')
+              : t('mgmt.ups_twin_battery', 'Battery');
+    batteryState.style.color = COLORS[view.tone];
+  }
+  if (runtimeEl)
+    runtimeEl.textContent =
+      ups.time_left_min != null
+        ? t('upx.backup_time', 'About {min} min on battery', { min: Math.round(ups.time_left_min) })
+        : '';
+  if (linevEl) linevEl.textContent = ups.line_volts != null ? `${ups.line_volts} V` : '—';
   if (protocolEl) {
-    let protoLabel = ups.protocol || 'Auto / NIS';
-    if (ups.is_usb && !protoLabel.toLowerCase().includes('usb')) {
-      protoLabel = `${protoLabel} (USB)`;
-    }
-    protocolEl.textContent = protoLabel;
+    protocolEl.textContent = ups.protocol === 'direct_usb_hid' ? 'USB/HID' : (ups.protocol || '—').replaceAll('_', ' ');
     const currentUpsMode = document.querySelector('input[name="ups-mode"]:checked')?.value || 'auto';
     updateUpsConnCardState(currentUpsMode, ups);
   }
-  if (battvEl) battvEl.textContent = ups.battery_volts != null ? `${ups.battery_volts} V` : 'N/A';
-  if (policyEl)
-    policyEl.textContent = ups.active_policy
-      ? t('upx.policy', 'Policy: {policy}', { policy: ups.active_policy })
-      : t('upx.runtime_lt', 'Runtime < 5m');
+  if (battvEl) battvEl.textContent = ups.battery_volts != null ? `${ups.battery_volts} V` : '—';
 
   // Digital Twin Nodes
   const flowContainer = document.getElementById('ups-power-flow-container');
@@ -138,66 +199,45 @@ export function renderUpsTelemetry(ups) {
   }
 
   if (twinLinev)
-    twinLinev.textContent =
-      ups.line_volts != null ? `${ups.line_volts} V` : ups.output_volts != null ? `${ups.output_volts} V` : '-- V';
-  if (twinGridStatus) {
-    // only what the UPS reported: "120V / 60Hz Nominal" was shown with no reading at all (SET-15, B5)
-    twinGridStatus.textContent = ups.on_battery
-      ? t('upx.mains_off', 'AC mains disconnected')
-      : ups.line_freq_hz
-        ? t('upx.hz', '{hz} Hz Nominal', { hz: ups.line_freq_hz })
-        : ups.available && ups.line_volts != null
-          ? t('upx.mains_on', 'On mains power')
-          : t('upx.no_reading', 'No reading');
-  }
-  if (twinWatts) {
-    // watts only when measured or worked out from a known capacity; else the load as the UPS gives it
-    twinWatts.textContent =
-      ups.power_watts != null
-        ? `${ups.power_watts} W`
-        : ups.load_pct != null && ups.nominal_power_watts
-          ? `${Math.round(ups.load_pct * (ups.nominal_power_watts / 100))} W`
-          : ups.load_pct != null
-            ? t('upx.load_pct', '{pct} % load', { pct: ups.load_pct })
-            : '-- W';
-  }
-  if (twinBattVolts) {
-    const vStr = ups.battery_volts != null ? `${ups.battery_volts} V` : '-- V';
-    const tStr = ups.battery_temp_c != null ? `${ups.battery_temp_c}°C` : '--°C';
-    twinBattVolts.textContent = `${vStr} • ${tStr}`;
-  }
+    twinLinev.textContent = onBattery
+      ? t('upx.state_battery', 'On battery')
+      : known
+        ? t('upx.state_mains', 'On mains power')
+        : t('upx.no_reading', 'No reading');
+  if (twinGridStatus)
+    twinGridStatus.textContent = [
+      ups.line_volts != null ? `${ups.line_volts} V` : '',
+      ups.line_freq_hz != null ? `${ups.line_freq_hz} Hz` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const watts = ups.power_watts;
+  const load = ups.load_pct != null ? t('upx.load_pct', '{pct} % load', { pct: ups.load_pct }) : '';
+  if (twinWatts)
+    twinWatts.textContent = watts != null ? `${ups.power_watts_estimated ? '≈ ' : ''}${watts} W` : load || '—';
+  if (loadEl) loadEl.textContent = watts != null ? load : '';
+  if (twinBattVolts)
+    twinBattVolts.textContent = [
+      ups.battery_volts != null ? `${ups.battery_volts} V` : '',
+      ups.battery_temp_c != null ? `${ups.battery_temp_c}°C` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
   // Radial progress ring (circumference for r=28 is 175.93)
   if (radialFill) {
     // an unknown charge is an empty, grey ring, not a full green one (SET-15, B5)
-    const known = ups.battery_charge_pct != null;
-    const pct = known ? Math.max(0, Math.min(100, ups.battery_charge_pct)) : 0;
-    const offset = 175.93 * (1 - pct / 100);
-    radialFill.style.strokeDashoffset = String(offset);
-    radialFill.style.stroke = !known
-      ? 'var(--muted, #8a9a9c)'
-      : pct <= 20
-        ? 'var(--err, #eb5757)'
-        : pct <= 40
-          ? 'var(--warn, #f5a623)'
-          : 'var(--ok2, #33cdb8)';
+    radialFill.style.strokeDashoffset = String(175.93 * (1 - (view.charge ?? 0) / 100));
+    radialFill.style.stroke = view.charge == null ? COLORS.muted : COLORS[view.tone];
   }
-
   if (flowContainer) {
-    flowContainer.classList.toggle('on-battery', Boolean(ups.on_battery));
-    flowContainer.classList.toggle(
-      'critical-battery',
-      Boolean(ups.battery_charge_pct != null && ups.battery_charge_pct <= 20)
-    );
+    flowContainer.classList.toggle('on-battery', onBattery);
+    flowContainer.classList.toggle('critical-battery', Boolean(view.low));
   }
-
-  if (gridDot) {
-    gridDot.className =
-      'ups-card-status-dot ' + (isPermErr ? 'danger' : ups.on_battery ? 'danger' : ups.available ? 'active' : '');
-  }
+  if (gridDot) gridDot.className = 'ups-card-status-dot ' + (isPermErr || onBattery ? 'danger' : known ? 'active' : '');
 
   if (emergencyBanner) {
-    if (ups.on_battery) {
+    if (onBattery) {
       emergencyBanner.style.display = 'flex';
       if (emergencyCountdown) {
         emergencyCountdown.textContent =
@@ -231,11 +271,7 @@ export function upsState(ups) {
   if (read === 'unreachable') return 'unreadable';
   if (read === 'none' || read === 'unreadable') return read;
   if (read === 'battery') return 'cut';
-  const words = String(ups.status || '')
-    .toUpperCase()
-    .split(/\s+/);
-  if (words.includes('RB') || words.includes('LB') || (ups.battery_charge_pct != null && ups.battery_charge_pct <= 20))
-    return 'look';
+  if (upsPresentation(ups).tone !== 'ok') return 'look';
   return 'mains';
 }
 
@@ -254,22 +290,46 @@ export function upsSentence(ups) {
         })
       : t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.');
   }
-  if (state === 'look') {
-    const words = String(ups.status || '')
-      .toUpperCase()
-      .split(/\s+/);
-    if (words.includes('RB')) return t('upx.say_replace', 'The UPS says its battery needs replacing.');
-    return t('upx.say_low', 'The UPS battery is low.');
-  }
-  return t('upx.say_mains', 'On mains power. Kiboto shuts down safely when the battery is nearly empty.');
+  return upsDescription(upsPresentation(ups));
 }
 
 /** The first screen from GET /api/power (SET-31, Power stage 3); a bare reading where the server is older. */
-async function renderPowerSummary(ups) {
+async function renderPowerSummary(ups, id) {
   const box = document.getElementById('ups-status-line');
   if (!box) return;
-  const asked = await api.get('/api/power').catch(() => null);
-  const summary = asked && asked.state ? asked : stateFromReading(ups);
+  const initial = samples.get(box) || ups;
+  const started = Date.now();
+  checkedAt.set(box, started);
+  // A transition needs a decision made after it happened, even if an earlier GET is pending.
+  const asked = await api.get('/api/power', { dedupe: false }).catch(() => null);
+  if (id !== request || document.getElementById('ups-status-line') !== box) return;
+  const latest = samples.get(box) || ups;
+  const policy = asked?.state
+    ? asked
+    : ['shutting', 'by_hand'].includes(policies.get(box)?.state)
+      ? policies.get(box)
+      : null;
+  policies.set(box, policy);
+  const summary = livePowerSummary(latest, policy);
+  const owner = { unraid: 'Unraid', truenas: 'TrueNAS' }[policy?.switch_off?.by];
+  const policyEl = document.getElementById('mgmt-ups-policy');
+  if (policyEl) policyEl.textContent = policy?.switch_off?.ok ? owner || 'Kiboto' : '—';
+  const policyHint = !policy?.switch_off
+    ? t('upx.unknown_policy', 'Automatic shutdown could not be verified.')
+    : !policy.switch_off.ok
+      ? t('pwr.s_look_switch', 'Nothing can switch this Kiboto off in a power cut.')
+      : owner
+        ? t('upx.host_policy', '{host} controls shutdown. These limits tell Kiboto when to close apps.', {
+            host: owner,
+          })
+        : '';
+  const hint = document.getElementById('ups-host-policy');
+  if (hint) {
+    hint.hidden = !policyHint;
+    hint.textContent = policyHint;
+  }
+  const intro = document.getElementById('ups-rule-intro');
+  if (intro) intro.hidden = Boolean(policyHint);
   renderPowerTop(
     box,
     summary,
@@ -311,6 +371,11 @@ async function renderPowerSummary(ups) {
   renderPracticeLine(summary.tests?.practice || null);
   _pathBy = summary.switch_off?.by || '';
   applyCutPowerAvailability();
+
+  // The returned rule may be the first time we learn a custom cutoff crossed during the read.
+  if (initial !== latest && needsPowerRefresh(initial, latest, policy, started, Date.now())) {
+    await renderPowerSummary(latest, id);
+  }
 }
 
 /**
@@ -360,10 +425,14 @@ export function renderPracticeLine(rec) {
 
 export async function fetchAndRenderUpsTelemetry() {
   try {
-    const ups = await api.get('/api/ups');
-    if (!ups) return;
-    renderUpsTelemetry(ups);
-    await renderPowerSummary(ups);
+    const id = ++request;
+    const box = document.getElementById('ups-status-line');
+    const before = samples.get(box);
+    const ups = await api.get('/api/ups').catch(() => ({ unreachable: true }));
+    if (id !== request || !ups || document.getElementById('ups-status-line') !== box) return;
+    if (!box || samples.get(box) === before) renderUpsTelemetry(ups);
+    if (id !== request) return;
+    await renderPowerSummary(ups, id);
     fetchAndRenderUpsEvents();
   } catch (err) {
     console.debug('Failed to fetch UPS telemetry:', err);

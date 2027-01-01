@@ -1829,10 +1829,10 @@
               <h3 class="pw-sec-title" id="pw-live-title" data-i18n="pwa.live">Power now</h3>
             <div class="ups-power-flow-container" id="ups-power-flow-container">
               <div class="ups-flow-card" id="ups-card-grid">
-                <div class="ups-card-status-dot active" id="ups-grid-dot"></div>
+                <div class="ups-card-status-dot" id="ups-grid-dot"></div>
                 <div class="ups-card-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg></div>
-                <div class="ups-card-label" data-i18n="mgmt.ups_twin_grid">Utility grid</div>
-                <div class="ups-card-val" id="ups-twin-linev">-- V</div>
+                <div class="ups-card-label" data-i18n="upx.source">Power source</div>
+                <div class="ups-card-val" id="ups-twin-linev">—</div>
                 <div class="ups-card-sub" id="ups-twin-grid-status" data-sample>—</div>
               </div>
 
@@ -1842,7 +1842,6 @@
                   <path d="M 0 12 L 100 12" class="ups-pulse-track"></path>
                   <path d="M 0 12 L 100 12" class="ups-pulse-line" id="ups-pulse-line-1"></path>
                 </svg>
-                <span class="ups-flow-rate" id="ups-flow-text-1" data-i18n="mw.ac_mains">AC mains</span>
               </div>
 
               <div class="ups-flow-card" id="ups-card-battery">
@@ -1851,11 +1850,11 @@
                     <circle cx="32" cy="32" r="28" class="ups-radial-track"></circle>
                     <circle cx="32" cy="32" r="28" class="ups-radial-fill" id="ups-radial-fill"></circle>
                   </svg>
-                  <div class="ups-radial-label" id="mgmt-ups-charge">--%</div>
+                  <div class="ups-radial-label" id="mgmt-ups-charge">—</div>
                 </div>
-                <div class="ups-card-label" data-i18n="mgmt.ups_twin_battery">Battery</div>
+                <div class="ups-card-label" id="ups-battery-state">—</div>
                 <div class="ups-card-sub" id="mgmt-ups-runtime" data-sample>—</div>
-                <div class="ups-card-meta" id="ups-twin-batt-volts">-- V • --°C</div>
+                <div class="ups-card-meta" id="ups-twin-batt-volts"></div>
               </div>
 
               <!-- Animated Electron Flow Channel 2 -->
@@ -1864,16 +1863,13 @@
                   <path d="M 0 12 L 100 12" class="ups-pulse-track"></path>
                   <path d="M 0 12 L 100 12" class="ups-pulse-line" id="ups-pulse-line-2"></path>
                 </svg>
-                <span class="ups-flow-rate" id="ups-flow-text-2" data-i18n="mw.conditioned">Conditioned</span>
               </div>
 
               <div class="ups-flow-card" id="ups-card-host">
-                <div class="ups-card-status-dot active"></div>
                 <div class="ups-card-icon" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg></div>
-                <div class="ups-card-label" data-i18n="mgmt.ups_twin_host">This Kiboto's load</div>
-                <div class="ups-card-val" id="ups-twin-watts">-- W</div>
+                <div class="ups-card-label" data-i18n="upx.load">UPS load</div>
+                <div class="ups-card-val" id="ups-twin-watts">—</div>
                 <div class="ups-card-sub" id="mgmt-ups-load" data-sample>—</div>
-                <div class="ups-card-meta" id="ups-twin-policy-badge" data-i18n="mw.policy_safe_shutdown">Policy: safe shutdown</div>
               </div>
             </div>
 
@@ -1896,7 +1892,6 @@
                     <svg class="ic ic-14"><use href="#i-bolt"/></svg>
                     <span data-i18n="pwa.your_ups">Your UPS</span>
                   </div>
-                  <span class="ci-badge ups-badge-xs" id="ups-driver-badge" data-i18n="mw.hal_sync">Synced</span>
                 </div>
 
                 <!-- Detailed Inverter Telemetry Grid -->
@@ -1922,7 +1917,7 @@
                     <span class="udi-val" id="mgmt-ups-linev">-- V</span>
                   </div>
                   <div class="unraid-detail-item">
-                    <span class="udi-label" data-i18n="mgmt.ups_active_policy">Failsafe policy</span>
+                    <span class="udi-label" data-i18n="upx.policy_owner">Shutdown managed by</span>
                     <span class="udi-val" id="mgmt-ups-policy" data-sample>—</span>
                   </div>
                 </div>
@@ -2038,12 +2033,12 @@
 
                 <!-- Collapsible Policy Body -->
                 <div class="ups-col" id="ups-policy-body">
-                  <p class="ups-xs-muted-2" data-i18n="mgmt.ups_drawer_desc">Configure automated atomic powerdown policies and emergency unmount thresholds.</p>
+                  <p class="ups-xs-muted-2" id="ups-host-policy" hidden></p>
 
                   <!-- Trigger Policies & Dynamic Sliders -->
                   <div class="ups-col-3">
                     <div>
-                      <p class="ups-rule-head" data-i18n="pwa.rule_intro">Kiboto shuts down at the first of these, or when the UPS itself says its battery is low:</p>
+                      <p class="ups-rule-head" id="ups-rule-intro" data-i18n="pwa.rule_intro">Kiboto shuts down at the first of these, or when the UPS itself says its battery is low:</p>
                       <label class="ups-row-7" for="ups-slider-runtime">
                         <span class="ups-rule-label"><strong data-i18n="pwa.rule_minutes">Minutes the UPS estimates are left</strong></span>
                       </label>

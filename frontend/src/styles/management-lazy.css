@@ -1523,8 +1523,25 @@ body:not(.phone-shell) dialog.drive-guide::backdrop {
 #mgmt-sec-ups { container-type: inline-size; }
 @container (max-width: 720px) {
   .pw-live .ups-power-flow-container { flex-direction: column; padding: 14px; }
-  .pw-live .ups-flow-channel { transform: rotate(90deg); margin: 8px 0; }
-  .pw-live .ups-flow-card { width: 100%; box-sizing: border-box; }
+  .pw-live .ups-flow-channel { display: none; }
+  #mgmt-sec-ups .pw-live .ups-flow-card {
+    width: 100%;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 4px 14px;
+    text-align: start;
+    justify-items: start;
+  }
+  .pw-live .ups-flow-card > :is(.ups-card-icon, .ups-battery-ring-wrap) {
+    grid-row: 1 / span 3;
+    align-self: center;
+    justify-self: center;
+    margin: 0;
+  }
+  .pw-live .ups-flow-card > :is(.ups-card-label, .ups-card-val, .ups-card-sub, .ups-card-meta) { grid-column: 2; }
+  #mgmt-sec-ups .pw-live .ups-card-val { font-size: var(--kb-fs-lg); }
+  #mgmt-sec-ups .pw-live .ups-flow-card { padding: 10px 14px; }
   #ups-cockpit-config-section { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
@@ -3888,11 +3905,29 @@ body:not(.phone-shell) #mgmt-sec-wallpaper > .look-head .sth-crumb {
   gap: 10px;
 }
 #mgmt-sec-ups .ups-flow-card {
-  padding: 10px 12px;
+  min-width: 0;
+  gap: 5px;
+  justify-content: center;
+  overflow-wrap: anywhere;
+  text-align: center;
+  padding: 14px 12px;
   border-radius: 10px;
   border: 1px solid var(--kb-line-10);
   background: var(--kb-glaze-3);
 }
+#mgmt-sec-ups:is([data-ups-state="unreadable"], [data-power="silent"]) .ups-power-flow-container { display: none; }
+#mgmt-sec-ups .ups-power-flow-container { align-items: stretch; }
+#mgmt-sec-ups .ups-flow-channel { width: clamp(24px, 5cqi, 68px); }
+#mgmt-sec-ups .ups-card-label,
+#mgmt-sec-ups .ups-card-val,
+#mgmt-sec-ups .ups-card-sub,
+#mgmt-sec-ups .ups-card-meta { margin: 0; }
+#mgmt-sec-ups .ups-card-sub { color: var(--kb-text-muted); }
+#mgmt-sec-ups #ups-battery-state { font-size: var(--kb-fs-md); font-weight: 700; }
+#mgmt-sec-ups .ups-flow-card :is(.ups-card-sub, .ups-card-meta):empty { display: none; }
+#mgmt-sec-ups .ups-status-main { gap: 8px; }
+#mgmt-sec-ups .pw-sentence { line-height: 1.5; }
+#mgmt-sec-ups .pw-sentence:empty { display: none; }
 #mgmt-sec-ups .ups-flow-svg path {
   stroke: var(--kb-line-18);
   stroke-width: 1.5;
@@ -3923,7 +3958,9 @@ body:not(.phone-shell) #mgmt-sec-wallpaper > .look-head .sth-crumb {
 }
 #mgmt-sec-ups #ups-status-line .pw-when summary,
 #mgmt-sec-ups #ups-status-line .pw-back summary {
-  min-height: 28px;
+  min-height: 44px;
+  gap: 6px 12px;
+  line-height: 1.45;
   align-items: center;
 }
 #mgmt-sec-ups #ups-status-line .pw-when summary::after,

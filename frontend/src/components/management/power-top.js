@@ -7,7 +7,7 @@ import { t } from '../../i18n.js';
 import { escapeHtml } from '../../utils.js';
 import { formatDateTime, formatTime } from '../../format.js';
 import { serverSaid } from '../../server-text.js';
-import { upsReading } from '../../ups-reading.js';
+import { upsPresentation } from '../../ups-reading.js';
 
 const ICON = {
   none: '○',
@@ -36,6 +36,7 @@ const minutes = (m) => Math.max(0, Math.round(Number(m)));
 
 /** The word for a state. */
 export function powerWord(s) {
+  if (s?.headline) return s.headline;
   switch (s?.state) {
     case 'protected':
       return t('pwr.w_protected', 'Protected');
@@ -57,6 +58,7 @@ export function powerWord(s) {
 
 /** The sentence under the word. */
 export function powerSentence(s) {
+  if (s?.description != null) return s.description;
   const n = s?.numbers || {};
   const host = HOSTS[s?.switch_off?.by];
   switch (s?.state) {
@@ -97,9 +99,12 @@ export function powerSentence(s) {
         n.minutes != null
           ? ` ${t('pwr.s_cut_left', 'The UPS estimates about {min} more minutes.', { min: minutes(n.minutes) })}`
           : '';
+      if (s.drill) return head;
+      if (!s.switch_off?.ok)
+        return `${head}${left} ${s.switch_off ? t('pwr.s_look_switch', 'Nothing can switch this Kiboto off in a power cut.') : t('upx.unknown_policy', 'Automatic shutdown could not be verified.')}`;
       const then = host
         ? ` ${t('pwr.s_cut_host', '{host} shuts this Kiboto down by its own UPS settings, unless the power comes back first.', { host })}`
-        : ` ${t('pwr.s_cut_rule', 'Kiboto will shut down safely when about {min} minutes are left, unless the power comes back first.', { min: s.rule?.minutes ?? 5 })}`;
+        : ` ${t('upx.cut_limits', 'Kiboto starts shutdown when the first configured limit is reached.')}`;
       return `${head}${left}${then}`;
     }
     case 'shutting':
@@ -148,6 +153,8 @@ export function whenPowerGoes(s) {
       bad: false,
     };
   }
+  if (!s.switch_off)
+    return { line: t('upx.unknown_policy', 'Automatic shutdown could not be verified.'), steps: [], bad: true };
   const blind = (s.checks || []).some((c) => c.id === 'rule' && c.blind);
   const nobody = !s.switch_off?.ok;
   const last = nobody
@@ -240,22 +247,82 @@ export function stateFromReading(ups) {
   if (!ups) return { state: 'none' };
   if (ups.permission_error || ups.unreadable)
     return { state: 'unreadable', reason: ups.permission_error ? 'permission' : '' };
-  const read = upsReading(ups);
-  if (read === 'unreachable') return { state: 'unreadable', reason: 'unreachable' };
-  if (read === 'none' || read === 'unreadable') return { state: read };
-  if (ups.on_battery) return { state: 'cut', numbers: { minutes: ups.time_left_min } };
-  const words = String(ups.status || '')
-    .toUpperCase()
-    .split(/\s+/);
-  if (words.includes('RB'))
-    return { state: 'look', reason: 'battery', checks: [{ id: 'battery', ok: false, replace: true }] };
-  if (words.includes('LB') || (ups.battery_charge_pct != null && ups.battery_charge_pct <= 20))
-    return { state: 'look', reason: 'battery', checks: [] };
-  return {
-    state: 'protected',
-    numbers: { battery_pct: ups.battery_charge_pct, minutes: ups.time_left_min },
-    switch_off: { ok: true },
-  };
+  const { source, state, low, charge, tone } = upsPresentation(ups);
+  if (source === 'unreachable') return { state: 'unreadable', reason: 'unreachable' };
+  if (source === 'none' || source === 'unreadable') return { state: source };
+  const numbers = { battery_pct: charge, minutes: ups.time_left_min };
+  if (source === 'battery') return { state: 'cut', numbers };
+  if (low || tone !== 'ok')
+    return {
+      state: 'look',
+      reason: 'battery',
+      numbers,
+      checks: [{ id: 'battery', ok: false, replace: state === 'replace' }],
+    };
+  return { state: 'protected', numbers };
+}
+
+/** Policy and restart information belong to /api/power. All current readings come from one sample. */
+export function livePowerSummary(ups, policy) {
+  const reading = stateFromReading(ups);
+  const view = upsPresentation(ups);
+  const summary = { ...policy, ...reading, numbers: reading.numbers || {}, reason: reading.reason };
+  if (
+    policy?.drill ||
+    ['by_hand', 'shutting'].includes(policy?.state) ||
+    (policy?.state === 'silent' && ['none', 'unreadable'].includes(reading.state))
+  )
+    return { ...policy, numbers: summary.numbers };
+  // Only the battery check comes from the live reading. Preserve the server's shutdown rule.
+  if (reading.checks && policy?.checks)
+    summary.checks = [...policy.checks.filter((check) => check.id !== 'battery'), ...reading.checks];
+  if (reading.state === 'none' || reading.state === 'unreadable') return summary;
+  if (view.state === 'shutdownRequested')
+    return {
+      ...summary,
+      headline: view.label,
+      description: !policy?.switch_off?.ok
+        ? t('upx.unknown_policy', 'Automatic shutdown could not be verified.')
+        : t('upx.request_hint', 'The UPS has requested shutdown. Kiboto has not confirmed that it has started.'),
+    };
+  if (view.source === 'battery') return summary;
+  if (policy?.switch_off?.ok === false) return { ...summary, state: 'look', reason: 'switch_off' };
+  if (['fault', 'bypass', 'test', 'discharging'].includes(view.state)) {
+    return {
+      ...summary,
+      headline: view.label,
+      description:
+        view.state === 'test'
+          ? t('upx.state_mains', 'On mains power')
+          : t('upx.check_ups', 'Check the UPS before relying on battery backup.'),
+    };
+  }
+  if (view.low || view.state === 'replace') return summary;
+  const charging = ['charging', 'likelyCharging'].includes(view.state);
+  const headline = charging || !policy?.switch_off?.ok ? view.label : powerWord(summary);
+  const description = !policy?.switch_off
+    ? t('upx.unknown_policy', 'Automatic shutdown could not be verified.')
+    : !charging && view.charge != null && view.charge < 100 && (!ups.battery_state || ups.battery_state === 'unknown')
+      ? t('upx.monitor', 'On mains power. The UPS is not reporting whether it’s charging.')
+      : ups.time_left_min != null && charging
+        ? t('upx.reserve', 'The time shown is estimated battery runtime at the current load.')
+        : t('upx.state_mains', 'On mains power');
+  return { ...summary, headline, description };
+}
+
+/** Only update changed text in the live region. Never move focus out of the policy disclosures. */
+export function updatePowerStatus(box, summary) {
+  const state = summary.state;
+  box.dataset.state = LOOK[state] || 'none';
+  box.dataset.power = state;
+  for (const [id, value] of [
+    ['ups-status-icon', ICON[state] || '○'],
+    ['ups-status-word', powerWord(summary)],
+    ['ups-status-sentence', powerSentence(summary)],
+  ]) {
+    const node = box.querySelector('#' + id);
+    if (node && node.textContent !== value) node.textContent = value;
+  }
 }
 
 /**
@@ -266,6 +333,9 @@ export function stateFromReading(ups) {
  */
 export function renderPowerTop(box, s, onAnswer) {
   if (!box) return;
+  const focused = ['.pw-when summary', '.pw-back summary', '[data-back="yes"]', '[data-back="no"]'].find(
+    (selector) => box.querySelector(selector) === document.activeElement
+  );
   const open = {
     when: box.querySelector('.pw-when')?.hasAttribute('open'),
     back: box.querySelector('.pw-back')?.hasAttribute('open'),
@@ -275,7 +345,7 @@ export function renderPowerTop(box, s, onAnswer) {
   box.dataset.power = state;
   const when = whenPowerGoes(s);
   const back = comesBack(s);
-  const nums = powerNumbers(s);
+  const nums = box.closest('.pw-live') ? [] : powerNumbers(s);
   box.innerHTML = `
     <div class="ups-status-main"><span id="ups-status-icon" class="ups-status-icon" aria-hidden="true">${ICON[state] || '○'}</span> <strong id="ups-status-word">${escapeHtml(powerWord(s))}</strong></div>
     <div id="ups-status-sentence" class="pw-sentence">${escapeHtml(powerSentence(s))}</div>
@@ -291,6 +361,7 @@ export function renderPowerTop(box, s, onAnswer) {
           : ''
       }</details>
     <button type="button" id="ups-show-setup" class="btn-pill-toggle ups-show-setup" hidden>${escapeHtml(t('upx.setup_ups', 'Set up a UPS'))}</button>`;
+  if (focused) /** @type {HTMLElement|null} */ (box.querySelector(focused))?.focus({ preventScroll: true });
   box
     .querySelectorAll('[data-back]')
     .forEach((btn) =>
