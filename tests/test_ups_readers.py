@@ -423,6 +423,56 @@ class TestDirectUsb:
         assert ups._HID_UPS_CACHE["vid"] == "051d"
         assert ups._cached_hid_ups()["BCHARGE"] == "77"  # the next poll skips the scan
 
+    def test_reused_hidraw_path_cannot_trigger_a_false_shutdown(self, sysfs, monkeypatch):
+        node = sysfs / "HIDRAW_ROOTS" / "hidraw0" / "device"
+        write(node, uevent="HID_ID=0003:0000051D:00000002\nHID_NAME=APC Back-UPS\n")
+        write(sysfs / "dev", hidraw0="")
+        desc = node / "report_descriptor"
+        desc.write_bytes(bytes.fromhex("05 85 85 01 75 01 95 03 09 d0 09 44 09 45 b1 02"))
+        reports = {1: bytes([1])}
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl(reports))
+        assert ups._query_direct_usb()["STATUS"] == "ONLINE"
+
+        # Same path and model, but AC Present moved from bit 0 to bit 2.
+        desc.write_bytes(bytes.fromhex("05 85 85 01 75 01 95 03 19 44 29 45 09 d0 b1 02"))
+        reports[1] = bytes([4])
+        status = ups._query_direct_usb()["STATUS"]
+        assert ups.ups_state.shutdown_reason(status, None, None, 301, {}) is None
+        assert status == "ONLINE"
+        assert ups._cached_hid_ups()["STATUS"] == "ONLINE"
+        reports[1] = bytes([2])
+        assert ups._query_direct_usb()["STATUS"] == "OB DISCHRG"
+
+    def test_cached_hidraw_requires_current_identity_and_descriptor(self, sysfs, monkeypatch):
+        node = sysfs / "HIDRAW_ROOTS" / "hidraw0" / "device"
+        write(node, uevent="HID_ID=0003:0000051D:00000002\nHID_NAME=APC Back-UPS\n")
+        write(sysfs / "dev", hidraw0="")
+        (node / "report_descriptor").write_bytes(hid_descriptor())
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl({6: bytes([1])}))
+        assert ups._query_direct_usb()["MODEL"] == "APC Back-UPS"
+        write(node, uevent="HID_ID=0003:00000764:00000501\nHID_NAME=CPS UPS\n")
+        assert ups._query_direct_usb()["MODEL"] == "CPS UPS"
+        (node / "report_descriptor").unlink()
+        assert not ups._query_direct_usb()
+        assert not ups._HID_UPS_CACHE
+
+    def test_hidraw_identity_changed_during_scan_is_not_polled(self, sysfs, monkeypatch):
+        node = sysfs / "HIDRAW_ROOTS" / "hidraw0" / "device"
+        write(node, uevent="HID_ID=0003:0000051D:00000002\nHID_NAME=APC Back-UPS\n")
+        write(sysfs / "dev", hidraw0="")
+        (node / "report_descriptor").write_bytes(hid_descriptor())
+        original_open = ups.os.open
+
+        def replace_on_open(path, flags):
+            write(node, uevent="HID_ID=0003:0000046D:00000001\nHID_NAME=Keyboard\n")
+            return original_open(path, flags)
+
+        monkeypatch.setattr(ups.os, "open", replace_on_open)
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl({6: bytes([1])}))
+        monkeypatch.setattr(ups, "_read_hid_reports", lambda *args: pytest.fail("polled the replacement device"))
+        assert ups._query_hidraw_usb_ups() == ({}, None)
+        assert not ups._HID_UPS_CACHE
+
     def test_hidraw_without_permission(self, sysfs, monkeypatch):
         node = sysfs / "HIDRAW_ROOTS" / "hidraw0" / "device"
         write(node, uevent="HID_ID=0003:00000764:00000501\nHID_NAME=CPS UPS\n")

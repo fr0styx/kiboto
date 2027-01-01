@@ -781,22 +781,33 @@ def _read_hid_reports(fd: int, mapping: dict, vid: str, pid: str, hid_name: str)
     return out
 
 
+def _hid_descriptor(node_dir: str, uevent: str) -> bytes:
+    """Check identity after opening the device. Linux can reuse a hidraw number between polls."""
+    if not uevent or _read_text_file(os.path.join(node_dir, "device/uevent")) != uevent:
+        return b""
+    with open(os.path.join(node_dir, "device/report_descriptor"), "rb") as f:
+        return f.read()
+
+
 def _cached_hid_ups() -> dict[str, Any] | None:
-    """Reads the UPS found by the last scan without listing devices or parsing its descriptor again."""
-    c = _HID_UPS_CACHE
-    if not c or fcntl is None or not os.path.exists(c["char"]) or not os.path.isdir(c["node_dir"]):
-        _HID_UPS_CACHE.clear()
+    """Skip scanning and parsing only while the device and its exact report layout still match."""
+    c = _HID_UPS_CACHE.copy()
+    if not c or fcntl is None:
         return None
     try:
         fd = os.open(c["char"], os.O_RDWR | os.O_NONBLOCK)
-    except OSError:
-        _HID_UPS_CACHE.clear()
-        return None
-    try:
-        out = _read_hid_reports(fd, c["mapping"], c["vid"], c["pid"], c["name"])
-    finally:
-        os.close(fd)
-    return out if out.get("STATUS") else None
+        try:
+            # Even the same model can have a different bit layout after a firmware change.
+            if _hid_descriptor(c["node_dir"], c["uevent"]) == c["descriptor"]:
+                out = _read_hid_reports(fd, c["mapping"], c["vid"], c["pid"], c["name"])
+                if out.get("STATUS"):
+                    return out
+        finally:
+            os.close(fd)
+    except (OSError, UnicodeError) as e:
+        logger.debug("[Direct USB] cached hidraw device unavailable: %s", e)
+    _HID_UPS_CACHE.clear()
+    return None
 
 
 def _read_text_file(path: str) -> str:
@@ -888,19 +899,18 @@ def _query_hidraw_usb_ups() -> tuple[dict[str, Any], dict[str, Any] | None]:
         try:
             for node in sorted(os.listdir(root)):
                 node_dir = os.path.join(root, node)
-                uevent_file = os.path.join(node_dir, "device/uevent")
-                if not os.path.isfile(uevent_file):
+                uevent = _read_text_file(os.path.join(node_dir, "device/uevent"))
+                if not uevent:
                     continue
                 vid, pid, hid_name = "", "", ""
-                with open(uevent_file) as f:
-                    for line in f:
-                        if line.startswith("HID_ID="):
-                            parts = line.strip().split("=")[1].split(":")
-                            if len(parts) >= 3:
-                                vid = parts[1].lstrip("0").lower().zfill(4)
-                                pid = parts[2].lstrip("0").lower().zfill(4)
-                        elif line.startswith("HID_NAME="):
-                            hid_name = line.strip().split("=", 1)[1].strip()
+                for line in uevent.splitlines():
+                    if line.startswith("HID_ID="):
+                        parts = line.strip().split("=")[1].split(":")
+                        if len(parts) >= 3:
+                            vid = parts[1].lstrip("0").lower().zfill(4)
+                            pid = parts[2].lstrip("0").lower().zfill(4)
+                    elif line.startswith("HID_NAME="):
+                        hid_name = line.strip().split("=", 1)[1].strip()
                 is_ups = vid in KNOWN_UPS_VENDORS or any(
                     k in hid_name.lower()
                     for k in ("ups", "power", "battery", "wallecube", "open", "apc", "cyberpower", "eaton", "tripp")
@@ -932,13 +942,22 @@ def _query_hidraw_usb_ups() -> tuple[dict[str, Any], dict[str, Any] | None]:
                         ignored("ups.query_direct_usb.open")
                 if fd is not None:
                     try:
-                        with open(desc_file, "rb") as df:
-                            mapping = _parse_hid_report_descriptor(df.read())
+                        descriptor = _hid_descriptor(node_dir, uevent)
+                        if not descriptor:
+                            continue
+                        mapping = _parse_hid_report_descriptor(descriptor)
                         out = _read_hid_reports(fd, mapping, vid, pid, hid_name)
                         if not out:
                             continue
                         _HID_UPS_CACHE.update(
-                            node_dir=node_dir, char=c_path, vid=vid, pid=pid, name=hid_name, mapping=mapping
+                            node_dir=node_dir,
+                            char=c_path,
+                            vid=vid,
+                            pid=pid,
+                            name=hid_name,
+                            uevent=uevent,
+                            descriptor=descriptor,
+                            mapping=mapping,
                         )
                         return out, None
                     finally:
