@@ -1141,12 +1141,11 @@ export function updateHardwareTelemetry(s) {
       upsPill.classList.remove('hidden');
       const { charge, tone } = reading;
       const cut = upsState === 'battery';
-      const short = upsBadge(reading);
       const said = upsDescription(reading);
       if (upsText) {
-        if (charge === null) upsText.textContent = short;
+        if (charge === null) upsText.textContent = upsBadge(reading);
         else if (reading.state === upsState) upsText.textContent = `${cut ? '⚡ ' : ''}${charge}%`;
-        else upsText.textContent = `${cut ? '⚡ ' : ''}${short} ${charge}%`;
+        else upsText.textContent = `${cut ? '⚡ ' : ''}${reading.label} ${charge}%`;
       }
       upsPill.removeAttribute('data-i18n-title'); // a later language pass must not write "Open Power" back
       upsPill.title = charge != null ? `${said} (${charge}%)` : said;

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { observeUpsReading, upsPresentation, upsReading } from '../ups-reading.js';
+import { hardwareLine } from '../components/management/overview-tiles.js';
 import { drawUpsWidget } from '../components/ups-widget.js';
 import { updateHardwareTelemetry } from '../components/dashboard.js';
 import { renderCoolingHardwareCard } from '../components/monitor-app/monitor-app.js';
@@ -117,6 +118,14 @@ it('keeps the header, widget and Monitor in step and removes stale numbers', () 
   expect(show({ ...mains, status: 'OB LB' })).toContain('On battery · Low battery');
   expect(text('topbar-ups-text')).toBe('⚡ Low battery 43%');
   expect(document.getElementById('widget-ups-gauge')?.dataset.upsTone).toBe('crit');
+  for (const status of ['OL LB', 'OB LB']) {
+    const ups = { ...mains, status, battery_charge_pct: null };
+    show(ups);
+    const label = status === 'OB LB' ? 'ON BATT · Low battery' : 'Low battery';
+    expect(text('topbar-ups-text')).toBe(label);
+    expect(text('w-ups-badge')).toBe(label);
+    expect(hardwareLine({ ups })).toContain(status === 'OB LB' ? 'On battery · Low battery' : 'Low battery');
+  }
   const stale = show({ ...mains, stale: true });
   expect(stale).toContain('No reading');
   expect(stale).not.toMatch(/43%|18 W|26 min/);

@@ -295,6 +295,71 @@ describe('live power transitions', () => {
     expect(powerSentence(fsd)).not.toContain('closing your apps');
   });
 
+  it('keeps an urgent server decision visible even if telemetry is earlier or missing', () => {
+    for (const state of ['shutting', 'by_hand']) {
+      for (const sample of [mains, { unreachable: true }, { available: false }, { ...cut, stale: true }]) {
+        const summary = livePowerSummary(sample, { ...policy, state });
+        expect(summary.state).toBe(state);
+        expect(powerWord(summary)).toBe(state === 'by_hand' ? 'Shut this Kiboto down by hand' : 'Shutting down');
+      }
+    }
+  });
+
+  it('keeps a manual shutdown warning over a failed refresh until the server clears it', async () => {
+    document.body.innerHTML = '<div id="ups-status-line"></div>';
+    const urgent = { ...policy, state: 'by_hand', switch_off: { by: 'unraid', ok: false } };
+    const answers = [urgent, null, policy];
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/ups') return mains;
+      if (url !== '/api/power') return {};
+      const answer = answers.shift();
+      if (!answer) throw new Error('connection lost');
+      return answer;
+    });
+    for (const expected of ['by_hand', 'by_hand', 'protected']) {
+      await fetchAndRenderUpsTelemetry();
+      expect(document.getElementById('ups-status-line')?.dataset.power).toBe(expected);
+    }
+    expect(needsPowerRefresh(mains, mains, urgent, 1000, 2000)).toBe(false);
+    expect(needsPowerRefresh(mains, mains, urgent, 1000, 31000)).toBe(true);
+  });
+
+  it('refreshes on a hardware warning even when both readings already look low', () => {
+    const server = { ...policy, state: 'cut', rule: { ...RULE, battery_pct: 10 } };
+    const before = { ...cut, battery_charge_pct: 18 };
+    for (const after of [
+      { ...before, status: 'OB LB' },
+      { ...before, battery_low: true },
+    ]) {
+      expect(needsPowerRefresh(before, after, server, 1000, 2000)).toBe(true);
+      expect(needsPowerRefresh(after, after, server, 2000, 3000)).toBe(false);
+      expect(needsPowerRefresh(after, before, server, 3000, 4000)).toBe(true);
+    }
+  });
+
+  it('keeps the fallback timer and only replaces the battery check', () => {
+    const checks = [
+      { id: 'battery', ok: true },
+      { id: 'rule', blind: true },
+    ];
+    const summary = livePowerSummary({ available: true, status: 'OL RB' }, { ...policy, checks });
+    expect(powerSentence(summary)).toContain('replacing');
+    expect(whenPowerGoes(summary).steps[1]).toContain('10 minutes on battery');
+    expect(summary.checks.filter((c) => c.id === 'battery')).toHaveLength(1);
+    expect(checks[0].ok).toBe(true);
+  });
+
+  it.each(['unraid', 'truenas'])('never promises host shutdown when %s cannot switch off', async (by) => {
+    document.body.innerHTML = '<div id="ups-status-line"></div><p id="ups-host-policy"></p><p id="ups-rule-intro"></p>';
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url === '/api/ups' ? mains : { ...policy, switch_off: { by, ok: false } }
+    );
+    await fetchAndRenderUpsTelemetry();
+    expect(document.getElementById('ups-host-policy')?.textContent).toContain('Nothing can switch');
+    expect(document.getElementById('ups-rule-intro')?.hidden).toBe(true);
+    expect(document.body.textContent).not.toContain('controls shutdown');
+  });
+
   it('preserves authoritative shutdown and connection warnings without inventing a charging state', () => {
     for (const state of ['shutting', 'by_hand']) expect(livePowerSummary(cut, { ...policy, state }).state).toBe(state);
     expect(livePowerSummary({ available: false }, { state: 'silent' }).state).toBe('silent');

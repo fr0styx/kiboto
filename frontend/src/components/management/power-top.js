@@ -269,10 +269,13 @@ export function livePowerSummary(ups, policy) {
   const summary = { ...policy, ...reading, numbers: reading.numbers || {}, reason: reading.reason };
   if (
     policy?.drill ||
-    (view.source === 'battery' && ['by_hand', 'shutting'].includes(policy?.state)) ||
+    ['by_hand', 'shutting'].includes(policy?.state) ||
     (policy?.state === 'silent' && ['none', 'unreadable'].includes(reading.state))
   )
     return { ...policy, numbers: summary.numbers };
+  // Only the battery check comes from the live reading. Preserve the server's shutdown rule.
+  if (reading.checks && policy?.checks)
+    summary.checks = [...policy.checks.filter((check) => check.id !== 'battery'), ...reading.checks];
   if (reading.state === 'none' || reading.state === 'unreadable') return summary;
   if (view.state === 'shutdownRequested')
     return {

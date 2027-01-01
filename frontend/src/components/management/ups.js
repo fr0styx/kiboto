@@ -39,8 +39,10 @@ let request = 0;
 export function needsPowerRefresh(previous, ups, policy, lastCheck, now) {
   const before = upsPresentation(previous);
   const view = upsPresentation(ups);
-  if (before.source !== view.source || before.low !== view.low) return true;
-  if (view.source !== 'battery' || ['shutting', 'by_hand'].includes(policy?.state)) return false;
+  // The UPS's low flag can arrive after the gauge already crossed its visual threshold.
+  if (before.source !== view.source || before.low !== view.low || before.flaggedLow !== view.flaggedLow) return true;
+  if (['shutting', 'by_hand'].includes(policy?.state)) return now - lastCheck >= 30000;
+  if (view.source !== 'battery') return false;
   const rule = policy?.rule;
   const crossed = (a, b, limit) => b != null && b <= limit && (a == null || a > limit);
   if (
@@ -300,7 +302,7 @@ async function renderPowerSummary(ups, id) {
   const latest = samples.get(box) || ups;
   const policy = asked?.state
     ? asked
-    : upsReading(latest) === 'battery' && ['shutting', 'by_hand'].includes(policies.get(box)?.state)
+    : ['shutting', 'by_hand'].includes(policies.get(box)?.state)
       ? policies.get(box)
       : null;
   policies.set(box, policy);
@@ -308,15 +310,22 @@ async function renderPowerSummary(ups, id) {
   const owner = { unraid: 'Unraid', truenas: 'TrueNAS' }[policy?.switch_off?.by];
   const policyEl = document.getElementById('mgmt-ups-policy');
   if (policyEl) policyEl.textContent = policy?.switch_off?.ok ? owner || 'Kiboto' : '—';
+  const policyHint = !policy?.switch_off
+    ? t('upx.unknown_policy', 'Automatic shutdown could not be verified.')
+    : !policy.switch_off.ok
+      ? t('pwr.s_look_switch', 'Nothing can switch this Kiboto off in a power cut.')
+      : owner
+        ? t('upx.host_policy', '{host} controls shutdown. These limits tell Kiboto when to close apps.', {
+            host: owner,
+          })
+        : '';
   const hint = document.getElementById('ups-host-policy');
   if (hint) {
-    hint.hidden = !owner;
-    hint.textContent = owner
-      ? t('upx.host_policy', '{host} controls shutdown. These limits tell Kiboto when to close apps.', { host: owner })
-      : '';
+    hint.hidden = !policyHint;
+    hint.textContent = policyHint;
   }
   const intro = document.getElementById('ups-rule-intro');
-  if (intro) intro.hidden = Boolean(owner);
+  if (intro) intro.hidden = Boolean(policyHint);
   renderPowerTop(
     box,
     summary,

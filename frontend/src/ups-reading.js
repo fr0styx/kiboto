@@ -65,7 +65,7 @@ export function upsPresentation(ups) {
   const status = ups?.status || '';
   const flaggedLow = ups?.battery_low || /\b(LB|LOW ?BATT(?:ERY)?)\b/i.test(status);
   const low = readable && (flaggedLow || (charge !== null && charge <= 20));
-  const show = (state, label, tone) => ({ source, state, label, tone, charge, low });
+  const show = (state, label, tone) => ({ source, state, label, tone, charge, low, flaggedLow });
   if (source === 'none') return show(source, t('upx.no_ups_short', 'No UPS'), 'muted');
   if (!readable) return show(source, t('upx.no_reading', 'No reading'), 'warn');
   if (/\b(FSD|SHUTTING DOWN)\b/i.test(status))
@@ -96,8 +96,11 @@ export function upsPresentation(ups) {
 }
 
 /** Preserve familiar short badges for the two ordinary readings. */
-export function upsBadge({ state, label }) {
-  if (state === 'battery') return t('wid.ups_on_batt', 'ON BATT');
+export function upsBadge({ source, state, label }) {
+  if (source === 'battery') {
+    const cut = t('wid.ups_on_batt', 'ON BATT');
+    return state === 'battery' ? cut : [cut, label].join(' · ');
+  }
   if (state === 'mains') return t('wid.ups_online', 'ONLINE');
   return label;
 }

@@ -5,7 +5,7 @@
  * (settings-home.js). Getting started left the Overview (setcv-a): System › Restart or shut down
  * and the desktop open it.
  */
-import { upsPresentation } from '../../ups-reading.js';
+import { upsDescription, upsPresentation } from '../../ups-reading.js';
 import { KibotoEventBus } from '../../event-bus.js';
 import { formatDateTime, formatPercent } from '../../format.js';
 import { t } from '../../i18n.js';
@@ -71,7 +71,9 @@ export function backupLine(p) {
 
 /** "UPS 100 % · Quiet · 34 °C": the UPS's charge and, where Kiboto drives the fans, how they run. */
 export function hardwareLine(stats) {
-  const { charge: pct, state: mode, label } = upsPresentation(stats?.ups);
+  const reading = upsPresentation(stats?.ups);
+  const { charge: pct, source, state: mode } = reading;
+  const label = source === 'battery' && mode !== source ? upsDescription(reading) : reading.label;
   return [
     pct != null ? t('setcv.ups_pct', 'UPS {pct}', { pct: formatPercent(pct) }) : '',
     ['none', 'mains'].includes(mode) ? '' : label,
