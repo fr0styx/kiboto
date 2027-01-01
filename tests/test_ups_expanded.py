@@ -255,9 +255,9 @@ def test_parse_hid_report_descriptor():
     )
     mapping = _parse_hid_report_descriptor(sample_desc)
     assert (0x85, 0x66) in mapping
-    assert mapping[(0x85, 0x66)] == (1, 8, 1)  # (report_id, report_size, report_count)
+    assert mapping[(0x85, 0x66)] == (1, 8, 0)  # (report_id, report_size, bit_offset)
     assert (0x85, 0x68) in mapping
-    assert mapping[(0x85, 0x68)] == (2, 16, 1)
+    assert mapping[(0x85, 0x68)] == (2, 16, 0)
 
 
 @patch("backend.hardware.ups._query_direct_usb")

@@ -37,6 +37,14 @@ def cfg(tmp_path, monkeypatch):
     ns._LOGINS.clear()
 
 
+def test_incomplete_source_is_stale_and_discharge_does_not_mean_charging():
+    assert ns.ups_vars({**ON_MAINS, "power_state": "unknown"}) == {}
+    assert ns.ups_vars({**ON_MAINS, "power_state": "online", "status": "OL COMMLOST"}) == {}
+    assert ns.ups_vars({**ON_MAINS, "status": "DISCHARGING"}) == {}
+    assert ns.ups_vars({**ON_MAINS, "status": "OL DISCHARGING"})["ups.status"] == "OL"
+    assert ns.ups_vars({**ON_MAINS, "status": "OL CHRG"})["ups.status"] == "OL CHRG"
+
+
 def test_ups_vars():
     v = ns.ups_vars(ON_MAINS)
     assert v["ups.status"] == "OL CHRG" and v["battery.charge"] == "88" and v["battery.runtime"] == "2550"

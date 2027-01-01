@@ -684,6 +684,9 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
     # unplugged" are not "on battery"
     state = ups_state.power_state(status)
     drill = is_simulation_active()
+    if state == ups_state.UNKNOWN and not drill:
+        _ups_fell_silent(now)
+        return
     is_on_batt = state == ups_state.ON_BATTERY or drill
     is_online = state == ups_state.ONLINE and not drill
 

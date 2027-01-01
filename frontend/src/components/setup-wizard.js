@@ -16,7 +16,7 @@ import { zoneCatalog } from '../time-zones.js';
 import { currentLocale } from '../format.js';
 import { getLanguage, loadTexts, t } from '../i18n.js';
 import { announceA11y } from '../a11y.js';
-import { upsReading } from '../ups-reading.js';
+import { upsDescription, upsPresentation } from '../ups-reading.js';
 
 await loadTexts('setup');
 
@@ -991,24 +991,17 @@ export function openSetupWizard(stats = null, forced = false) {
     const upsText = document.getElementById('setup-ups-text');
     if (upsBadge && upsText) {
       const ups = currentStats?.ups;
-      const state = upsReading(ups);
-      const charge = ups?.battery_charge_pct != null ? ` - ${ups.battery_charge_pct}%` : '';
-      const [said, color] = {
-        mains: [
-          `${t('setup.ups_detected', 'UPS online & monitored')} (${ups?.model || ups?.ups_name || 'NUT'})${charge}`,
-          'var(--ok2, #4ade80)',
-        ],
-        battery: [t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.'), 'var(--warn)'],
-        unreachable: [
-          t('upx.say_unreachable', 'Kiboto cannot reach your UPS. Check its cable or connection.'),
-          'var(--warn)',
-        ],
-        unreadable: [t('upx.say_unreadable', 'A UPS was found, but Kiboto cannot read it.'), 'var(--warn)'],
-        none: [
-          t('setup.ups_none', 'No UPS detected. You can configure a NUT host later in Settings.'),
-          'var(--muted, #95a8ab)',
-        ],
-      }[state];
+      const reading = upsPresentation(ups);
+      const charge = reading.charge !== null ? ` - ${reading.charge}%` : '';
+      const color = reading.tone === 'ok' ? 'var(--ok2)' : `var(--${reading.tone})`;
+      let said = upsDescription(reading);
+      if (reading.state === 'none') {
+        said = t('setup.ups_none', 'No UPS detected. You can configure a NUT host later in Settings.');
+      } else if (reading.state === 'mains') {
+        said = `${t('setup.ups_detected', 'UPS online & monitored')} (${ups?.model || ups?.ups_name || 'NUT'})${charge}`;
+      } else if (reading.state !== reading.source) {
+        said += charge;
+      }
       upsBadge.style.background = color;
       upsText.removeAttribute('data-i18n'); // a later language pass must not write "No UPS detected" back
       upsText.textContent = said;

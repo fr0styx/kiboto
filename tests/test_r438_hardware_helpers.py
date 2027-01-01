@@ -82,6 +82,7 @@ def test_ups_direct_usb_layer_helpers(monkeypatch, tmp_path):
     ups_dir = psy_root / "hidpp_ups"
     ups_dir.mkdir(parents=True)
     (ups_dir / "type").write_text("UPS\n")
+    (ups_dir / "online").write_text("0\n")
     (ups_dir / "capacity").write_text("88\n")
     (ups_dir / "status").write_text("Discharging\n")
     (ups_dir / "voltage_now").write_text("12500000\n")

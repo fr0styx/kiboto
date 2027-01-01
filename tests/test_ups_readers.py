@@ -78,6 +78,7 @@ def nut_responder(ups_name="myups", vars_=None, list_ups=None, unknown_first=Fal
 
 NUT_VARS = {
     "battery.charge": "87",
+    "battery.charger.status": "charging",
     "battery.runtime": "1800",
     "ups.load": "23",
     "input.voltage": "231.0",
@@ -92,6 +93,8 @@ NUT_VARS = {
     "ups.model": "Back-UPS 900",
     "ups.mfr": "APC",
     "ups.realpower.nominal": "540",
+    "ups.power.nominal": "900",
+    "ups.load.nominal": "500",
     "battery.temperature": "29",
     "input.frequency": "50.0",
 }
@@ -107,6 +110,7 @@ class TestNutSocket:
         assert out["BCHARGE"] == "87" and out["TIMELEFT"] == "30.0" and out["LOADPCT"] == "23"
         assert out["LINEV"] == "231.0" and out["STATUS"] == "OL CHRG" and out["MODEL"] == "Back-UPS 900"
         assert out["NOMPOWER"] == "540" and out["ITEMP"] == "29" and out["LINEFREQ"] == "50.0"
+        assert out["CHARGER"] == "charging"
         assert srv.received[:2] == ["USERNAME mon", "PASSWORD pw"]
 
     def test_discovers_the_ups_name(self):
@@ -166,6 +170,7 @@ class TestCommandLineTools:
         text = "\n".join(f"{k}: {v}" for k, v in NUT_VARS.items()) + "\nbattery.runtime.low: x\n"
         calls = self.fake_run(monkeypatch, text)
         out = ups._query_nut_cli("myups")
+        assert out["CHARGER"] == "charging" and out["NOMPOWER"] == "540" and out["LOADPCT"] == "23"
         assert out["BCHARGE"] == "87" and out["MFR"] == "APC" and calls[-1] == ["upsc", "myups"]
 
     def test_apcaccess(self, monkeypatch):
@@ -204,26 +209,26 @@ def test_docker_gateway(tmp_path, monkeypatch):
 
 
 def hid_descriptor():
-    """A HID descriptor with RemainingCapacity, RunTimeToEmpty, Voltage, PercentLoad, Current, ACPresent,
-    Discharging and Charging as feature reports 1..8."""
+    """Eight independent feature reports, including a test result that must never become amps."""
     out = bytearray()
     items = [
-        (0x85, 0x66),
-        (0x85, 0x68),
-        (0x84, 0x30),
-        (0x84, 0x24),
-        (0x84, 0x58),
-        (0x84, 0xD0),
-        (0x84, 0xD2),
-        (0x84, 0xD1),
+        (0x85, 0x66, 8),  # RemainingCapacity
+        (0x85, 0x68, 16),  # RunTimeToEmpty
+        (0x84, 0x30, 16),  # Voltage
+        (0x84, 0x35, 8),  # PercentLoad
+        (0x84, 0x58, 16),  # Test
+        (0x85, 0xD0, 1),  # ACPresent
+        (0x85, 0x45, 1),  # Discharging
+        (0x85, 0x44, 1),  # Charging
     ]
-    for rid, (page, usage) in enumerate(items, start=1):
-        out += bytes([0x05, page])  # Usage Page
-        out += bytes([0x85, rid])  # Report ID
-        out += bytes([0x75, 16, 0x95, 1])  # Report Size 16, Count 1
-        out += bytes([0x09, usage])  # Usage
-        out += bytes([0xB1, 0x02])  # Feature
-    out += bytes([0xFE, 0x00, 0x00, 0x00])  # a long item is skipped
+    for rid, (page, usage, size) in enumerate(items, start=1):
+        out += bytes([0x05, page])
+        if rid == 3:
+            out += bytes.fromhex("09 1a a1 02")  # Input collection
+        out += bytes([0x85, rid, 0x75, size, 0x95, 1, 0x09, usage, 0xB1, 2])
+        if rid == 3:
+            out += bytes([0xC0])
+    out += bytes([0xFE, 0x00, 0x00])  # a long item is skipped
     return bytes(out)
 
 
@@ -236,18 +241,20 @@ class FakeIoctl:
         if rid not in self.reports:
             raise OSError("no report")
         data = self.reports[rid]
-        buf[1 : 1 + len(data)] = data
+        start = 1 if rid else 0
+        buf[start : start + len(data)] = data
+        return start + len(data)
 
 
 class TestHid:
     def test_descriptor_mapping(self):
         mapping = ups._parse_hid_report_descriptor(hid_descriptor())
-        assert mapping[(0x85, 0x66)] == (1, 16, 1) and mapping[(0x84, 0xD1)] == (8, 16, 1)
+        assert mapping[(0x85, 0x66)] == (1, 8, 0) and mapping[(0x85, 0x44)] == (8, 1, 0)
 
     def test_reads_the_reports(self, monkeypatch):
         reports = {
             1: bytes([88]),
-            2: bytes([0, 0x08, 0x07]),
+            2: bytes([0x08, 0x07]),
             3: bytes([0xE6, 0x00]),
             4: bytes([31]),
             5: bytes([0xD0, 0x07]),
@@ -258,12 +265,62 @@ class TestHid:
         monkeypatch.setattr(ups, "fcntl", FakeIoctl(reports))
         out = ups._read_hid_reports(3, ups._parse_hid_report_descriptor(hid_descriptor()), "051d", "0002", "Back-UPS")
         assert out["BCHARGE"] == "88" and out["LINEV"] == "230" and out["LOADPCT"] == "31"
-        assert out["OUTCURR"] == "2.0" and out["STATUS"] == "ONLINE CHRG" and out["MFR"].startswith("American Power")
+        assert "OUTCURR" not in out and out["TIMELEFT"] == "30.0"
+        assert out["STATUS"] == "ONLINE CHRG" and out["MFR"].startswith("American Power")
+
+    @pytest.mark.parametrize("reports", [{6: b"\0", 8: b"\0"}, {6: b"\0", 7: b"\1"}])
+    def test_incomplete_flags_cannot_start_outage(self, monkeypatch, reports):
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl({1: b"X", **reports}))
+        out = ups._read_hid_reports(3, ups._parse_hid_report_descriptor(hid_descriptor()), "051d", "0002", "")
+        assert ups.ups_state.power_state(out["STATUS"]) == "unknown"
 
     def test_on_battery(self, monkeypatch):
-        monkeypatch.setattr(ups, "fcntl", FakeIoctl({6: bytes([0]), 7: bytes([1])}))
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl({6: bytes([0]), 7: bytes([1]), 8: bytes([0])}))
         out = ups._read_hid_reports(3, ups._parse_hid_report_descriptor(hid_descriptor()), "0000", "0000", "")
-        assert out["STATUS"] == "OB" and out["MODEL"] == "USB HID UPS"
+        assert out["STATUS"] == "OB DISCHRG" and out["MODEL"] == "USB HID UPS"
+
+    @pytest.mark.parametrize(
+        ("flags", "source", "activity"),
+        [
+            (0b000, "unknown", "idle"),  # standby
+            (0b011, "online", "charging"),
+            (0b100, "on_battery", "discharging"),
+            (0b101, "online", "discharging"),  # a test on mains
+            (0b001, "online", "idle"),
+            (0b010, "unknown", "charging"),  # conflicting AC and charger
+            (0b111, "online", "unknown"),
+        ],
+    )
+    def test_packed_status_and_shared_runtime(self, monkeypatch, flags, source, activity):
+        desc = bytes.fromhex(
+            "05 85 85 01 75 08 95 01 09 66 b1 02 "  # capacity, then runtime in one report
+            "75 10 09 68 b1 02 "
+            "85 02 75 08 09 44 81 02 "  # Input item on same ID, unrelated
+            "75 05 b1 01 "  # 5 bits of padding before ACPresent, Charging, Discharging
+            "75 01 95 03 09 d0 09 44 09 45 b1 02"
+        )
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl({1: bytes([19, 0x84, 0x03]), 2: bytes([(flags << 5) | 6])}))
+        raw = ups._read_hid_reports(3, ups._parse_hid_report_descriptor(desc), "051d", "0002", "Back-UPS")
+        reading = ups._format_ups_reading(raw, "direct_usb_hid", {}, "usb_hid")
+        assert reading["power_state"] == source and reading["battery_state"] == activity
+        assert reading["battery_charge_pct"] == 19 and reading["time_left_min"] == 15
+        assert reading["output_amps"] is None and reading["power_watts"] is None
+        assert reading["line_volts"] is None
+        assert bool(ups.ups_state.shutdown_reason(raw["STATUS"], 19, 15, 0, {})) == (source == "on_battery")
+
+    def test_truncated_or_absent_source_is_not_an_outage_or_mains(self, monkeypatch):
+        mapping = ups._parse_hid_report_descriptor(hid_descriptor())
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl({1: bytes([43]), 6: b""}))
+        raw = ups._read_hid_reports(3, mapping, "051d", "0002", "")
+        assert raw["STATUS"] == "UNKNOWN" and raw["BCHARGE"] == "43"
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl({}))
+        assert not ups._read_hid_reports(3, mapping, "051d", "0002", "")
+
+    def test_unnumbered_status_and_warnings(self, monkeypatch):
+        desc = bytes.fromhex("05 84 75 01 95 01 a4 05 85 09 d0 b1 02 09 4b b1 02 b4 09 65 b1 02")
+        monkeypatch.setattr(ups, "fcntl", FakeIoctl({0: bytes([7])}))
+        raw = ups._read_hid_reports(3, ups._parse_hid_report_descriptor(desc), "", "", "")
+        assert raw["STATUS"] == "ONLINE RB OVER"
 
 
 @pytest.fixture
@@ -288,6 +345,7 @@ class TestDirectUsb:
             type="UPS",
             capacity="64",
             status="Discharging",
+            online="0",
             voltage_now="13500000",
             current_now="-1500000",
             power_now="20000000",
@@ -297,11 +355,34 @@ class TestDirectUsb:
         )
         out = ups._query_direct_usb()
         assert out["BCHARGE"] == "64" and out["STATUS"] == "OB" and out["BATTV"] == "13.5"
-        assert out["OUTCURR"] == "1.5" and out["REALPOWER"] == "20.0" and out["TIMELEFT"] == "15.0"
+        assert out["BATTCURR"] == "-1.5" and out["BATTPOWER"] == "20.0" and out["TIMELEFT"] == "15.0"
+        assert "OUTCURR" not in out and "REALPOWER" not in out and "OUTV" not in out
         assert out["PROTOCOL"] == "direct_usb_sysfs"
 
+    @pytest.mark.parametrize(
+        ("status", "online", "source", "activity"),
+        [
+            ("Charging", "1", "online", "charging"),
+            ("Not charging", "1", "online", "idle"),
+            ("Full", "1", "online", "idle"),
+            ("Charging", "0", "unknown", "charging"),
+            ("Discharging", "1", "online", "discharging"),
+            ("Unknown", "0", "unknown", "unknown"),
+            ("Unknown", "", "unknown", "unknown"),
+            ("Discharging", "", "unknown", "discharging"),
+            ("Charging", "", "unknown", "charging"),
+        ],
+    )
+    def test_power_supply_activity(self, sysfs, status, online, source, activity):
+        write(sysfs / "PSY_ROOTS" / "ups0", type="UPS", capacity="43", status=status, online=online)
+        reading = ups._format_ups_reading(ups._query_direct_usb(), "direct_usb_sysfs", {}, "usb_hid")
+        assert reading["power_state"] == source and reading["battery_state"] == activity
+
     def test_power_supply_online_flag(self, sysfs):
-        write(sysfs / "PSY_ROOTS" / "battery0", capacity="99", online="1")
+        write(sysfs / "PSY_ROOTS" / "battery0", type="Battery", capacity="99", online="0", status="Discharging")
+        assert not ups._query_direct_usb()
+        write(sysfs / "PSY_ROOTS" / "ups0", type="UPS", capacity="41", status="Charging")
+        write(sysfs / "PSY_ROOTS" / "ups1", type="UPS", capacity="92", online="1")
         assert ups._query_direct_usb()["STATUS"] == "ONLINE"
 
     def test_hidraw_device(self, sysfs, monkeypatch):
@@ -458,3 +539,43 @@ def test_nut_files_the_web_user_cannot_read_are_skipped_quietly(tmp_path, monkey
     monkeypatch.setattr(ups.os, "access", lambda path, mode: False)
     assert ups._detect_host_nut_config([str(tmp_path)]) is None
     assert "PermissionError" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "charger", "expected"),
+    [
+        ("OL", "charging", "charging"),
+        ("OL", "floating", "idle"),
+        ("OL", "resting", "idle"),
+        ("OL CHRG LB", None, "charging"),
+        ("OL DISCHRG", None, "discharging"),
+        ("ONBATT", "discharging", "discharging"),
+        ("OB CHRG", None, "unknown"),
+        ("OL NOBATT CHRG", None, "unknown"),
+        ("ONLINE", None, "unknown"),
+        ("ONLINE", "unknown", "unknown"),
+    ],
+)
+def test_reported_battery_activity(status, charger, expected):
+    raw = {"STATUS": status, "CHARGER": charger, "BCHARGE": "43"}
+    assert ups._format_ups_reading(raw, "nut_socket", {}, "nut")["battery_state"] == expected
+
+
+def test_do_not_estimate_watts_from_mains_voltage_current_or_va():
+    raw = {"STATUS": "ONLINE", "LOADPCT": "2", "LINEV": "229.4", "OUTCURR": "6", "APPARENTPOWER": "1376.4"}
+    reading = ups._format_ups_reading(raw, "nut_socket", {}, "nut")
+    assert reading["load_pct"] == 2 and reading["power_watts"] is None
+    assert reading["output_volts"] is None and not reading["power_watts_estimated"]
+    raw["NOMPOWER"] = "900"
+    reading = ups._format_ups_reading(raw, "nut_socket", {}, "nut")
+    assert reading["power_watts"] == 18 and reading["power_watts_estimated"]
+    raw["REALPOWER"] = "17"
+    reading = ups._format_ups_reading(raw, "nut_socket", {}, "nut")
+    assert reading["power_watts"] == 17 and not reading["power_watts_estimated"]
+
+
+def test_ac_model_name_containing_dc_model_number_does_not_imply_watts():
+    data = ups._format_ups_reading(
+        {"MODEL": "AC W1800", "OUTV": "220", "OUTCURR": "6", "LOADPCT": "2"}, "nut_socket", {}, "nut"
+    )
+    assert data["power_watts"] is None and data["nominal_power_watts"] is None

@@ -26,6 +26,7 @@ from typing import Any
 
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
+from backend.hardware import ups_state
 
 SETTINGS_FILE = os.path.join(DATA_DIR, "nut_server.json")
 UPS_NAME = "ups"
@@ -123,13 +124,20 @@ def ups_vars(status: dict[str, Any], fsd: bool = False) -> dict[str, str]:
     """NUT variables from Kiboto's UPS reading (hardware/ups.read_ups_status)."""
     if not status.get("available"):
         return {}
-    flags = ["OB" if status.get("on_battery") else "OL"]
+    source = status.get("power_state") or ups_state.power_state(status.get("status"))
+    if source == ups_state.UNKNOWN or (
+        status.get("status") and ups_state.power_state(status["status"]) == ups_state.UNKNOWN
+    ):
+        return {}  # the protocol returns DATA-STALE, never a guessed OL
+    on_battery = source == ups_state.ON_BATTERY or bool(status.get("on_battery"))
+    flags = ["OB" if on_battery else "OL"]
     charge, left = _float(status.get("battery_charge_pct")), _float(status.get("time_left_min"))
     low_charge = charge is not None and charge <= (_float(status.get("policy_threshold_batt")) or 20)
     low_time = left is not None and left <= (_float(status.get("policy_threshold_runtime")) or 5)
-    if status.get("on_battery") and (low_charge or low_time):
+    if on_battery and (low_charge or low_time or status.get("battery_low")):
         flags.append("LB")
-    if "CHARG" in str(status.get("status") or "").upper() and not status.get("on_battery"):
+    activity = status.get("battery_state") or ups_state.battery_state(status.get("status"))
+    if activity == "charging" and not on_battery:
         flags.append("CHRG")
     if fsd:
         flags.insert(0, "FSD")

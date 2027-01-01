@@ -158,7 +158,7 @@ describe('SSE drag-pause gate, hidden-window guards & runtime smoothness', () =>
     applyStats({
       name: 'DeskBox',
       cpu: { util: 22, temp: 51 },
-      ups: { available: true, battery_charge_pct: 94 },
+      ups: { available: true, power_state: 'online', battery_charge_pct: 94 },
     });
     // Topbar pill updated, hidden console DOM skipped
     expect(document.getElementById('topbar-ups-text')?.textContent).toBe('94%');

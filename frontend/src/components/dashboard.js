@@ -25,7 +25,7 @@ import {
 } from './desktop-theme.js';
 import { formatFixed } from '../format.js';
 import { addLateIcons } from '../icons/late-icons.js';
-import { upsReading } from '../ups-reading.js';
+import { observeUpsReading, upsBadge, upsDescription, upsPresentation } from '../ups-reading.js';
 
 addLateIcons(); // the cache and system drives' icon is not in the first load (budgetmv)
 
@@ -1131,43 +1131,30 @@ export function updateHardwareTelemetry(s) {
   const upsText = $('topbar-ups-text');
   const upsDot = $('topbar-ups-dot');
   const ups = s?.ups || {};
-  const upsState = upsReading(ups);
+  observeUpsReading(ups);
+  const reading = upsPresentation(ups);
+  const upsState = reading.source;
   const hasUps = upsState !== 'none'; // one that cannot be read or reached needs a look: it is not hidden
 
   if (upsPill) {
     if (hasUps) {
       upsPill.classList.remove('hidden');
+      const { charge, tone } = reading;
       const cut = upsState === 'battery';
-      const unread = !cut && upsState !== 'mains';
-      // unknown is not 100 % (SET-15), and a UPS that cannot be read has no charge to show beside that
-      const charge = unread ? null : (ups.battery_charge_pct ?? null);
-      // an icon and words, not a dot's colour alone (SET-15, Power B10)
-      const short = unread
-        ? t('upx.no_reading', 'No reading')
-        : cut
-          ? t('wid.ups_on_batt', 'ON BATT')
-          : t('wid.ups_online', 'ONLINE');
-      if (upsText) upsText.textContent = charge != null ? `${cut ? '⚡ ' : ''}${charge}%` : short;
-      const said = {
-        battery: t('upx.say_cut', 'Power cut: this Kiboto runs on its battery.'),
-        mains: t('upx.pill_mains', 'On mains power'),
-        unreachable: t('upx.say_unreachable', 'Kiboto cannot reach your UPS. Check its cable or connection.'),
-        unreadable: t('upx.say_unreadable', 'A UPS was found, but Kiboto cannot read it.'),
-      }[upsState];
+      const short = upsBadge(reading);
+      const said = upsDescription(reading);
+      if (upsText) {
+        if (charge === null) upsText.textContent = short;
+        else if (reading.state === upsState) upsText.textContent = `${cut ? '⚡ ' : ''}${charge}%`;
+        else upsText.textContent = `${cut ? '⚡ ' : ''}${short} ${charge}%`;
+      }
       upsPill.removeAttribute('data-i18n-title'); // a later language pass must not write "Open Power" back
       upsPill.title = charge != null ? `${said} (${charge}%)` : said;
       upsPill.setAttribute('aria-label', upsPill.title);
       if (upsDot) {
-        if (cut || unread) {
-          upsDot.style.background = 'var(--warn, #f5a623)';
-          upsDot.style.boxShadow = '0 0 6px var(--warn, #f5a623)';
-        } else if (charge != null && charge <= 20) {
-          upsDot.style.background = 'var(--err, #eb5757)';
-          upsDot.style.boxShadow = '0 0 6px var(--err, #eb5757)';
-        } else {
-          upsDot.style.background = 'var(--ok2, #33cdb8)';
-          upsDot.style.boxShadow = '0 0 6px var(--ok2, #33cdb8)';
-        }
+        const color = tone === 'crit' ? 'var(--crit)' : tone === 'warn' ? 'var(--warn)' : 'var(--ok2)';
+        upsDot.style.background = color;
+        upsDot.style.boxShadow = '0 0 6px ' + color;
       }
       if (!upsPill.dataset.boundClick) {
         upsPill.dataset.boundClick = '1';

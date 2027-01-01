@@ -521,7 +521,9 @@ def _query_nut_socket(
                         elif k_clean == "battery.runtime":
                             with contextlib.suppress(ValueError):
                                 out["TIMELEFT"] = str(round(float(v_clean) / 60, 1))
-                        elif k_clean in ("ups.load", "output.load", "output.power.percent", "ups.load.nominal"):
+                        elif k_clean == "battery.charger.status":
+                            out["CHARGER"] = v_clean
+                        elif k_clean in ("ups.load", "output.load", "output.power.percent"):
                             out["LOADPCT"] = v_clean
                         elif k_clean in ("input.voltage", "ups.input.voltage"):
                             out["LINEV"] = v_clean
@@ -533,7 +535,6 @@ def _query_nut_socket(
                             "output.current",
                             "ups.output.current",
                             "ups.current",
-                            "output.current.nominal",
                         ):
                             out["OUTCURR"] = v_clean
                         elif k_clean in ("battery.current", "ups.battery.current"):
@@ -550,12 +551,7 @@ def _query_nut_socket(
                             out.setdefault("MODEL", v_clean)
                         elif k_clean in ("ups.mfr", "device.mfr"):
                             out.setdefault("MFR", v_clean)
-                        elif k_clean in (
-                            "ups.realpower.nominal",
-                            "ups.power.nominal",
-                            "output.realpower.nominal",
-                            "output.power.nominal",
-                        ):
+                        elif k_clean in ("ups.realpower.nominal", "output.realpower.nominal"):
                             out["NOMPOWER"] = v_clean
                         elif k_clean in ("battery.temperature", "ups.temperature"):
                             out["ITEMP"] = v_clean
@@ -591,7 +587,9 @@ def _query_nut_cli(ups_name: str = "ups") -> dict[str, str]:
                         elif k_clean == "battery.runtime":
                             with contextlib.suppress(ValueError):
                                 out["TIMELEFT"] = str(round(float(v_clean) / 60, 1))
-                        elif k_clean in ("ups.load", "output.load", "output.power.percent", "ups.load.nominal"):
+                        elif k_clean == "battery.charger.status":
+                            out["CHARGER"] = v_clean
+                        elif k_clean in ("ups.load", "output.load", "output.power.percent"):
                             out["LOADPCT"] = v_clean
                         elif k_clean in ("input.voltage", "ups.input.voltage"):
                             out["LINEV"] = v_clean
@@ -599,7 +597,7 @@ def _query_nut_cli(ups_name: str = "ups") -> dict[str, str]:
                             out["OUTV"] = v_clean
                         elif k_clean in ("output.voltage.nominal", "ups.voltage.nominal", "output.voltage.target"):
                             out.setdefault("NOMOUTV", v_clean)
-                        elif k_clean in ("output.current", "ups.current", "output.current.nominal"):
+                        elif k_clean in ("output.current", "ups.output.current", "ups.current"):
                             out["OUTCURR"] = v_clean
                         elif k_clean in ("battery.current", "ups.battery.current"):
                             out.setdefault("BATTCURR", v_clean)
@@ -615,12 +613,7 @@ def _query_nut_cli(ups_name: str = "ups") -> dict[str, str]:
                             out["MODEL"] = v_clean
                         elif k_clean in ("ups.mfr", "device.mfr"):
                             out["MFR"] = v_clean
-                        elif k_clean in (
-                            "ups.realpower.nominal",
-                            "ups.power.nominal",
-                            "output.realpower.nominal",
-                            "output.power.nominal",
-                        ):
+                        elif k_clean in ("ups.realpower.nominal", "output.realpower.nominal"):
                             out["NOMPOWER"] = v_clean
                         elif k_clean in ("battery.temperature", "ups.temperature"):
                             out["ITEMP"] = v_clean
@@ -633,152 +626,137 @@ def _query_nut_cli(ups_name: str = "ups") -> dict[str, str]:
 
 
 def _parse_hid_report_descriptor(desc_bytes: bytes) -> dict[tuple[int, int], tuple[int, int, int]]:
+    """Map feature usages to (report ID, size in bits, bit offset in the payload).
+
+    HIDIOCGFEATURE cannot read Input/Output items. They have their own offsets, even if
+    the report ID is shared. A PresentStatus feature often packs many flags into one byte.
     """
-    Parses binary USB HID report descriptor into a mapping of (usage_page, usage) -> (report_id, report_size, report_count).
-    Supports all standard HID Power Device (0x84) and Battery System (0x85) items.
-    """
-    pos = 0
-    usage_page = 0
-    report_id = 0
-    report_size = 8
-    report_count = 1
+    pos = usage_page = report_id = 0
+    report_size, report_count = 8, 1
+    globals_stack: list[tuple[int, int, int, int]] = []
+    collections: list[tuple[int, int] | None] = []
     usages: list[tuple[int, int]] = []
+    offsets: dict[int, int] = {}
     mapping: dict[tuple[int, int], tuple[int, int, int]] = {}
 
     while pos < len(desc_bytes):
         b = desc_bytes[pos]
         pos += 1
-        if b == 0xFE:  # Long item escape
-            size = desc_bytes[pos]
-            pos += 1 + 2 + size
+        if b == 0xFE:  # Long item
+            if pos + 2 > len(desc_bytes):
+                break
+            pos += 2 + desc_bytes[pos]
             continue
-        size = b & 0x03
-        if size == 3:
-            size = 4
-        typ = (b >> 2) & 0x03
-        tag = (b >> 4) & 0x0F
-        val = 0
-        if size > 0 and pos + size <= len(desc_bytes):
-            val = int.from_bytes(desc_bytes[pos : pos + size], "little", signed=False)
-            pos += size
+        size = (0, 1, 2, 4)[b & 3]
+        if pos + size > len(desc_bytes):
+            break
+        typ, tag = (b >> 2) & 3, b >> 4
+        val = int.from_bytes(desc_bytes[pos : pos + size], "little")
+        pos += size
 
-        if typ == 1:  # Global item
-            if tag == 0x00:
+        if typ == 1:  # Global
+            if tag == 0:
                 usage_page = val
-            elif tag == 0x08:
+            elif tag == 8:
                 report_id = val
-            elif tag == 0x07:
+            elif tag == 7:
                 report_size = val
-            elif tag == 0x09:
+            elif tag == 9:
                 report_count = val
-        elif typ == 2:  # Local item
-            if tag == 0x00:
-                usages.append((usage_page, val))
-        elif typ == 0:  # Main item
-            if tag in (0x08, 0x09, 0x0B):  # Input, Output, Feature
-                for up, u in usages:
-                    key = (up, u)
-                    if key not in mapping:
-                        mapping[key] = (report_id, report_size, report_count)
-                usages = []
+            elif tag == 10:
+                globals_stack.append((usage_page, report_id, report_size, report_count))
+            elif tag == 11 and globals_stack:
+                usage_page, report_id, report_size, report_count = globals_stack.pop()
+        elif typ == 2 and tag == 0:  # Usage, optionally including the usage page
+            usages.append((val >> 16, val & 0xFFFF) if size == 4 else (usage_page, val))
+        elif typ == 0:
+            if tag == 10:
+                collections.append(usages[-1] if usages else None)
+            elif tag == 12 and collections:
+                collections.pop()
+            elif tag == 11:  # Feature. Constant padding occupies bits as well.
+                start = offsets.get(report_id, 0)
+                offsets[report_id] = start + report_size * report_count
+                if val & 3 == 2 and 0 <= report_id <= 255 and 1 <= report_size <= 32:
+                    for index, key in enumerate(usages[:report_count]):
+                        # Voltage is reused under battery, input and output collections.
+                        if key == (0x84, 0x30) and (0x84, 0x1A) not in collections:
+                            continue
+                        mapping.setdefault(key, (report_id, report_size, start + index * report_size))
+            usages.clear()
     return mapping
 
 
 def _read_hid_reports(fd: int, mapping: dict, vid: str, pid: str, hid_name: str) -> dict[str, Any]:
-    """Reads the UPS values from an open hidraw device using its parsed report descriptor."""
+    """Read only the data the UPS actually returned, never the zero-filled tail of a buffer."""
     out: dict[str, Any] = {}
-    reports_cache: dict[int, bytearray | None] = {}
+    reports_cache: dict[int, bytearray] = {}
 
-    def _get_feature_report(rid: int) -> bytearray | None:
+    def value(page: int, usage: int) -> int | None:
+        field = mapping.get((page, usage))
+        if field is None or fcntl is None:
+            return None
+        rid, bits, offset = field
         if rid not in reports_cache:
             buf = bytearray(64)
             buf[0] = rid
             try:
-                # _IOC(3, ord('H'), 0x07, 64) = 0xc0404807
-                if fcntl is None:  # not on Linux: no USB HID reports
-                    return None
-                fcntl.ioctl(fd, 0xC0404807, buf)
-                reports_cache[rid] = buf
-            except Exception:
-                reports_cache[rid] = None
-        return reports_cache[rid]
+                length = fcntl.ioctl(fd, 0xC0404807, buf)  # HIDIOCGFEATURE(64)
+            except OSError:
+                length = 0
+            # Unnumbered reports return their first data byte in place of the ID.
+            if rid and buf[0] != rid:
+                length = 0
+            reports_cache[rid] = buf[1 if rid else 0 : length]
+        payload = reports_cache[rid]
+        if offset + bits > len(payload) * 8:
+            return None
+        return (int.from_bytes(payload, "little") >> offset) & ((1 << bits) - 1)
 
-    # 1. RemainingCapacity (0x85, 0x66)
-    if (0x85, 0x66) in mapping:
-        rid, _, _ = mapping[(0x85, 0x66)]
-        rep = _get_feature_report(rid)
-        if rep and len(rep) > 1:
-            out["BCHARGE"] = str(rep[1])
+    charge = value(0x85, 0x66)  # RemainingCapacity
+    if charge is not None and charge <= 100:
+        out["BCHARGE"] = str(charge)
+    runtime = value(0x85, 0x68)  # RunTimeToEmpty
+    if runtime is not None and 0 < runtime < 65535:
+        out["TIMELEFT"] = str(round(runtime / 60.0, 1))
+    volts = value(0x84, 0x30)  # Input.Voltage
+    if volts is not None:
+        if 80 <= volts <= 260:
+            out["LINEV"] = str(volts)
+        elif 800 <= volts <= 2600:
+            out["LINEV"] = str(round(volts / 10.0, 1))
+    load = value(0x84, 0x35)  # PercentLoad
+    if load is not None and load <= 150:
+        out["LOADPCT"] = str(load)
 
-    # 2. RunTimeToEmpty (0x85, 0x68)
-    if (0x85, 0x68) in mapping:
-        rid, _, _ = mapping[(0x85, 0x68)]
-        rep = _get_feature_report(rid)
-        if rep and len(rep) >= 4:
-            val_sec = int.from_bytes(rep[2:4], "little")
-            if val_sec > 0:
-                out["TIMELEFT"] = str(round(val_sec / 60.0, 1))
-
-    # 3. Voltage: Input or Config (0x84, 0x57), (0x84, 0x30), (0x84, 0x04)
-    for v_key in [(0x84, 0x57), (0x84, 0x30), (0x84, 0x04)]:
-        if v_key in mapping:
-            rid, _, _ = mapping[v_key]
-            rep = _get_feature_report(rid)
-            if rep and len(rep) >= 3:
-                val = int.from_bytes(rep[1:3], "little")
-                if 80 <= val <= 260:
-                    out["LINEV"] = str(val)
-                    break
-                elif 800 <= val <= 2600:
-                    out["LINEV"] = str(round(val / 10.0, 1))
-                    break
-
-    # 4. PercentLoad (0x84, 0x24)
-    if (0x84, 0x24) in mapping:
-        rid, _, _ = mapping[(0x84, 0x24)]
-        rep = _get_feature_report(rid)
-        if rep and len(rep) > 1 and rep[1] <= 100:
-            out["LOADPCT"] = str(rep[1])
-
-    # 5. Output / Battery Current (0x84, 0x58), (0x85, 0x58), (0x85, 0x45)
-    for c_key in [(0x84, 0x58), (0x85, 0x58), (0x85, 0x45)]:
-        if c_key in mapping:
-            rid, _, _ = mapping[c_key]
-            rep = _get_feature_report(rid)
-            if rep and len(rep) >= 3:
-                val_raw = int.from_bytes(rep[1:3], "little")
-                if val_raw > 0:
-                    out["OUTCURR"] = str(round(val_raw / 1000.0, 2)) if val_raw > 50 else str(val_raw)
-                    break
-
-    # 6. Status: ACPresent (0x84, 0xd0) or Discharging (0x84, 0xd2)
+    # Battery System flags. Discharging (0x45) is a flag, never output current.
+    # A self-test may discharge on mains. Only an explicit loss of AC identifies
+    # an outage, never a missing field, an unavailable voltage or charge level.
+    ac = value(0x85, 0xD0)
+    charging = value(0x85, 0x44)
+    discharging = value(0x85, 0x45)
     status_parts = []
-    is_ac = True
-    if (0x84, 0xD0) in mapping:
-        rid, _, _ = mapping[(0x84, 0xD0)]
-        rep = _get_feature_report(rid)
-        if rep and len(rep) > 1:
-            is_ac = bool(rep[1])
-
-    if (0x84, 0xD2) in mapping:
-        rid, _, _ = mapping[(0x84, 0xD2)]
-        rep = _get_feature_report(rid)
-        if rep and len(rep) > 1 and rep[1]:
-            status_parts.append("OB")
-            is_ac = False
-
-    if (0x84, 0xD1) in mapping:
-        rid, _, _ = mapping[(0x84, 0xD1)]
-        rep = _get_feature_report(rid)
-        if rep and len(rep) > 1 and rep[1]:
-            status_parts.append("CHRG")
-
-    if is_ac and "OB" not in status_parts:
-        status_parts.insert(0, "ONLINE")
-    elif not is_ac and "OB" not in status_parts:
-        status_parts.insert(0, "ONBATT")
-
-    out["STATUS"] = " ".join(status_parts) if status_parts else "ONLINE"
+    if ac == 1:
+        status_parts.append("ONLINE")
+    elif (
+        ac == 0 and ((0x85, 0x44) not in mapping or charging == 0) and ((0x85, 0x45) not in mapping or discharging == 1)
+    ):
+        # An advertised flag whose report failed is not an unsupported flag.
+        # All flags clear can be standby. Do not start an outage from that sample.
+        status_parts.append("OB")
+    if charging == 1:
+        status_parts.append("CHRG")
+    if discharging == 1:
+        status_parts.append("DISCHRG")
+    if charging == discharging == 0:
+        out["CHARGER"] = "idle"
+    if value(0x85, 0x4B) == 1:
+        status_parts.append("RB")
+    if value(0x84, 0x65) == 1:
+        status_parts.append("OVER")
+    if not status_parts and not out:
+        return {}
+    out["STATUS"] = " ".join(status_parts) or "UNKNOWN"
     out["MODEL"] = hid_name or KNOWN_UPS_VENDORS.get(vid, "USB HID UPS")
     out["MFR"] = KNOWN_UPS_VENDORS.get(vid, "Generic USB")
     out["PROTOCOL"] = "direct_usb_hid"
@@ -825,7 +803,7 @@ def _read_psy_attr(node_dir: str, name: str) -> str | None:
 
 def _query_psy_usb_ups() -> dict[str, Any]:
     """Layer 1: Linux sysfs power_supply class UPS telemetry."""
-    out: dict[str, Any] = {}
+    fallback: dict[str, Any] = {}
     for root in (p for p in PSY_ROOTS if os.path.isdir(p)):
         try:
             for node in sorted(os.listdir(root)):
@@ -834,7 +812,7 @@ def _query_psy_usb_ups() -> dict[str, Any]:
                     continue
                 type_file = os.path.join(node_dir, "type")
                 psy_type = _read_text_file(type_file).upper()
-                if not (psy_type in ("UPS", "BATTERY") or "ups" in node.lower() or "battery" in node.lower()):
+                if psy_type != "UPS" and not node.lower().startswith("ups"):
                     continue
                 cap = _read_psy_attr(node_dir, "capacity")
                 status = _read_psy_attr(node_dir, "status")
@@ -845,23 +823,28 @@ def _query_psy_usb_ups() -> dict[str, Any]:
                 mfr = _read_psy_attr(node_dir, "manufacturer")
                 model = _read_psy_attr(node_dir, "model_name")
                 time_left = _read_psy_attr(node_dir, "time_to_empty_now")
-                if not (cap or status or v_now or curr_now or p_now):
+                if not (cap or status or online or v_now or curr_now or p_now):
                     continue
+                out: dict[str, Any] = {"STATUS": "UNKNOWN"}
                 if cap and cap.isdigit():
                     out["BCHARGE"] = cap
-                if status:
-                    s_up = status.upper()
-                    out["STATUS"] = "OB" if "DISCHARG" in s_up else ("ONLINE CHRG" if "CHARG" in s_up else "ONLINE")
-                elif online is not None:
-                    out["STATUS"] = "ONLINE" if online == "1" else "OB"
+                activity = (status or "").strip().lower()
+                if activity:
+                    out["CHARGER"] = activity
+                if online == "1":
+                    out["STATUS"] = "ONLINE"
+                elif online == "0" and activity in ("discharging", ""):
+                    out["STATUS"] = "OB"
+                if activity == "charging" and out.get("STATUS") == "ONLINE":
+                    out["STATUS"] = "ONLINE CHRG"
+                # Linux power_supply reports the battery's voltage, current and power.
+                # Charging a battery is not the same as powering the attached load.
                 if v_now and v_now.isdigit() and float(v_now) / 1_000_000.0 > 1.0:
-                    volts = str(round(float(v_now) / 1_000_000.0, 1))
-                    out["BATTV"] = volts
-                    out.setdefault("OUTV", volts)
-                if curr_now and curr_now.lstrip("-").isdigit() and abs(float(curr_now)) > 0:
-                    out["OUTCURR"] = str(round(abs(float(curr_now)) / 1_000_000.0, 2))
-                if p_now and p_now.lstrip("-").isdigit() and abs(float(p_now)) > 0:
-                    out["REALPOWER"] = str(round(abs(float(p_now)) / 1_000_000.0, 1))
+                    out["BATTV"] = str(round(float(v_now) / 1_000_000.0, 1))
+                if curr_now and curr_now.lstrip("-").isdigit():
+                    out["BATTCURR"] = str(round(float(curr_now) / 1_000_000.0, 2))
+                if p_now and p_now.lstrip("-").isdigit():
+                    out["BATTPOWER"] = str(round(float(p_now) / 1_000_000.0, 1))
                 if time_left and time_left.isdigit():
                     out["TIMELEFT"] = str(round(float(time_left) / 60.0, 1))
                 if model:
@@ -869,10 +852,12 @@ def _query_psy_usb_ups() -> dict[str, Any]:
                 if mfr:
                     out["MFR"] = mfr
                 out["PROTOCOL"] = "direct_usb_sysfs"
-                return out
+                if out["STATUS"] != "UNKNOWN":
+                    return out
+                fallback = out
         except Exception as e:
             logger.debug(f"[Direct USB] sysfs power_supply scan error: {e}")
-    return {}
+    return fallback
 
 
 def _query_hidraw_usb_ups() -> tuple[dict[str, Any], dict[str, Any] | None]:
@@ -934,6 +919,8 @@ def _query_hidraw_usb_ups() -> tuple[dict[str, Any], dict[str, Any] | None]:
                         with open(desc_file, "rb") as df:
                             mapping = _parse_hid_report_descriptor(df.read())
                         out = _read_hid_reports(fd, mapping, vid, pid, hid_name)
+                        if not out:
+                            continue
                         _HID_UPS_CACHE.update(
                             node_dir=node_dir, char=c_path, vid=vid, pid=pid, name=hid_name, mapping=mapping
                         )
@@ -987,14 +974,14 @@ def _query_direct_usb(target_device: str | None = None) -> dict[str, Any]:
     Does not require external daemons (apcupsd/nut) or third-party pip libraries.
     """
     psy = _query_psy_usb_ups()
-    if psy:
+    if psy and ups_state.power_state(psy.get("STATUS")) != ups_state.UNKNOWN:
         return psy
     hid, perm_err = _query_hidraw_usb_ups()
     if hid:
         return hid
     if perm_err:
         return perm_err
-    return _query_sysfs_usb_ups()
+    return psy or _query_sysfs_usb_ups()
 
 
 def _discover_usb_hid(candidates: Any) -> Any:
@@ -1119,7 +1106,7 @@ def discover_ups_sources() -> list[dict[str, Any]]:
         apc_raw = _query_apcupsd_socket(h, 3551, timeout=0.8)
         if apc_raw:
             model = apc_raw.get("MODEL", "APC UPS")
-            status = apc_raw.get("STATUS", "ONLINE")
+            status = apc_raw.get("STATUS", "UNKNOWN")
             candidates.append(
                 {
                     "type": "apcupsd_client",
@@ -1140,7 +1127,7 @@ def discover_ups_sources() -> list[dict[str, Any]]:
         nut_raw = _query_nut_socket(h, 3493, timeout=0.8)
         if nut_raw:
             model = nut_raw.get("MODEL", nut_raw.get("UPSNAME", "NUT UPS"))
-            status = nut_raw.get("STATUS", "ONLINE")
+            status = nut_raw.get("STATUS", "UNKNOWN")
             candidates.append(
                 {
                     "type": "nut_client",
@@ -1189,7 +1176,7 @@ def test_ups_connection(
                 "success": True,
                 "connected": True,
                 "model": raw.get("MODEL", "USB HID UPS"),
-                "status": raw.get("STATUS", "ONLINE"),
+                "status": raw.get("STATUS", "UNKNOWN"),
                 "battery_charge_pct": bcharge,
                 "raw_keys": list(raw.keys()),
             }
@@ -1269,7 +1256,7 @@ def test_ups_connection(
             "success": True,
             "connected": True,
             "model": raw.get("MODEL", raw.get("UPSNAME", "Generic UPS")),
-            "status": raw.get("STATUS", "ONLINE"),
+            "status": raw.get("STATUS", "UNKNOWN"),
             "battery_charge_pct": bcharge,
             "raw_keys": list(raw.keys()),
         }
@@ -1393,6 +1380,8 @@ def _no_reading(cfg: dict[str, Any], ups_mode: str, unreadable: bool) -> dict[st
         "line_volts": None,
         "battery_volts": None,
         "power_watts": None,
+        "power_watts_estimated": False,
+        "battery_state": ups_state.UNKNOWN,
         "battery_temp_c": None,
         "line_freq_hz": None,
         "protocol": "offline",
@@ -1413,6 +1402,8 @@ def _disabled_ups_status(cfg: dict[str, Any]) -> dict[str, Any]:
         "line_volts": None,
         "battery_volts": None,
         "power_watts": None,
+        "power_watts_estimated": False,
+        "battery_state": ups_state.UNKNOWN,
         "protocol": "disabled",
         "mode": cfg.get("mode", "auto"),
         "active_policy": cfg.get("shutdown_policy", "runtime_left"),
@@ -1434,6 +1425,8 @@ def _permission_ups_status(
         "output_amps": None,
         "battery_volts": None,
         "power_watts": None,
+        "power_watts_estimated": False,
+        "battery_state": ups_state.UNKNOWN,
         "battery_temp_c": None,
         "line_freq_hz": None,
         "protocol": protocol or "direct_usb",
@@ -1520,27 +1513,27 @@ def _format_ups_reading(
     batt_v = _extract_ups_float(raw.get("BATTV"))
     batt_temp = _extract_ups_float(raw.get("ITEMP"))
     line_freq = _extract_ups_float(raw.get("LINEFREQ"))
-    out_v = _extract_ups_float(raw.get("OUTV") or raw.get("OUTPUTV") or raw.get("NOMOUTV"))
-    out_curr = _extract_ups_float(raw.get("OUTCURR") or raw.get("OUTPUT_A") or raw.get("BATTCURR"))
-    direct_power = _extract_ups_float(raw.get("REALPOWER") or raw.get("APPARENTPOWER"))
-
-    effective_out_v = out_v if out_v is not None else (line_v if line_v is not None and line_v > 0 else batt_v)
+    out_v = _extract_ups_float(raw.get("OUTV") or raw.get("OUTPUTV"))
+    out_curr = _extract_ups_float(raw.get("OUTCURR") or raw.get("OUTPUT_A"))
+    # VA and battery current cannot tell us the real AC output power.
+    direct_power = _extract_ups_float(raw.get("REALPOWER"))
+    model_str = (raw.get("MODEL") or "").lower()
+    dc_match = re.fullmatch(r"(?:wallecube )?smart ups w(180|150|120)", model_str.strip())
+    dc_model = int(dc_match[1]) if dc_match else None
     nom_power = _extract_ups_float(raw.get("NOMPOWER"))
     if nom_power is None and cfg.get("nominal_power_watts"):
         nom_power = _extract_ups_float(cfg.get("nominal_power_watts"))
-    if nom_power is None:
-        model_str = (raw.get("MODEL") or "").lower()
-        for tag, watts in (("w180", 180.0), ("w150", 150.0), ("w120", 120.0)):
-            if tag in model_str:
-                nom_power = watts
-                break
-        # no guess beyond the models above: a made-up 900 W turned the load into invented watts (SET-15, B5)
+    if nom_power is None and dc_model:
+        nom_power = float(dc_model)
 
     power_watts = None
     if direct_power is not None and direct_power >= 0:
         power_watts = round(direct_power, 1)
-    elif effective_out_v is not None and out_curr is not None and effective_out_v > 0 and out_curr >= 0:
-        power_watts = round(effective_out_v * out_curr, 1)
+    elif dc_model and out_curr is not None:
+        # The supported DC mini-UPS family also reports the load as V × A.
+        dc_volts = out_v if out_v is not None else batt_v
+        if dc_volts is not None and 0 < dc_volts <= 60 and out_curr >= 0:
+            power_watts = round(dc_volts * out_curr, 1)
 
     if load_pct is not None and power_watts is None and nom_power and nom_power > 0:
         power_watts = round((load_pct / 100.0) * nom_power, 1)
@@ -1570,13 +1563,15 @@ def _format_ups_reading(
         "time_left_min": time_left,
         "load_pct": load_pct,
         "line_volts": line_v,
-        "output_volts": out_v or effective_out_v,
+        "output_volts": out_v,
         "output_amps": out_curr,
         "battery_volts": batt_v,
         "battery_temp_c": batt_temp,
         "line_freq_hz": line_freq,
         "nominal_power_watts": nom_power,
         "power_watts": power_watts,
+        "power_watts_estimated": power_watts is not None and direct_power is None,
+        "battery_state": ups_state.battery_state(status_str, raw.get("CHARGER")),
         "protocol": protocol or "unknown",
         "is_usb": is_usb,
         "cable": raw.get("CABLE"),
