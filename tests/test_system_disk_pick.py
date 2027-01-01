@@ -236,3 +236,74 @@ def test_disk_identity_changes_with_media_even_at_same_address(pools, monkeypatc
     assert old.seen != inventory({}, {})[1].seen
     monkeypatch.setattr(p, "_media_sequence", lambda name: 0)
     assert inventory({}, {})[1].why == "no_answer"
+
+
+def test_late_probe_keeps_its_own_disk_after_original_descriptor_is_reused(tmp_path, monkeypatch):
+    """Delay the probe until the original descriptor refers to an unrelated file."""
+    import threading
+
+    disk, other = tmp_path / "disk", tmp_path / "unrelated"
+    disk.write_bytes(b"A" * 4096 + b"B" * 4096)
+    other.write_bytes(b"X" * 8192)
+    started, resume = threading.Event(), threading.Event()
+    workers, reads = [], []
+    pread = os.pread
+
+    def pause(probe, command):
+        workers.append((threading.current_thread(), probe))
+        started.set()
+        if not resume.wait(10):
+            raise OSError("probe did not resume")
+
+    def read(probe, count, position):
+        data = pread(probe, count, position)
+        reads.append((probe, data[:1]))
+        return data
+
+    monkeypatch.setattr(p.fcntl, "ioctl", pause)
+    monkeypatch.setattr(p.os, "pread", read)
+    with disk.open("rb") as a, other.open("rb") as b:
+        try:
+            assert not p._answers(a.fileno(), 8192, secs=0)
+            assert started.wait(5)
+            worker, probe = workers[0]
+            os.dup2(b.fileno(), a.fileno())
+        finally:
+            resume.set()
+        worker.join(5)
+        assert not worker.is_alive()
+        assert reads == [(probe, b"A"), (probe, b"B")]
+        assert pread(a.fileno(), 1, 0) == b"X"
+        with pytest.raises(OSError):
+            os.fstat(probe)
+
+
+@pytest.mark.parametrize("failure", ["dup", "start", "read"])
+def test_an_unavailable_probe_refuses_the_disk_without_leaking_handles(tmp_path, monkeypatch, failure):
+    copies = []
+    dup = os.dup
+
+    def duplicate(fd):
+        if failure == "dup":
+            raise OSError("out of file descriptors")
+        copies.append(dup(fd))
+        return copies[-1]
+
+    def no_thread(thread):
+        raise RuntimeError("no thread available")
+
+    def no_read(*args):
+        raise OSError("read failed")
+
+    monkeypatch.setattr(p.os, "dup", duplicate)
+    if failure == "start":
+        monkeypatch.setattr(p.threading.Thread, "start", no_thread)
+    if failure == "read":
+        monkeypatch.setattr(p.os, "pread", no_read)
+    with (tmp_path / "disk").open("w+b") as f:
+        assert not p._answers(f.fileno(), 8192)
+        assert os.fstat(f.fileno()).st_size == 0
+        assert len(copies) == (0 if failure == "dup" else 1)
+        for probe in copies:
+            with pytest.raises(OSError):
+                os.fstat(probe)
