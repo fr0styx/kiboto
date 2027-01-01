@@ -337,6 +337,57 @@ describe('live power transitions', () => {
     }
   });
 
+  it.each(['initial', 'subsequent'])('refreshes a hardware warning during the %s policy request', async (phase) => {
+    document.body.innerHTML = '<div id="ups-status-line"></div>';
+    const before = { ...cut, battery_charge_pct: 18 };
+    const server = { ...policy, state: 'cut', rule: { ...RULE, battery_pct: 10 } };
+    const urgent = { ...server, state: 'by_hand', switch_off: { by: 'unraid', ok: false } };
+    const slow = Promise.withResolvers();
+    let reads = 0;
+    const delayedRead = phase === 'initial' ? 1 : 2;
+    // Exercise the real API client: overlapping GETs normally share the first response.
+    vi.spyOn(window, 'fetch').mockImplementation(async (url) => {
+      if (String(url).endsWith('/api/ups')) return Response.json(before);
+      if (!String(url).endsWith('/api/power')) return Response.json({});
+      reads++;
+      if (reads === delayedRead) return slow.promise;
+      return Response.json(reads > delayedRead ? urgent : server);
+    });
+    if (phase === 'subsequent') await fetchAndRenderUpsTelemetry();
+    const pending = fetchAndRenderUpsTelemetry();
+    await vi.waitFor(() => expect(reads).toBe(delayedRead));
+    const low = { ...before, status: 'OB LB' };
+    renderUpsTelemetry(low);
+    renderUpsTelemetry({ ...low });
+    const word = () => document.getElementById('ups-status-word')?.textContent;
+    try {
+      await vi.waitFor(() => expect(word()).toBe('Shut this Kiboto down by hand'));
+    } finally {
+      slow.resolve(Response.json(server));
+      await pending;
+    }
+    expect(word()).toBe('Shut this Kiboto down by hand');
+    expect(reads).toBe(delayedRead + 1);
+  });
+
+  it('rechecks a cutoff crossed before the first policy revealed the configured limit', async () => {
+    document.body.innerHTML = '<div id="ups-status-line"></div>';
+    const server = { ...policy, state: 'cut', rule: { ...RULE, battery_pct: 40 } };
+    let reads = 0;
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/ups') return { ...cut, battery_charge_pct: 41 };
+      if (url !== '/api/power') return {};
+      if (++reads === 1) {
+        renderUpsTelemetry({ ...cut, battery_charge_pct: 39 });
+        return server;
+      }
+      return { ...server, state: 'shutting' };
+    });
+    await fetchAndRenderUpsTelemetry();
+    expect(document.getElementById('ups-status-word')?.textContent).toBe('Shutting down');
+    expect(reads).toBe(2);
+  });
+
   it('keeps the fallback timer and only replaces the battery check', () => {
     const checks = [
       { id: 'battery', ok: true },

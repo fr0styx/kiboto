@@ -74,9 +74,10 @@ export function renderUpsTelemetry(ups) {
         pane.dataset.upsState = box.dataset.state;
         pane.dataset.power = summary.state;
       }
-      if (needsPowerRefresh(previous, ups, policy, checkedAt.get(box), Date.now())) {
-        void renderPowerSummary(ups, ++request);
-      }
+    }
+    // A low-battery flag can arrive while the first policy is still in flight.
+    if (checkedAt.has(box) && needsPowerRefresh(previous, ups, policy, checkedAt.get(box), Date.now())) {
+      void renderPowerSummary(ups, ++request);
     }
   }
   // Drop cached measurements together when communication is lost.
@@ -296,8 +297,11 @@ export function upsSentence(ups) {
 async function renderPowerSummary(ups, id) {
   const box = document.getElementById('ups-status-line');
   if (!box) return;
-  checkedAt.set(box, Date.now());
-  const asked = await api.get('/api/power').catch(() => null);
+  const initial = samples.get(box) || ups;
+  const started = Date.now();
+  checkedAt.set(box, started);
+  // A transition needs a decision made after it happened, even if an earlier GET is pending.
+  const asked = await api.get('/api/power', { dedupe: false }).catch(() => null);
   if (id !== request || document.getElementById('ups-status-line') !== box) return;
   const latest = samples.get(box) || ups;
   const policy = asked?.state
@@ -367,6 +371,11 @@ async function renderPowerSummary(ups, id) {
   renderPracticeLine(summary.tests?.practice || null);
   _pathBy = summary.switch_off?.by || '';
   applyCutPowerAvailability();
+
+  // The returned rule may be the first time we learn a custom cutoff crossed during the read.
+  if (initial !== latest && needsPowerRefresh(initial, latest, policy, started, Date.now())) {
+    await renderPowerSummary(latest, id);
+  }
 }
 
 /**
