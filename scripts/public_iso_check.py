@@ -3,7 +3,9 @@
 import argparse
 import hashlib
 import json
+import os
 import re
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -31,16 +33,23 @@ def public_file(tag, path):
     subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", str(path), url], check=True, timeout=600)
 
 
-def signed_digest(tag, name, evidence):
+def signed_digest(tag, name, evidence, *, offline=False):
     sums = evidence / "SHA256SUMS"
     bundle = evidence / "SHA256SUMS.sigstore.json"
-    public_file(tag, sums)
-    public_file(tag, bundle)
+    if not TAG.fullmatch(tag):
+        raise ValueError("A release tag is required")
+    if offline:
+        if not (sums.is_file() and bundle.is_file()):
+            raise ValueError("Missing local release manifest or signature")
+    else:
+        public_file(tag, sums)
+        public_file(tag, bundle)
     identity = f"https://github.com/{REPO}/.github/workflows/ci.yml@refs/tags/{tag}"
     subprocess.run(
         [
             "cosign",
             "verify-blob",
+            *(["--offline"] if offline else []),
             str(sums),
             "--bundle",
             str(bundle),
@@ -58,6 +67,26 @@ def signed_digest(tag, name, evidence):
     return matches[0][0]
 
 
+def verified_copy(folder, tag, name, work):
+    """Freeze the exact bytes to boot in private storage. Never accept a device as an input."""
+    source = folder / name
+    if not source.is_file():
+        raise ValueError("Expected a regular release asset")
+    manifest = work / tag
+    manifest.mkdir()
+    for filename in ("SHA256SUMS", "SHA256SUMS.sigstore.json"):
+        if not (folder / filename).is_file():
+            raise ValueError("Missing local manifest or signature")
+        shutil.copyfile(folder / filename, manifest / filename)
+    expected = signed_digest(tag, name, manifest, offline=True)
+    path = work / name
+    shutil.copyfile(source, path)
+    with path.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != expected:
+            raise ValueError("Local asset differs from the signed release")
+    return path, expected
+
+
 def keyboard_prompt(text):
     # Debian's graphical installer, after the boot menu and before any password or disk prompt.
     screen = " ".join(text.lower().split())
@@ -66,7 +95,7 @@ def keyboard_prompt(text):
     return "configure the keyboard" in screen and ("keymap to use" in screen or "keyboard layout" in screen)
 
 
-def wait_for_installer(monitor, evidence):
+def wait_for_installer(monitor, evidence, *, secure=False):
     # QMP emits events between replies. Wait for each screendump to complete before reading it.
     def reply(key):
         while line := monitor.readline():
@@ -80,21 +109,49 @@ def wait_for_installer(monitor, evidence):
     reply("QMP")
     monitor.write(b'{"execute":"qmp_capabilities"}\n')
     reply("return")
-    shot = evidence / "screen.png"
-    request = {"execute": "screendump", "arguments": {"filename": str(shot), "format": "png"}}
-    deadline = time.monotonic() + 300
-    while time.monotonic() < deadline:
+
+    def screen(stem):
+        shot = evidence / f"{stem}.png"
+        request = {"execute": "screendump", "arguments": {"filename": str(shot), "format": "png"}}
         monitor.write(json.dumps(request).encode() + b"\n")
         reply("return")
         text = subprocess.check_output(["tesseract", str(shot), "stdout", "--psm", "11"], text=True, timeout=20)
-        (evidence / "screen.txt").write_text(text)
-        if keyboard_prompt(text):
+        (evidence / f"{stem}.txt").write_text(text)
+        return text
+
+    deadline = time.monotonic() + 300
+    while not keyboard_prompt(screen("screen")):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Installer keyboard prompt not seen within five minutes")
+        time.sleep(2)
+    if not secure:
+        return
+
+    # Debian's second console. The command itself cannot satisfy the positive OCR check.
+    def press(*codes):
+        keys = [{"type": "qcode", "data": code} for code in codes]
+        monitor.write(json.dumps({"execute": "send-key", "arguments": {"keys": keys}}).encode() + b"\n")
+        reply("return")
+        time.sleep(0.2)
+
+    press("ctrl", "alt", "f2")
+    time.sleep(3)
+    press("ret")
+    time.sleep(2)
+    for letter in "dmesg | grep -i secure":
+        press(*{" ": ("spc",), "|": ("shift", "backslash"), "-": ("minus",)}.get(letter, (letter,)))
+    press("ret")
+    for _ in range(15):
+        text = " ".join(screen("secure-boot").lower().split())
+        if "secure boot disabled" in text:
+            raise RuntimeError("The installer kernel reports Secure Boot disabled")
+        if "secure boot enabled" in text:
             return
         time.sleep(2)
-    raise TimeoutError("Installer keyboard prompt not seen within five minutes")
+    raise TimeoutError("No positive Secure Boot evidence from the installer kernel")
 
 
-def boot(iso, evidence):
+def boot(iso, evidence, *, secure=False):
     # Emulation needs no host device, writable disk, network or guest login.
     command = [
         "qemu-system-x86_64",
@@ -114,6 +171,21 @@ def boot(iso, evidence):
         "-qmp",
         "stdio",
     ]
+    if secure:
+        firmware = Path("/usr/share/OVMF")
+        shutil.copyfile(firmware / "OVMF_VARS_4M.ms.fd", iso.parent / "vars.fd")
+        command.extend(
+            [
+                "-machine",
+                "q35,smm=on",
+                "-global",
+                "driver=cfi.pflash01,property=secure,value=on",
+                "-drive",
+                f"if=pflash,format=raw,readonly=on,file={firmware}/OVMF_CODE_4M.secboot.fd",
+                "-drive",
+                f"if=pflash,format=raw,file={iso.parent}/vars.fd",
+            ]
+        )
     client, guest = socket.socketpair()
     with client, guest, (evidence / "qemu.log").open("wb") as log:
         client.settimeout(30)
@@ -121,9 +193,27 @@ def boot(iso, evidence):
             guest.close()
             try:
                 with client.makefile("rwb", buffering=0) as monitor:
-                    wait_for_installer(monitor, evidence)
+                    if secure:
+                        wait_for_installer(monitor, evidence, secure=True)
+                    else:
+                        wait_for_installer(monitor, evidence)
             finally:
                 vm.kill()
+
+
+def check_secure(tag, folder, evidence):
+    if os.geteuid() == 0 or not TAG.fullmatch(tag):
+        raise ValueError("Run unprivileged with a specific release tag")
+    evidence.mkdir(mode=0o700, parents=True)
+    report = {"tag": tag, "stage": "signed manifest", "passed": False}
+    try:
+        with tempfile.TemporaryDirectory(dir="/tmp") as work:
+            iso, digest = verified_copy(folder, tag, f"kiboto-{tag}-install.iso", Path(work))
+            report.update(sha256=digest, stage="Secure Boot")
+            boot(iso, evidence, secure=True)
+            report.update(stage="installer keyboard and Secure Boot enabled", passed=True)
+    finally:
+        (evidence / "result.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
 def check(request, evidence):
@@ -164,5 +254,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("release", help="latest or vX.Y.Z")
     parser.add_argument("evidence", type=Path, help="new directory for the report and installer screen")
+    parser.add_argument("--secure-boot-offline", type=Path, metavar="DIR", help="local public ISO and signed manifest")
     args = parser.parse_args()
-    check(args.release, args.evidence.resolve())
+    if args.secure_boot_offline:
+        check_secure(args.release, args.secure_boot_offline, args.evidence.resolve())
+    else:
+        check(args.release, args.evidence.resolve())
