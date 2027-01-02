@@ -69,6 +69,7 @@ from backend.api.headscale_setup import router as headscale_setup_router
 from backend.api.heat_shutdown import router as heat_shutdown_router
 from backend.api.helpers import router as helpers_router  # noqa: E402
 from backend.api.home_assistant import router as home_assistant_router
+from backend.api.host_integration import router as host_integration_router
 from backend.api.https import router as https_router
 from backend.api.hw_helper import router as hw_helper_router  # noqa: E402
 from backend.api.immich import router as immich_router  # noqa: E402
@@ -269,6 +270,7 @@ api_router.include_router(malware_scan_router)  # NFEAT-11
 api_router.include_router(app_scan_router)  # ADR 0009: known weaknesses in app images
 api_router.include_router(app_scan_fixes_router)  # later-security: suggested fixes from the scan
 api_router.include_router(home_assistant_router)  # RES-5
+api_router.include_router(host_integration_router)
 api_router.include_router(hw_helper_router)
 api_router.include_router(sftp_router)
 api_router.include_router(vms_more_router)  # before vms: /vms/networks ahead of /vms/{vm_id}
@@ -365,6 +367,7 @@ __all__ = [
     "app_scan_router",
     "app_scan_fixes_router",
     "home_assistant_router",
+    "host_integration_router",
     "sftp_router",
     "vms_router",
     "console_share_router",
