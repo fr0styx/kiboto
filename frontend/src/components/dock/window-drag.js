@@ -70,6 +70,8 @@ export function applyDeterministicZIndex(winEl, z) {
 let _interactCount = 0;
 let _dragCount = 0;
 let _resizeCount = 0;
+// Pointer gestures commit explicitly. The native corner relies on ResizeObserver.
+const pointerResizes = new WeakSet();
 let _focusSaveQueued = false;
 
 function scheduleFocusStateSave() {
@@ -382,7 +384,8 @@ export function makeDraggable(dragEl, handleEl, customId) {
       dragEl.dataset.chromeMax !== '1' &&
       !dragEl.classList.contains('is-maximized') &&
       !dragEl.classList.contains('maximized') &&
-      !dragEl.classList.contains('window-minimized') &&
+      !pointerResizes.has(dragEl) &&
+      !dragEl.matches('.ci-embedded, .vmx-dlg, .window-minimized') &&
       dragEl.dataset.kbHydrated !== '0' &&
       dragEl.isConnected &&
       dragEl.style.display !== 'none' &&
@@ -776,14 +779,18 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
   resizerEl.style.touchAction = 'none';
   resizerEl.dataset.resizeGrip = '';
 
+  const floating = () =>
+    dragEl.isConnected &&
+    !isCompact() &&
+    !dragEl.dataset.snapped &&
+    dragEl.dataset.chromeMax !== '1' &&
+    !dragEl.matches(
+      '.window-dragging, .maximized, .is-maximized, .window-minimized, .ci-embedded, .vmx-dlg, .pa-has-viewer'
+    ) &&
+    !document.fullscreenElement?.contains(dragEl);
+
   const start = (e) => {
-    if (e.button !== 0 || e.isPrimary === false || isCompact() || stop) return;
-    if (
-      dragEl.dataset.snapped ||
-      dragEl.dataset.chromeMax === '1' ||
-      dragEl.matches('.window-dragging, .window-resizing, .maximized, .is-maximized, .window-minimized') ||
-      document.fullscreenElement?.contains(dragEl)
-    )
+    if (e.button !== 0 || e.isPrimary === false || stop || !floating() || dragEl.classList.contains('window-resizing'))
       return;
     const css = getComputedStyle(dragEl);
     if (edge && css.resize === 'none') return;
@@ -802,6 +809,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     const maxW = Math.max(startW, left ? rect.right - workspace.left : workspace.winW - rect.left - workspace.right);
     const maxH = Math.max(startH, top ? rect.bottom - workspace.top : workspace.winH - rect.top - workspace.bottom);
 
+    pointerResizes.add(dragEl);
     dragEl.classList.add('window-resizing');
     beginWindowInteract('resize');
     dragEl.style.transition = 'none';
@@ -816,8 +824,10 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     let hasResized = false;
     let resizeRaf = 0;
 
+    const { position, transform, margin, left: x, top: y, right, bottom, width, height } = dragEl.style;
+    const original = { position, transform, margin, left: x, top: y, right, bottom, width, height };
     const applyResize = () => {
-      if (isCompact()) return;
+      if (!floating()) return;
       // Pin the opposite side, including when CSS clamps a size to a responsive max.
       // Normalize centred windows only after movement. No layout reads per frame.
       if (edge) {
@@ -853,6 +863,12 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       }
     };
 
+    const cancelOnEscape = (key) => {
+      if (key.key !== 'Escape') return;
+      if (hasResized && floating()) Object.assign(dragEl.style, original);
+      hasResized = false;
+      onPointerUp();
+    };
     let resizeEnded = false;
     const onPointerUp = (event) => {
       if (resizeEnded || (event?.pointerId != null && event.pointerId !== pointerId)) return;
@@ -862,9 +878,14 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
         cancelAnimationFrame(resizeRaf);
         resizeRaf = 0;
       }
-      const commit = hasResized && !isCompact() && dragEl.isConnected;
-      if (commit) applyResize();
-      const finalRect = commit ? dragEl.getBoundingClientRect() : null;
+      // A dialog can close without unmounting while it still owns pointer capture.
+      const before = hasResized && floating() ? dragEl.getBoundingClientRect() : null;
+      let finalRect = null;
+      if (before && before.width > 0 && before.height > 0) {
+        applyResize();
+        const bounds = dragEl.getBoundingClientRect();
+        if (bounds.width > 0 && bounds.height > 0) finalRect = bounds;
+      }
       if (edge && finalRect) {
         Object.assign(dragEl.style, {
           left: `${finalRect.left}px`,
@@ -875,6 +896,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
           height: `${finalRect.height}px`,
         });
       }
+      pointerResizes.delete(dragEl);
       dragEl.classList.remove('window-resizing');
       dragEl.style.removeProperty('transition');
       endWindowInteract('resize');
@@ -884,6 +906,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('blur', onPointerUp);
       window.removeEventListener('contextmenu', onPointerUp);
+      window.removeEventListener('keydown', cancelOnEscape, true);
       resizerEl.removeEventListener('lostpointercapture', onPointerUp);
       relCap(resizerEl, pointerId);
 
@@ -906,6 +929,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     };
 
     stop = onPointerUp;
+    window.addEventListener('keydown', cancelOnEscape, true);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);

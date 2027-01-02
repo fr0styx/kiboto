@@ -81,13 +81,50 @@ it('ignores unrelated pointers, cleans up gestures and never duplicates handles'
   expect(win.querySelector('.kb-resize-edge')).toBeNull();
 });
 
-it.each(['maximized', 'is-maximized', 'snapped', 'phone-shell', 'compact'])('does not resize in %s mode', (mode) => {
-  if (mode === 'compact') vi.stubGlobal('innerWidth', 390);
-  else if (mode === 'snapped') win.dataset.snapped = 'left';
-  else if (mode === 'phone-shell') document.body.classList.add(mode);
-  else win.classList.add(mode);
-  pointer(edge('top'), 'pointerdown', 500, 150);
+it.each(['maximized', 'is-maximized', 'snapped', 'phone-shell', 'compact', 'ci-embedded', 'vmx-dlg'])(
+  'does not resize in %s mode',
+  (mode) => {
+    if (mode === 'compact') vi.stubGlobal('innerWidth', 390);
+    else if (mode === 'snapped') win.dataset.snapped = 'left';
+    else if (mode === 'phone-shell') document.body.classList.add(mode);
+    else win.classList.add(mode);
+    pointer(edge('top'), 'pointerdown', 500, 150);
+    expect(document.body.classList.contains('kb-window-interacting')).toBe(false);
+  }
+);
+
+it('keeps the previous floating bounds if Escape hides a picker during resize', () => {
+  pointer(edge('right'), 'pointerdown', 800, 400);
+  pointer(window, 'pointermove', 840, 400);
+  pointer(window, 'pointerup', 840, 400);
+  const saved = loadSavedWindowBounds().notes;
+  pointer(edge('left'), 'pointerdown', 200, 400);
+  pointer(window, 'pointermove', 250, 400);
+  document.addEventListener(
+    'keydown',
+    () => {
+      win.parentElement.style.display = 'none';
+    },
+    { once: true }
+  );
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  win.getBoundingClientRect = () => new DOMRect();
+  pointer(window, 'pointerup', 250, 400);
+  document.body.style.removeProperty('display');
+  expect(loadSavedWindowBounds().notes).toEqual(saved);
+  expect(win.style.width).toBe('640px');
   expect(document.body.classList.contains('kb-window-interacting')).toBe(false);
+});
+
+it.each(['ci-embedded', 'maximized', 'hidden'])('does not commit when the window becomes %s mid-drag', (mode) => {
+  const saved = loadSavedWindowBounds().notes;
+  pointer(edge('right'), 'pointerdown', 800, 400);
+  pointer(window, 'pointermove', 850, 400);
+  if (mode === 'hidden') win.getBoundingClientRect = () => new DOMRect();
+  else win.classList.add(mode);
+  pointer(window, 'pointerup', 850, 400);
+  expect(loadSavedWindowBounds().notes).toEqual(saved);
+  expect(win.style.width).toBe('600px');
 });
 
 it('restores the resized rectangle after maximize, even when the older size was cached', () => {
@@ -115,7 +152,7 @@ it('ignores maximized dialog chrome and releases capture on compact transition',
   expect(win.style.width).toBe('600px');
 });
 
-it('never persists maximized dialog dimensions, even from a delayed resize callback', () => {
+it.each(['maximized', 'embedded'])('never persists %s dimensions, even from a delayed resize callback', (mode) => {
   cleanup();
   vi.useFakeTimers();
   try {
@@ -135,7 +172,8 @@ it('never persists maximized dialog dimensions, even from a delayed resize callb
     pointer(window, 'pointermove', 840, 400);
     pointer(window, 'pointerup', 840, 400);
     notify();
-    win.dataset.chromeMax = '1';
+    if (mode === 'embedded') win.classList.add('ci-embedded');
+    else win.dataset.chromeMax = '1';
     win.style.width = '1100px';
     win.style.height = '780px';
     vi.advanceTimersByTime(300);
@@ -143,8 +181,13 @@ it('never persists maximized dialog dimensions, even from a delayed resize callb
     vi.advanceTimersByTime(300);
     expect(loadSavedWindowBounds().notes).toMatchObject({ width: 640, height: 450 });
     delete win.dataset.chromeMax;
+    win.classList.remove('ci-embedded');
+    // The last native corner notification can arrive before the browser releases the grip.
+    win.classList.add('window-resizing');
     win.style.width = '710px';
     notify();
+    win.classList.remove('window-resizing');
+    pointer(window, 'pointerup', 910, 600);
     vi.advanceTimersByTime(300);
     expect(loadSavedWindowBounds().notes.width).toBe(710);
   } finally {
