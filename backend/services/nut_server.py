@@ -399,8 +399,8 @@ def forced_shutdown(
     if not SERVER.running():
         return 0
     end = clock() + wait
-    while logins() and clock() < end:
-        sleep(0.5)
+    while logins() and (remaining := end - clock()) > 0:
+        sleep(min(0.5, remaining))
     left = logins()
     logger.warning("[NUT] forced shutdown sent; %d PC(s) still connected", left)
     return left

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { observeUpsReading, upsPresentation, upsReading } from '../ups-reading.js';
+import { itemText } from '../components/management/overview.js';
 import { hardwareLine } from '../components/management/overview-tiles.js';
 import { drawUpsWidget } from '../components/ups-widget.js';
 import { updateHardwareTelemetry } from '../components/dashboard.js';
@@ -131,4 +132,9 @@ it('keeps the header, widget and Monitor in step and removes stale numbers', () 
   expect(stale).not.toMatch(/43%|18 W|26 min/);
   expect(text('w-ups-load')).toBe('—');
   expect(text('topbar-ups-text')).toBe('No reading');
+});
+
+it('distinguishes an unverified host policy from a missing shutdown command on Overview', () => {
+  expect(itemText({ kind: 'power_unverified' })).toBe('Automatic shutdown could not be verified.');
+  expect(itemText({ kind: 'power_nobody' })).toBe('Nothing can switch this Kiboto off when the UPS battery runs out.');
 });

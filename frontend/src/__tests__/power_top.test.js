@@ -31,7 +31,7 @@ describe('the status line', () => {
     );
     expect(powerSentence({ state: 'protected', numbers: {} })).toBe('On mains power, and the UPS is ready.');
     expect(powerWord({ state: 'look' })).toBe('Needs a look');
-    expect(powerSentence({ state: 'look', reason: 'switch_off' })).toBe(
+    expect(powerSentence({ state: 'look', reason: 'switch_off', switch_off: { by: 'kiboto', ok: false } })).toBe(
       'Nothing can switch this Kiboto off in a power cut.'
     );
     expect(
@@ -406,7 +406,16 @@ describe('live power transitions', () => {
       url === '/api/ups' ? mains : { ...policy, switch_off: { by, ok: false } }
     );
     await fetchAndRenderUpsTelemetry();
-    expect(document.getElementById('ups-host-policy')?.textContent).toContain('Nothing can switch');
+    expect(document.getElementById('ups-host-policy')?.textContent).toContain('could not be verified');
+    const summary = { ...policy, state: 'look', reason: 'switch_off', switch_off: { by, ok: false } };
+    const charging = livePowerSummary({ ...mains, status: 'OL CHRG', battery_state: 'charging' }, summary);
+    expect(powerWord(charging)).toContain('Charging');
+    expect(powerSentence(charging)).toContain('could not be verified');
+    expect(whenPowerGoes(charging).bad).toBe(true);
+    expect(powerSentence(summary)).toContain('could not be verified');
+    expect(powerSentence({ ...summary, state: 'cut' })).toContain('could not be verified');
+    expect(whenPowerGoes(summary).line).toContain('could not be verified');
+    expect(whenPowerGoes(summary).steps.join(' ')).not.toContain('Nothing can switch');
     expect(document.getElementById('ups-rule-intro')?.hidden).toBe(true);
     expect(document.body.textContent).not.toContain('controls shutdown');
   });

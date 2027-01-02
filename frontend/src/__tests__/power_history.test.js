@@ -23,17 +23,25 @@ describe('power history', () => {
     expect(historySentence({ event_type: 'OUTAGE_RECOVERED', duration_sec: 30 })).toBe(
       'The power was out for 30 seconds.'
     );
-    expect(historySentence({ event_type: 'FAILSAFE_SHUTDOWN', end_battery_pct: 9 })).toBe(
-      'The battery ran low (9 % left), and this Kiboto was shut down safely.'
-    );
-    expect(historySentence({ event_type: 'FAILSAFE_SHUTDOWN' })).toBe(
-      'The battery ran low, and this Kiboto was shut down safely.'
-    );
     expect(historySentence({ event_type: 'SELF_TEST' })).toBe('A battery test was sent to the UPS.');
     expect(historySentence({ event_type: 'OUTAGE_SIMULATION' })).toMatch(/^Practice run/);
     expect(historySentence({ event_type: 'SOMETHING', action_taken: 'Done.' })).toBe('Done.');
     expect(historySentence(null)).toBe('');
   });
+
+  it.each(['EXECUTING', 'HANDED_TO_HOST', 'UNKNOWN', undefined])(
+    'reports the shutdown threshold without claiming completion for %s',
+    (status) => {
+      const event = { event_type: 'FAILSAFE_SHUTDOWN', status };
+      expect(historySentence(event)).toBe('Kiboto reached a shutdown threshold.');
+      expect(historySentence({ ...event, end_battery_pct: 0 })).toBe(
+        'Kiboto reached a shutdown threshold with 0 % battery remaining.'
+      );
+      expect(historySentence({ ...event, end_battery_pct: 86.6 })).toBe(
+        'Kiboto reached a shutdown threshold with 87 % battery remaining.'
+      );
+    }
+  );
 
   it('shows five, and the rest after "Show all"', () => {
     document.body.innerHTML = '<div id="h"></div>';

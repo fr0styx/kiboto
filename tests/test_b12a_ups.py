@@ -2,8 +2,10 @@
 server down; only Kiboto's apps are stopped, in parallel, within the timeout; the drill says
 what will shut the server down, or that nothing will."""
 
+import io
 import threading
-import time
+from contextlib import contextmanager
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -84,10 +86,10 @@ def test_the_drill_reports_the_host_s_ups_service(monkeypatch):
     monkeypatch.setattr(uw, "shutdown_owner", lambda: "unraid")
     monkeypatch.setattr(uw, "host_ups_service", lambda: {"kind": "apcupsd", "battery_pct": "10", "minutes": "10"})
     rep = uw.shutdown_path_report()
-    assert rep["ok"] is True and "10% battery or 10 minutes" in rep["detail"] and "Unraid" in rep["detail"]
+    assert rep["ok"] is False and "10% battery or 10 minutes" in rep["detail"] and "Unraid" in rep["detail"]
     monkeypatch.setattr(uw, "host_ups_service", lambda: None)
     rep = uw.shutdown_path_report()
-    assert rep["ok"] is False and "nothing shuts the server down" in rep["detail"]
+    assert rep["ok"] is False and "cannot verify" in rep["detail"]
 
 
 def test_the_drill_reports_kibotos_own_shutdown_command(monkeypatch):
@@ -204,3 +206,256 @@ def test_nut_on_the_host_counts_as_its_ups_service(monkeypatch):
     assert uw.host_ups_service() == {"kind": "nut", "battery_pct": "", "minutes": ""}
     monkeypatch.setattr(uw, "_nut_answers", lambda host, timeout=1.5: False)
     assert uw.host_ups_service() is None
+
+
+def test_a_nut_server_does_not_prove_the_host_has_a_shutdown_monitor(monkeypatch):
+    monkeypatch.setattr(uw, "shutdown_owner", lambda: "truenas")
+    monkeypatch.setattr(uw, "host_ups_service", lambda: {"kind": "nut"})
+    report = uw.shutdown_path_report()
+    assert not report["ok"] and "cannot verify" in report["detail"]
+    assert report["text"]["params"] == {"host": "TrueNAS", "kind": "nut"}
+
+
+def test_zero_timeout_never_asks_docker_to_stop_apps(monkeypatch):
+    from backend.hardware import docker_stats
+
+    monkeypatch.setattr(docker_stats, "read_docker_containers", lambda: pytest.fail("Docker was queried"))
+    assert uw.graceful_docker_teardown(0) == {"stopped": [], "failed": [], "timed_out": []}
+
+
+@pytest.mark.parametrize("version, expected", [("Network UPS Tools upsd 2.8", True), ("", False), ("relay", False)])
+def test_nut_probe_excludes_our_own_relay(monkeypatch, version, expected):
+    from backend.services import nut_server
+
+    if version == "relay":
+        version = nut_server.VERSION
+    conn = MagicMock()
+    conn.__enter__.return_value = conn
+    conn.makefile.return_value = io.BytesIO(f'{version}\nBEGIN LIST UPS\nUPS primary "UPS"\n'.encode())
+    monkeypatch.setattr(uw.socket, "create_connection", lambda *a, **kw: conn)
+    assert uw._nut_answers("127.0.0.1") is expected
+
+
+@pytest.mark.parametrize("blocked_by", ["deadline", "recovery", "failsafe"])
+def test_slow_docker_inventory_cannot_launch_a_late_stop(monkeypatch, blocked_by):
+    from backend.hardware import docker_stats
+
+    clock = [0.0]
+    monkeypatch.setattr(uw, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(uw, "_catalog_ids", lambda: set())
+
+    monkeypatch.setattr(uw, "_outage_start_ts", 1.0)
+    monkeypatch.setattr(uw, "_failsafe_engaged", False)
+
+    def inventory():
+        if blocked_by == "deadline":
+            clock[0] += 4
+        elif blocked_by == "recovery":
+            uw._outage_start_ts = None
+        else:
+            uw._failsafe_engaged = True
+        return _containers()
+
+    monkeypatch.setattr(docker_stats, "read_docker_containers", inventory)
+    monkeypatch.setattr(docker_stats, "container_action", lambda *a: pytest.fail("late stop"))
+    assert not uw.graceful_docker_teardown(2)["stopped"]
+
+
+def test_a_stalled_guest_does_not_trigger_a_late_stop_or_kill(monkeypatch):
+    from backend.services import vm_qemu
+
+    clock, requests = [uw.monotonic()], []
+    end = clock[0] + 10
+    monkeypatch.setattr(uw, "monotonic", lambda: clock[0])
+    guests = [{"id": "a", "state": "running"}, {"id": "b", "state": "running"}]
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda: guests)
+    monkeypatch.setattr(vm_qemu, "is_machine_running", lambda vm_id: True)
+    monkeypatch.setattr(vm_qemu, "_qmp_command", lambda *a: requests.append(a))
+    monkeypatch.setattr(vm_qemu, "_sync_cleanup_qemu_process", lambda *a, **kw: pytest.fail("late kill"))
+
+    def slow_guest(vm_id):
+        requests.append(vm_id)
+        clock[0] = end
+        return True
+
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", slow_guest)
+    uw._machines_first(end)
+    assert requests == ["a"]
+
+
+def test_only_running_guests_get_the_shutdown_request_with_the_watchdogs_deadline(monkeypatch):
+    from backend.services import vm_qemu
+
+    requests = []
+
+    def resume(vm_id, command, *, deadline=None):
+        requests.append((vm_id, command, deadline))
+
+    def shutdown(vm_id, *, deadline=None):
+        requests.append((vm_id, "shutdown", deadline))
+        return False
+
+    end = uw.monotonic() + 10
+    guests = [{"id": "a", "state": "paused"}, {"id": "b", "state": "running"}]
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda: guests)
+    monkeypatch.setattr(vm_qemu, "is_machine_running", lambda vm_id: True)
+    monkeypatch.setattr(vm_qemu, "_qmp_command", resume)
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", shutdown)
+    uw._machines_first(end)
+    assert requests == [("b", "shutdown", end)]
+
+
+def test_stalled_app_journal_does_not_block_the_shutdown(monkeypatch):
+    from backend.hardware import docker_stats
+
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    def stalled(names):
+        entered.set()
+        release.wait(10)
+        finished.set()
+
+    monkeypatch.setattr(uw, "_catalog_ids", lambda: set())
+    monkeypatch.setattr(uw, "_remember_stopped", stalled)
+    monkeypatch.setattr(docker_stats, "read_docker_containers", _containers)
+    monkeypatch.setattr(docker_stats, "container_action", lambda *args: {"success": True})
+    try:
+        assert uw.graceful_docker_teardown(1)["stopped"] == ["immich"]
+        assert entered.is_set() and not finished.is_set()
+    finally:
+        release.set()
+        assert finished.wait(2)
+
+
+@pytest.mark.parametrize("after_recovery", ["online", "new_outage", "shutdown"])
+def test_recovery_rechecks_delayed_and_overlapping_stop_records(monkeypatch, tmp_path, after_recovery):
+    import json
+    from contextlib import nullcontext
+
+    from backend.hardware import docker_stats
+    from backend.services import backup_engine, box_restore_flag
+
+    journal = tmp_path / "stopped.json"
+    entered, release = threading.Event(), threading.Event()
+    writers, starts = [], []
+    remember = uw._remember_stopped
+    batches = iter([_containers()[:1], _containers()[1:2]])
+
+    def delayed(names):
+        writers.append(threading.current_thread())
+        entered.set()
+        release.wait(10)
+        remember(names)
+
+    def action(name, command):
+        if command == "start":
+            starts.append(name)
+        return {"success": True}
+
+    monkeypatch.setattr(uw, "_stopped_file", lambda: str(journal))
+    monkeypatch.setattr(uw, "_remember_stopped", delayed)
+    monkeypatch.setattr(uw, "_catalog_ids", lambda: {"jellyfin"})
+    monkeypatch.setattr(uw, "_outage_start_ts", 100.0)
+    monkeypatch.setattr(uw, "_outage_is_drill", False)
+    monkeypatch.setattr(uw, "_simulation_active", False)
+    monkeypatch.setattr(uw, "_host_shutdown_started", False)
+    monkeypatch.setattr(uw, "_failsafe_engaged", False)
+    monkeypatch.setattr(uw, "_in_background", lambda fn: fn())
+    monkeypatch.setattr(uw, "nut_clear_fsd", lambda: None)
+    monkeypatch.setattr(uw, "add_event", lambda *args: None)
+    monkeypatch.setattr(backup_engine, "one_restore", nullcontext)
+    monkeypatch.setattr(box_restore_flag, "holds_apps", lambda: False)
+    monkeypatch.setattr(docker_stats, "read_docker_containers", lambda: next(batches))
+    monkeypatch.setattr(docker_stats, "container_action", action)
+    try:
+        assert uw.graceful_docker_teardown(0.3)["stopped"] == ["immich"]
+        assert entered.wait(2)
+        # The failsafe stops another app while the grace-period write is still blocked.
+        uw._failsafe_engaged = True
+        assert uw.graceful_docker_teardown(0.3)["stopped"] == ["jellyfin"]
+        uw.check_ups_power_watchdog({"available": True, "status": "OL"}, 101.0)
+        assert uw._outage_start_ts is None and not journal.exists() and not starts
+        if after_recovery == "new_outage":
+            uw._outage_start_ts = 102.0
+        elif after_recovery == "shutdown":
+            uw._host_shutdown_started = True
+    finally:
+        release.set()
+        for writer in set(writers):
+            writer.join(3)
+            assert not writer.is_alive()
+    if after_recovery == "online":
+        assert starts == ["immich", "jellyfin"]
+        assert not journal.exists()
+    else:
+        assert not starts
+        assert json.loads(journal.read_text())["apps"] == ["immich", "jellyfin"]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("blocked_at", ["inventory", "save", "expired", "none"])
+def test_guest_inventory_and_save_are_guarded_but_the_monitor_is_not(monkeypatch, legacy, blocked_at):
+    from backend.services import vm_qemu
+
+    lock = threading.Lock()
+    clock = [uw.monotonic()]
+    end = clock[0] + 10
+    calls = []
+    deadlines = []
+
+    @contextmanager
+    def guard(deadline):
+        deadlines.append(deadline)
+        acquired = lock.acquire(blocking=False)
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                lock.release()
+
+    def inventory():
+        assert lock.locked()
+        calls.append("inventory")
+        return [{"id": "a", "state": "running"}]
+
+    def request(vm_id):
+        assert not lock.locked()
+        calls.append("request")
+        if blocked_at == "save":
+            lock.acquire()
+        return True
+
+    def running(vm_id):
+        if "request" in calls:
+            if "checked" in calls:
+                return False
+            calls.append("checked")
+            if blocked_at == "expired":
+                clock[0] = end
+        return True
+
+    def save(vm_id, fields):
+        assert lock.locked() and fields["state"] == "shutting_down"
+        calls.append("save")
+
+    monkeypatch.setattr(uw, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(vm_qemu, "VMS_LOCK", lock)
+    if legacy:
+        monkeypatch.delattr(vm_qemu, "shutdown_lock", raising=False)
+    else:
+        monkeypatch.setattr(vm_qemu, "shutdown_lock", guard, raising=False)
+    monkeypatch.setattr(vm_qemu, "_load_vms", inventory)
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", request)
+    monkeypatch.setattr(vm_qemu, "is_machine_running", running)
+    monkeypatch.setattr(vm_qemu, "save_fields", save)
+    if blocked_at == "inventory":
+        lock.acquire()
+    uw._machines_first(end)
+    if blocked_at == "inventory":
+        assert not calls
+    else:
+        assert calls[:2] == ["inventory", "request"]
+        assert ("save" in calls) == (blocked_at == "none")
+    if not legacy:
+        assert deadlines == [end] * (1 if blocked_at == "inventory" else 2)
+    assert lock.locked() == (blocked_at in {"inventory", "save"})

@@ -70,6 +70,7 @@ const MESSAGES = {
       'The UPS stopped answering during a power cut. Shut this Kiboto down by hand if the power stays off.'
     ),
   ups_unreadable: () => t('overview.ups_unreadable', 'A UPS was found, but Kiboto cannot read it.'),
+  power_unverified: () => t('upx.unknown_policy', 'Automatic shutdown could not be verified.'),
   power_nobody: () => t('overview.power_nobody', 'Nothing can switch this Kiboto off when the UPS battery runs out.'),
   too_hot: (i) =>
     i && i.hot

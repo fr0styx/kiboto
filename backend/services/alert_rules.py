@@ -37,7 +37,7 @@ def app_memory_mb(proc: str = "/proc") -> float:
     return total_kb / 1024
 
 
-def check_app_memory(now: float | None = None, measure=app_memory_mb) -> None:
+def check_app_memory(now: float | None = None, measure=app_memory_mb, *, send=None) -> None:
     """At most once a minute: warn when the app's memory passes APP_MEMORY_WARN_MB, and say so
     when it is back under 90 % of it."""
     from backend import config
@@ -60,12 +60,14 @@ def check_app_memory(now: float | None = None, measure=app_memory_mb) -> None:
             "warning",
             now,
             alert_text("app_memory", mb=f"{mb:.0f}", warn=warn),
+            send=send,
         )
     elif mb < warn * MEMORY_CLEAR_SHARE:
         _resolve_alert(
             "app_memory",
             f"Kiboto memory is back to normal ({mb:.0f} MB).",
             alert_text("app_memory_ok", mb=f"{mb:.0f}"),
+            send=send,
         )
 
 
@@ -79,12 +81,12 @@ def reset_failsafe_state() -> None:
     _MEMORY["at"] = 0.0
 
 
-def evaluate_system_alerts(unraid_data, ups_data):
-    """Evaluates built-in rules for system alerts, debounces them, and triggers automated failsafes."""
+def evaluate_system_alerts(unraid_data, ups_data, *, send=None):
+    """Evaluate and debounce locally. The collector supplies a nonblocking delivery function."""
     global _failsafe_active, _low_batt_start_ts, _copy_paused_by_failsafe
     now = time.time()
     try:
-        check_app_memory(now)
+        check_app_memory(now, send=send)
     except Exception:
         logger.debug("alert_rules: memory check failed", exc_info=True)
 
@@ -99,6 +101,7 @@ def evaluate_system_alerts(unraid_data, ups_data):
                 "error",
                 now,
                 alert_text("unraid_error"),
+                send=send,
             )
         else:
             _resolve_alert("unraid_error")
@@ -133,14 +136,16 @@ def evaluate_system_alerts(unraid_data, ups_data):
         is_online = ups_state.power_state(status) == ups_state.ONLINE
 
         if is_on_batt:
+            minutes = runtime if runtime is not None else "?"
             # Standard on-battery warning alert
             _trigger_alert(
                 "ups_onbatt",
                 "UPS On Battery",
-                f"The system is running on battery power. Estimated runtime: {runtime if runtime is not None else '?'} min",
+                f"The system is running on battery power. Estimated runtime: {minutes} min",
                 "warning",
                 now,
-                alert_text("ups_onbatt", runtime=runtime if runtime is not None else "?"),
+                alert_text("ups_onbatt", runtime=minutes),
+                send=send,
             )
 
             # The low-battery failsafe itself is ups_watchdog's (one UPS engine, REL-10)
@@ -149,20 +154,22 @@ def evaluate_system_alerts(unraid_data, ups_data):
                 or (charge is not None and charge <= batt_thresh)
                 or (runtime is not None and runtime <= time_thresh)
             ):
+                remaining = charge if charge is not None else "?"
                 _trigger_alert(
                     "ups_critical",
                     "UPS Critical Battery",
-                    f"Critical UPS battery ({charge or '?'}% remaining, ~{runtime or '?'} min). The safe shutdown runs "
+                    f"Critical UPS battery ({remaining}% remaining, ~{minutes} min). The safe shutdown runs "
                     "when the UPS settings say so.",
                     "critical",
                     now,
-                    alert_text("ups_critical", charge=charge or "?", runtime=runtime or "?"),
+                    alert_text("ups_critical", charge=remaining, runtime=minutes),
+                    send=send,
                 )
 
         elif is_online:
-            _resolve_alert("ups_onbatt", "UPS power restored.", alert_text("ups_power_back"))
+            _resolve_alert("ups_onbatt", "UPS power restored.", alert_text("ups_power_back"), send=send)
             _resolve_alert(
-                "ups_critical", "Mains power restored; UPS battery recovering.", alert_text("ups_recovering")
+                "ups_critical", "Mains power restored; UPS battery recovering.", alert_text("ups_recovering"), send=send
             )
 
 
@@ -171,7 +178,7 @@ def _kind(alert_id: str) -> str:
     return "ups" if alert_id.startswith("ups_") else "system"
 
 
-def _trigger_alert(alert_id, title, message, level, now, text=None):
+def _trigger_alert(alert_id, title, message, level, now, text=None, *, send=None):
     """Logs and sends an alert at most every 15 minutes (5 when critical); `text` carries its
     translation keys, so the log and the push read in each reader's language (NUX-3)."""
     from backend.services.notifications import send_notification
@@ -182,7 +189,7 @@ def _trigger_alert(alert_id, title, message, level, now, text=None):
     if now - last_triggered > debounce_interval:
         _active_alerts[alert_id] = now
         add_event(level, title, message, text)
-        send_notification(
+        (send or send_notification)(
             {
                 "type": _kind(alert_id),
                 "title": title,
@@ -194,14 +201,14 @@ def _trigger_alert(alert_id, title, message, level, now, text=None):
         )
 
 
-def _resolve_alert(alert_id, resolve_msg=None, text=None):
+def _resolve_alert(alert_id, resolve_msg=None, text=None, *, send=None):
     from backend.services.notifications import send_notification
 
     if alert_id in _active_alerts:
         del _active_alerts[alert_id]
         if resolve_msg:
             add_event("info", "Alert Resolved", resolve_msg, text)
-            send_notification(
+            (send or send_notification)(
                 {
                     "type": _kind(alert_id),
                     "title": "Alert Resolved",

@@ -9,7 +9,7 @@ import { escapeHtml, scrollMotion } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { formatDateTime } from '../../format.js';
 import { setIconLabel } from '../../ui/primitives.js';
-import { renderPowerTop, livePowerSummary, updatePowerStatus } from './power-top.js';
+import { renderPowerTop, livePowerSummary, updatePowerStatus, shutdownWarning } from './power-top.js';
 import { renderPowerHistory } from './power-history.js';
 import { renderPowerCheck } from './power-check.js';
 import { renderPowerSwitch } from './power-switch.js';
@@ -314,15 +314,13 @@ async function renderPowerSummary(ups, id) {
   const owner = { unraid: 'Unraid', truenas: 'TrueNAS' }[policy?.switch_off?.by];
   const policyEl = document.getElementById('mgmt-ups-policy');
   if (policyEl) policyEl.textContent = policy?.switch_off?.ok ? owner || 'Kiboto' : '—';
-  const policyHint = !policy?.switch_off
-    ? t('upx.unknown_policy', 'Automatic shutdown could not be verified.')
-    : !policy.switch_off.ok
-      ? t('pwr.s_look_switch', 'Nothing can switch this Kiboto off in a power cut.')
-      : owner
-        ? t('upx.host_policy', '{host} controls shutdown. These limits tell Kiboto when to close apps.', {
-            host: owner,
-          })
-        : '';
+  const policyHint = !policy?.switch_off?.ok
+    ? shutdownWarning(policy?.switch_off)
+    : owner
+      ? t('upx.host_policy', '{host} controls shutdown. These limits tell Kiboto when to close apps.', {
+          host: owner,
+        })
+      : '';
   const hint = document.getElementById('ups-host-policy');
   if (hint) {
     hint.hidden = !policyHint;
@@ -1117,8 +1115,18 @@ export function initUpsDrawerControls() {
       ),
       async () => {
         try {
-          showToast(t('toast.outage_drill_started_15s', 'Practice run started: 15 seconds.'), 'info');
           const res = await api.post('/api/ups/simulate', { duration_sec: 15 });
+          if (!res?.simulation_active) {
+            showToast(
+              t('toast.simulation_failed', 'The practice run did not start: {error}', {
+                error: t('upx.state_battery', 'On battery'),
+              }),
+              'warning'
+            );
+            fetchAndRenderUpsTelemetry();
+            return;
+          }
+          showToast(t('toast.outage_drill_started_15s', 'Practice run started: 15 seconds.'), 'info');
           // the answer (who switches the NAS off when it is real) stays on the page (SET-15, Power B4)
           renderPracticeLine(res?.practice);
           fetchAndRenderUpsTelemetry();

@@ -173,19 +173,21 @@ def _frozen() -> list[dict[str, Any]]:
     return []
 
 
-_PATH_CACHE: dict[str, Any] = {"at": -1e9, "ok": True}
+_PATH_CACHE: dict[str, Any] = {"at": -1e9, "ok": True, "by": None}
 
 
-def _nothing_switches_off() -> bool:
-    """No way to switch the NAS off when the battery runs out; asked at most every five minutes,
-    because it may look for the host's UPS service over the network."""
+def _shutdown_warning() -> str | None:
+    """Keep ownership with the cached result. A host policy may work even if we cannot verify it."""
     import time as _time
 
     if _time.time() - _PATH_CACHE["at"] > 300:
         from backend.services.ups_watchdog import shutdown_path_report
 
-        _PATH_CACHE.update(at=_time.time(), ok=bool(shutdown_path_report().get("ok")))
-    return not _PATH_CACHE["ok"]
+        path = shutdown_path_report()
+        _PATH_CACHE.update(at=_time.time(), ok=bool(path.get("ok")), by=path.get("by"))
+    if _PATH_CACHE["ok"]:
+        return None
+    return "nobody" if _PATH_CACHE["by"] == "kiboto" else "unverified"
 
 
 def _hot_parts() -> dict[str, Any]:
@@ -229,8 +231,10 @@ def _power() -> list[dict[str, Any]]:
         out.append(
             {"id": "ups:unreadable", "level": "warning", "kind": "ups_unreadable", "subject": "", "open": "power"}
         )
-    if ups.get("available") and _nothing_switches_off():
-        out.append({"id": "ups:nobody", "level": "critical", "kind": "power_nobody", "subject": "", "open": "power"})
+    if ups.get("available") and (warning := _shutdown_warning()):
+        out.append(
+            {"id": f"ups:{warning}", "level": "critical", "kind": f"power_{warning}", "subject": "", "open": "power"}
+        )
     if getattr(Z_STATE, "critical_temp_active", False):
         # "too hot" opened the Event Log; the fans and the temperatures are on Hardware
         item: dict[str, Any] = {
