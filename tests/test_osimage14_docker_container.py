@@ -27,7 +27,8 @@ def _services(name: str) -> dict:
 
 
 def _target(volume: str) -> str:
-    return re.sub(r"\$\{[^}]*\}", "SRC", volume).split(":")[1]
+    # Keep Compose's variable expression intact so the target can be compared with POOL_PATH.
+    return re.split(r":(?!-)", volume, maxsplit=2)[1]
 
 
 def _env(service: dict) -> dict:
