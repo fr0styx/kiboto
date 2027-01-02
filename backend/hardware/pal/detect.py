@@ -77,7 +77,10 @@ def _zettos_mount(line: str) -> bool:
     opts = options.split(",")
     if "bind" in opts or "rbind" in opts:
         return False
-    if target == "/zettos":
+    # The host may mount only the individual pools, with no /zettos bind in Companion.
+    if target == "/zettos" or re.fullmatch(r"/zettos/pool/[^/]+", target):
+        if fs == "zfs":
+            return source != "none" and not source.startswith("/")
         return source.startswith("/dev/") and fs not in ("none", "tmpfs", "overlay")
     return (
         target == "/"
@@ -129,7 +132,7 @@ def _has_zettos_pools() -> bool:
 
 def _is_zettos_host() -> bool:
     """Checks release markers, host mounts, and kernel cmdline for ZettOS."""
-    markers = ("zettos-release", "zettos/version", "zettos/storage.json", "zettos/pools.json")
+    markers = ("zettos-release", "zettos/version", "zettos/storage.json", "zettos/pools.json", "zettos/shares.json")
     if any(os.path.isfile(os.path.join(root, marker)) for root in ("/etc", "/host/etc") for marker in markers):
         return True
     if _has_zettos_mount() or _has_zettos_pools():

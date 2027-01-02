@@ -229,13 +229,17 @@ The supplied file uses `/mnt/storage` by default. For another pool, set for exam
 This mounts `/mnt/tank` at `/mnt/tank` in all three containers and sets `POOL_PATH` for Kiboto
 and the proxy. In the shorter example below, replace every `/mnt/storage` by hand.
 
-If you used an older Linux file, check where your files are before recreating the container.
-Earlier versions could map a custom pool to `/mnt/storage` inside Kiboto while Docker wrote
-app data to `/mnt/storage` on the host. Check both host folders and back them up before changing
-paths. Review saved share paths and existing apps' bind mounts. Changing the Compose file does
-not move data or change those apps. Older Linux files also mounted `/mnt/user`, `/zettos` and
-`/var/local/emhttp`. An empty `/mnt/user` mount could take precedence over the selected pool.
-Leave vendor paths out on a fresh Linux install.
+**Before recreating an existing Linux installation**, check the configured host pool,
+`/mnt/storage` and `/mnt/user/appdata`. Back up the data in each location that exists.
+Older recipes could map the configured pool to `/mnt/storage` inside Kiboto while Docker
+wrote app data to a separate `/mnt/storage` on the host. The old `/mnt/user` mount could
+also take precedence over the configured pool.
+
+Keep the old mapping until you have reconciled saved pool records, share paths and existing
+apps’ bind mounts with the new host paths. Kiboto rejects non-ZFS pool records outside the
+configured root. Changing the Compose file does not move data or update existing apps.
+Leave the old vendor mounts (`/mnt/user`, `/zettos` and `/var/local/emhttp`) out of a fresh
+generic Linux installation.
 
 1. **Install Docker Engine & Compose**:
    ```bash
