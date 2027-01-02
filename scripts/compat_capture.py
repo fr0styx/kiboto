@@ -112,6 +112,7 @@ KEEP = {
 }
 GENERIC_POOLS = re.compile(r"^(disk\d+|parity\d*|cache|flash|array)$")
 SIZE_KEYS = {"size", "fsSize", "fsFree", "fsUsed", "free", "used"}
+BLANK_KEYS = {"comment", "sharecomment"}
 ZERO_KEYS = {
     "numErrors",
     "numReads",
@@ -124,17 +125,48 @@ ZERO_KEYS = {
     "TotalFilesFromSecondary",
     "TotalFilesToSecondary",
 }
+_INT_LIKE = re.compile(r"\s*[+-]?\d(?:_?\d)*\s*")
 
 
 def _fake_id(value: str) -> str:
     return "DISK-" + hashlib.sha256(value.encode()).hexdigest()[:8].upper() if value else ""
 
 
+def _is_ascii_digits(value: str) -> bool:
+    return bool(value) and value.isascii() and value.isdigit()
+
+
+def _is_uint64(value: str) -> bool:
+    return _is_ascii_digits(value) and len(value.lstrip("0")) <= 20 and int(value.lstrip("0") or "0") < 1 << 64
+
+
+def _valid_counter(value: str) -> bool:
+    if not value:
+        return True
+    if _is_ascii_digits(value):
+        return _is_uint64(value)
+    return not value.isdigit() and not _INT_LIKE.fullmatch(value)
+
+
+def _unquote(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        return value[1:-1]
+    return value
+
+
+def _unquote_strict(value: str) -> str:
+    unquoted = _unquote(value)
+    if '"' in unquoted or unquoted.startswith("'") or unquoted.endswith("'"):
+        raise ValueError("Invalid quote in emhttp data")
+    return unquoted
+
+
 def read_unraid(directory: Path) -> tuple[str, dict[str, configparser.RawConfigParser]]:
     """Validate the same emhttp snapshot for capture and offline qualification."""
     # var.ini is flat. Read the same physical assignments as the host, so a
     # section header or alternate delimiter cannot hide a parity counter.
-    status = {}
+    status: dict[str, str] = {}
+    raw_status: dict[str, str] = {}
     with (directory / "var.ini").open(encoding="utf-8") as stream:
         for raw in stream:
             line = raw.strip()
@@ -144,17 +176,28 @@ def read_unraid(directory: Path) -> tuple[str, dict[str, configparser.RawConfigP
             key = key.strip()
             if not eq or not key or key in status or not raw.removesuffix("\n").isprintable():
                 raise ValueError("Invalid emhttp assignment")
-            status[key] = value.strip().strip('"').strip("'")
+            raw_value = value.strip()
+            status[key] = (
+                _unquote(raw_value)
+                if key not in KEEP["var.ini"] or key.lower() in BLANK_KEYS
+                else _unquote_strict(raw_value)
+            )
+            raw_status[key] = raw_value
     version = status.get("version", "")
     if not re.fullmatch(r"[0-9][0-9A-Za-z.\-]{0,30}", version) or not status.get("mdState", "").strip():
         raise ValueError("Missing or invalid Unraid version or array state")
     for key in ("mdResyncPos", "mdResyncSize"):
-        if status.get(key) and not 0 <= int(status[key]) < 1 << 64:
+        val = status.get(key, "")
+        if val and not _is_uint64(val):
             raise ValueError("Invalid parity counter")
+    for key in (ZERO_KEYS & KEEP["var.ini"]) - {"mdResyncPos"}:
+        val = status.get(key, "")
+        if val and not _valid_counter(val.removeprefix("-")):
+            raise ValueError("Invalid emhttp counter")
 
     var = configparser.RawConfigParser()
     var.optionxform = str
-    var.read_dict({"global": status})
+    var.read_dict({"global": raw_status})
     records = {"var.ini": var}
 
     def rows(filename, field, counters):
@@ -177,18 +220,19 @@ def read_unraid(directory: Path) -> tuple[str, dict[str, configparser.RawConfigP
             raise ValueError("Unexpected defaults in an emhttp recording")
         found = {}
         for section in data.sections():
-            # The adapter converts digit-like counters with int(). Some Unicode
-            # digits pass isdigit() but cannot be converted. Keep "*" (asleep).
-            for key in counters:
-                counter = data.get(section, key, fallback="").strip().strip('"').strip("'")
-                if counter.isdigit() and int(counter) >= 1 << 64:
-                    raise ValueError("Counter exceeds the unsigned 64-bit range")
-            value = data.get(section, field, fallback="")
             # Match the host parser: whitespace inside quotes is significant.
-            name = section.strip('"').strip("'")
+            name = _unquote_strict(section)
             if not name.strip() or name in found:
                 raise ValueError("Invalid or duplicate emhttp section")
-            found[name] = value.strip().strip('"').strip("'")
+            # The adapter converts digit-like counters with int(). Reject non-ASCII
+            # digits, Python int() formatting and 64-bit overflows while keeping "*".
+            for key, raw_value in data.items(section):
+                if key.lower() in BLANK_KEYS or (key not in KEEP[filename] and key != field and key not in counters):
+                    continue
+                parsed = _unquote_strict(raw_value.strip())
+                if key in counters and not _valid_counter(parsed):
+                    raise ValueError("Invalid emhttp counter")
+            found[name] = _unquote_strict(data.get(section, field, fallback="").strip())
         records[filename] = data
         return found
 
@@ -197,14 +241,14 @@ def read_unraid(directory: Path) -> tuple[str, dict[str, configparser.RawConfigP
     disks = rows("disks.ini", "device", disk_counters)
     if not any(device.strip() for device in disks.values()):
         raise ValueError("Missing disk device")
-    shares = rows("shares.ini", "name", ("free", "used", "floor"))
+    shares = rows("shares.ini", "name", ("size", "free", "used", "floor"))
     if not shares or any(name != value for name, value in shares.items()):
         raise ValueError("Missing or inconsistent share name")
     return version, records
 
 
 def _q(v: str) -> str:
-    return v if v.startswith('"') else f'"{v}"'
+    return f'"{v}"'
 
 
 def _pool_name(value: str, names: dict[str, str]) -> str:
@@ -222,7 +266,7 @@ def scrub(name: str, cp: configparser.RawConfigParser, names: dict[str, str]) ->
     # A mountpoint can refer to a pool whose section comes later in the file.
     sections = {}
     for section in cp.sections():
-        label = section.strip('"').strip("'")
+        label = _unquote(section)
         if name == "disks.ini":
             sections[section] = _pool_name(label, names)
         elif name == "shares.ini":
@@ -234,12 +278,12 @@ def scrub(name: str, cp: configparser.RawConfigParser, names: dict[str, str]) ->
     for section, sec in sections.items():
         if name != "var.ini":
             out.write(f'["{sec}"]\n')
-        values = {k: v.strip().strip('"').strip("'") for k, v in cp.items(section) if k in KEEP[name]}
+        values = {k: _unquote(v.strip()) for k, v in cp.items(section) if k in KEEP[name]}
         values.update(_sizes(values))
         for key, value in values.items():
             if key == "NAME":
                 value = "tower"
-            elif key in ("comment", "shareComment"):
+            elif key.lower() in BLANK_KEYS:
                 value = ""
             elif key == "id":
                 value = _fake_id(value)
@@ -247,11 +291,11 @@ def scrub(name: str, cp: configparser.RawConfigParser, names: dict[str, str]) ->
                 value = names.get("share:" + value, sec)
             elif key in ("name", "nameOrig", "cachePool", "cachePool2", "shareCachePool"):
                 value = _pool_name(value, names)
-            elif key == "mdResyncSize" and value.isdigit():
+            elif key == "mdResyncSize" and _is_ascii_digits(value):
                 value = "7814037064"  # the array's size: a neutral two-disk figure
-            elif key == "temp" and value.isdigit():
+            elif key == "temp" and _is_ascii_digits(value):
                 value = "35"
-            elif key in ZERO_KEYS and value.lstrip("-").isdigit():
+            elif key in ZERO_KEYS and _is_ascii_digits(value.lstrip("-")):
                 value = "0"
             elif key == "fsMountpoint" and value:
                 value = "/mnt/" + _pool_name(os.path.basename(value.rstrip("/")), names)
@@ -263,7 +307,7 @@ def _sizes(values: dict[str, str]) -> dict[str, str]:
     """Neutral sizes that keep their relations: a 4 TB disk, half used."""
     out = {}
     for key in SIZE_KEYS & values.keys():
-        if not values[key].isdigit():
+        if not _is_ascii_digits(values[key]):
             continue
         out[key] = {
             "size": "3907018532",

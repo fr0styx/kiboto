@@ -287,6 +287,25 @@ def test_linked_capture_files_do_not_count(tmp_path, monkeypatch, name):
         ("shares.ini", '["share_1"]\nname="share_1 "'),
         ("shares.ini", '["share_1"]\nname="share_1\x00"'),
         ("shares.ini", '["share_1"]\nplaceholder="yes"'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\nfsUsed=\'"1234567"\''),
+        ("disks.ini", '["disk1"]\ndevice="sda"\nfsUsed=\'"' + "9" * 310 + "\"'"),
+        ("disks.ini", '["disk1"]\ndevice=\'""\''),
+        ("var.ini", 'version="7.4.0"\nmdState=\'"\''),
+        ("shares.ini", "['\"']\nname='\"'"),
+        ("disks.ini", '["disk1"]\ndevice="sda"\nstatus=\'"DISK_OK\''),
+        ("disks.ini", '["disk1"]\ndevice="sda"\nstatus="DISK_OK'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\nfsUsed="\'1234567\'"'),
+        ("disks.ini", '["disk1"]\ndevice="\'\'"'),
+        ("var.ini", 'version="7.4.0"\nmdState="\'"'),
+        ("shares.ini", '["\'"]\nname="\'"'),
+        ("var.ini", 'version="7.4.0"\nmdState="STARTED"\nmdResyncPos="1_000"'),
+        ("var.ini", 'version="7.4.0"\nmdState="STARTED"\nmdResyncSize="+2000"'),
+        ("var.ini", 'version="7.4.0"\nmdState="STARTED"\nmdResyncPos=" 1000 "'),
+        ("var.ini", 'version="7.4.0"\nmdState="STARTED"\nmdResyncSize="١٢٣"'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\nsize="1_000"'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\nfsUsed="+2000"'),
+        ("shares.ini", '["share_1"]\nname="share_1"\nsize="' + "9" * 310 + '"'),
+        ("var.ini", 'version="7.4.0"\nmdState="STARTED"\nsbSyncErrs="1_000"'),
     ],
 )
 def test_unraid_needs_disk_and_share_evidence(tmp_path, monkeypatch, filename, text):
@@ -375,3 +394,49 @@ def test_unraid_version_and_files_belong_to_the_recording(tmp_path, monkeypatch)
     original = (files / "shares.ini").rename(tmp_path / "shares.ini")
     (files / "shares.ini").symlink_to(original)
     assert not trains.recorded("unraid")
+
+
+def test_unraid_comments_with_inner_quotes_and_var_ini_single_unquote(tmp_path, monkeypatch):
+    files = _unraid_recording(tmp_path / "input")
+    (files / "var.ini").write_text(
+        'version="7.4.0"\nmdState="STARTED"\nmdResyncPos="12345"\nmdResyncSize="987654321"\n'
+        "mdResyncAction=\" 'check' \"\nCOMMENT='my \"home\" server'\n"
+    )
+    (files / "disks.ini").write_text('["disk1"]\ndevice="sda"\ntemp="42"\nfsUsed=""\ncomment=\'my "disk" note\'\n')
+    (files / "shares.ini").write_text(
+        '["photos"]\nname="photos"\ncomment=\'my "family" photos\'\nshareComment=\'my "other" note\'\n'
+    )
+    root = tmp_path / "output"
+    monkeypatch.setattr(trains, "ROOT", root)
+    folder = Path(capture.capture_unraid(str(files), str(root / "unraid")))
+    assert trains.recorded("unraid") == {"7.4"}
+    shares = (folder / "shares.ini").read_text()
+    assert 'comment=""\n' in shares and "family" not in shares and "other" not in shares
+    disks = (folder / "disks.ini").read_text()
+    assert 'temp="35"\n' in disks and 'fsUsed=""\n' in disks and "note" not in disks
+    var = (folder / "var.ini").read_text()
+    assert 'mdResyncPos="0"\n' in var and "12345" not in var
+    assert 'mdResyncSize="7814037064"\n' in var and "987654321" not in var
+    assert "mdResyncAction=\" 'check' \"\n" in var
+    assert "home" not in var
+    assert capture._q('"DISK_OK') == '""DISK_OK"'
+
+
+def test_unraid_unkept_var_ini_keys_allow_quotes_and_are_dropped(tmp_path, monkeypatch):
+    files = _unraid_recording(tmp_path / "input")
+    (files / "var.ini").write_text(
+        'version="7.4.0"\nmdState="STARTED"\nregTo="Jones\'"\nWSD_OPT=\'-b "vendor:X"\'\nDOMAIN_PASSWD=\'p"ss\'\n'
+    )
+    root = tmp_path / "output"
+    monkeypatch.setattr(trains, "ROOT", root)
+    folder = Path(capture.capture_unraid(str(files), str(root / "unraid")))
+    assert trains.recorded("unraid") == {"7.4"}
+    var = (folder / "var.ini").read_text()
+    assert "regTo" not in var and "Jones" not in var
+    assert "WSD_OPT" not in var and "vendor:X" not in var
+    assert "DOMAIN_PASSWD" not in var and 'p"ss' not in var
+
+    bad = _unraid_recording(tmp_path / "bad_kept")
+    (bad / "var.ini").write_text('version="7.4.0"\nmdState="STARTED"\nSYS_MODEL=\'"\'\n')
+    with pytest.raises(SystemExit):
+        capture.capture_unraid(str(bad), str(tmp_path / "bad_out"))
