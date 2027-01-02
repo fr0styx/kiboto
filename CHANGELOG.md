@@ -1,275 +1,169 @@
-# Changelog
-
-## Unreleased
-
-- **Security:** Diagnostics — the errors since the start and the kernel's log keep to Kiboto's services, the units that failed and the kernel. Commands typed with sudo, sign-ins at the machine and other programs are no longer in them, and passwords and keys that Kiboto recognizes are hidden.
-
-- **Changes:** Health signal — re-send once after a Kiboto version upgrade so version adoption updates the same day instead of waiting up to a week, and keep schema-2 top-level usage details strictly validated in the receiver.
-
-- **Changes:** Health signal receiver — revamped the telemetry dashboard in the `kiboto.net` design system (light/dark mode, strict CSP without inline scripts, interactive 26-week charts, JSON export) and added stdlib RS256 Cloudflare Access JWT origin verification.
-
-- **Fixes:** Sign-in screen — keep the "Kiboto was updated" reload prompt off the sign-in and lock screens (and hide any open desktop confirm modal behind sign-in), offering the reload only once you are back on the desktop.
-
-Kiboto - Release Changelog
+# Kiboto - Release Changelog
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
-#### Changes
-
-Kiboto wakes up less while nobody uses it: its web servers look once a second instead of ten times, the hardware readings do a full round every 10 seconds while temperatures hold steady (still within 2 seconds when one rises, a sensor stops answering or a setting changes), and the front screen redraws numbers that only moved at most every 10 seconds on a quiet box.
-
-#### Fixes
-
-Virtual and removable disks were queued for a drive check every 10 seconds although they have none; they are now skipped until a real disk takes their place.
-
-#### Changed
-
-Kiboto uses less memory, and the first page after a start opens faster.
-
-Kiboto OS starts Kiboto sooner after a restart, an update or going back: its code is prepared once per version.
-
-With two Kibotos at home, kiboto.local now belongs to the one that is named so. One that had to answer at kiboto-2.local because of the other gets its own name back once it is free, and still answers at kiboto-2.local.
-
-Kiboto OS: the first start after an install no longer waits at the boot menu (F4 or Esc still opens it).
-
-Kiboto OS: the boot menu names its entries in plain words, with version and day, and keeps older copies and recovery mode under "More".
-
-Kiboto OS: new pictures while the machine starts, sets itself up, restarts and turns off.
-
-Kiboto OS: the screen that unlocks an encrypted system disk names the keyboard layout, says when Caps Lock is on, and when a passphrase did not fit.
-
-The processor's heat alert comes once it has been at its limit for a minute, and once for each time that happens. The fans, switching off when too hot and the light bar react at once, as before.
-
-Kiboto OS: R on the machine's own screen opens Help and repair while Kiboto does not answer.
-
-Kiboto OS: a new copy to start from no longer holds the downloaded update packages, so clearing them out frees their room at once.
-
-On a phone, Silence takes the place of Snooze, and what you silence on one device is silent on your others. What was snoozed before the update shows again.
-
-What to tell me about, in the household's notification settings, moved to Alerts. What you chose there and in Monitor's Alert levels keeps counting.
-
-Kiboto OS, Updates: one card at the top says that a restart finishes the updates, instead of a button in two places, and the switch for Debian's security fixes looks like the other switches.
-
-Notifications: the reminder that updates wait for a restart says what waits in plain words, not as package names. Updates and Security still name the packages.
-
-#### Fixed
-
-A PC with four, six or eight drives, or a mainboard with D4 in its name, is no longer called a Zettlab model.
-
-The drive picture never leaves out a drive that was put in a higher bay.
-
-Some server mainboards with D4U, D6U or D8U in their name were taken for a Zettlab and had their fans driven; Kiboto now only reads them until fan control is turned on.
-
-The desktop's UPS widget says "No UPS" when there is none, with the way to set one up, instead of ONLINE.
-
-A UPS that is set up and does not answer is said to be out of reach, on the desktop, in the top bar, in the first setup and on Power, instead of "No UPS" or online.
-
-A plain restart no longer says "Kiboto was updated". A page shows how the restart goes and opens Kiboto again by itself, or says when it takes long or did not start.
-
-Restart and Shut down wait while Kiboto OS installs updates or system software, and ask first when a backup or other work is still running.
-
-Updates on Kiboto OS lists the waiting Debian updates by name and says in plain words what happens during an update.
-
-Settings › System › About and name fits phones and small tablets: the name, what to open next, the facts one to a line and the file for support.
-
-Settings › System › Date and time has its layout back. It shows this Kiboto's clock, whether it is in step with the internet, and the whole name of its time zone.
-
-In Settings, Graphics, CPU power mode, Night and schedules, Firewall and Remote shell (SSH) each open on their own page, on phones too.
-
-Start from before an update and CPU power mode show their content on the page instead of behind a button.
-
-On Kiboto OS the Settings menu lists CPU power mode, Remote shell, Start from before an update and Diagnostics as soon as it opens.
-
-Buttons in Dynamic DNS, Security and Drive health that lead to a Settings page open the page that holds what they name.
-
-The first setup on Kiboto OS offers to make a storage pool from the empty drives, and asks for a shared folder only once there is a pool. Equal drives show the end of their serial number.
-
-On Kiboto OS the machine's own system disk is no longer offered as a free drive for a pool.
-
-A second Kiboto at home no longer takes kiboto.local from the first one: every name is asked for on the network before it is used, and one that another device has is given up.
-
-The first setup stays open after the new password is set; at times the sign-in page came up in front of it.
-
-Kiboto's own HTTPS certificate also covers the address it has while another device uses its name, such as kiboto-2.local.
-
-Making a storage pool starts on a layout the free drives can make: single for one drive, said to have no second copy, and with ZFS a mirror for two or three. Cancel and Make the pool stay in sight while the rest of the dialog scrolls.
-
-Kiboto OS: no black box over the boot menu on the way to the start screen, and fewer stripes on a virtual machine.
-
-Kiboto OS: a copy under "start from before an update" starts at once, without a ten-second stop on an error line.
-
-Kiboto OS: the machine's own screen names the right pages in Settings, and the first start says how long it takes.
-
-Kiboto OS: a start from a copy kept before an update shows the start screen and Kiboto's colours like every other start, and the notice about it fits its box.
-
-Kiboto OS: a start-up look whose update failed or was cut off is finished at the next start.
-
-Kiboto OS: setup and Storage offer the empty drives on machines with a SATA, NVMe or encrypted system disk too. The system disk was listed as a storage pool there and no drive was free. A drive with something mounted from it is never offered.
-
-Short bursts of work on the processor no longer send all fans to full speed or raise a red alert. Heat that stays near the processor's own limit still does, and at once when it comes within 5 °C of it.
-
-Kiboto OS: with a nearly empty UPS battery, or drives that stay too hot, the machine now switches off also while Debian's updates are being installed. Debian refused the power-off then, and the machine ran on. All services stop in order and Activity says why the update was cut off. The Restart and Shut down buttons still wait for updates.
-
-Kiboto also settles down when nobody uses it on processors that rest at 60 °C or more: what counts as hot now follows the processor's own limit. A rise in temperature is still noticed within two seconds.
-
-Terminal: in a split tab, the first press on a pane's × closes it, and pressing into another pane no longer moves the panes under the pointer.
-
-Terminal: in a narrow window, a tab split side by side shows one pane at a time with a button for each pane, and all panes again when the window is wider.
-
-The app weakness scan can download its database again: turning it on ended in "no space left on device". It now says when Kiboto's disk has too little room, and gives the real download sizes.
-
-The app weakness scan no longer lists the old copy an update keeps as an app with weaknesses of its own.
-
-Music: when MusicBrainz can't answer about an album, its cover no longer asks the same question again right away.
-
-Virtual machines: if the power goes while a machine's first start is still copying its disk image, the next start makes the disk again instead of starting from half of it.
-
-Virtual machines: a power cut right after making a machine no longer loses the disc that sets up its user and sign-in. If that disc is missing, the machine says so instead of starting without it.
-
-Apps: an update that a power cut stopped after its download is offered again. The app used to stay on its old version and say it was up to date.
-
-Apps: an install cut off by a power cut or a restart is shown as failed in Jobs, with what to do next. It used to vanish without a word.
-
-After a few power cuts a security chip locks itself for a while: Kiboto now says so and waits, instead of saying the key belongs to another machine and asking for the recovery key. Your AI chats and search open again by themselves.
-
-Security hardening from code review: on Kiboto OS the machine's own screen runs as a user of its own, apart from Kiboto's web process. While Kiboto does not answer, R on that screen says that Ctrl+Alt+Del restarts the machine.
-
-`kiboto reset-admin --clear-2fa` also removes the administrator's passkeys, so a lost phone or security key no longer keeps them locked out, and the command says what it removed.
-
-Security hardening: going back to an earlier version of Kiboto puts the settings back and keeps today's people, passwords, second steps, passkeys and API tokens.
-
-Minimising or closing the window on top makes the next window the one on top, and the Dock shows it.
-
-The notification panel stays inside the browser window when you make the window smaller.
-
-The number on the bell and on the phone counts your own sign-ins that need a look from the start, and lets go of one you dealt with on another device.
-
-In a narrow window with the Dock at the left or the top, the Dock no longer covers the top of the notification panel.
-
-On a phone, the buttons on a notification no longer run over each other in German, Spanish and French, and a phone held sideways shows more of the notifications.
-
-Kiboto OS: with the network cable out, the machine's own screen showed the address of an app's private network as the one to open. It says that there is no network now.
-
-Kiboto OS: when the power goes while an old version of Kiboto is being removed, by an update or by the clean-up of the system disk, the versions to go back to all stay whole, and the next run removes the rest.
-
-Kiboto OS: Help and repair shows the address without :8082 where that opens Kiboto, as the first screen does.
-
-A new drive that gets the name of an old one has notifications of its own.
-
-On a phone held sideways, every choice for silencing an alert is in sight, and the buttons behind a swiped notification fit their words in every language.
-
-Moving apps, virtual machines or installer images off the system disk: when a move fails or is undone, only what the move made is removed again. A copy that has to stay is now named, with the reason. An installer image of the same name that is on the pool already is never replaced, and a move cut off in the middle no longer blocks the next one.
-
-Security hardening from code review: when machines, installer images or an app move from the system disk to a storage pool, Kiboto's root service keeps every folder it works in open from the first step to the last, so nothing outside them can be written or deleted. A copy belongs to nobody else until it is whole and compared.
-
-Security hardening from code review: the root service no longer sets up the folder and settings of the file server, it only reads the list of shared folders, and knows a new one at once.
-
-A reading with your own levels that went to and fro between warning and critical was never told about.
-
-An app that stopped, or Docker not answering, is told again when you turn its alert on again and it is still so.
-
-Notification settings on a phone: the fields under “How often” are as high as the other ones.
-
-On a phone, the switches in the notification settings keep their shape, and held sideways the settings get the room instead of the buttons above them.
-
-**Installing Kiboto OS on a machine that starts by BIOS:** the boot loader now goes to the disk Kiboto is installed on. Before, it went to the machine's first disk, which could be one of a pool's.
-Kiboto OS: when the machine's security chip has locked itself after a few power cuts, an update or going back a version is refused at once with the reason, and Kiboto keeps running. Before, Kiboto stopped, could not copy its data and started again.
-
-Kiboto OS: a power cut while a new version is being unpacked, or while a failed one is being removed, no longer costs an older version you could go back to.
-
-Kiboto OS: a version that was cut off while it was being unpacked is not offered to go back to.
-
-Kiboto OS: Restart Kiboto begins at once. It could take up to a minute before anything happened.
-
-Your other boxes: when another Kiboto refuses an update, the whole reason is shown.
-
-A damaged choice for the next start (after a power cut) no longer keeps every older copy of the system on the disk.
-
-Going back a version keeps today's encrypted folders and the places of virtual machines' disks. A machine whose disks were moved since that day starts from them.
-
-Going back a version keeps virtual machines that were made since, and the state of machines that were saved as they are.
-
-Going back a version no longer opens a folder that was encrypted since to guests, Time Machine or NFS clients of that day.
-
-Container edition: going back to 2.1.6 or older keeps today's passwords, encrypted folders and machines' disks too.
+## v2.1.7 (2027-01-02)
+### Mobile 2.0, First-Party Music, Redesigned Settings and Kiboto OS Recovery
+
+A complete Mobile 2.0 shell, a first-party Music app with persistent Dock mini-player,
+Canvas-redesigned Settings, major upgrades across built-in apps, instant SWR/SSE performance
+improvements, Kiboto OS on-screen Help and repair with real-world drive hot-swap, and a
+comprehensive stability and security hardening pass across apps, backups, power management and
+Companion installations.
+
+#### Before you upgrade
+
+- **Kiboto OS release floor raised to 2.1.7:** installing a Kiboto image older than 2.1.7 is
+  unconditionally refused by the root service (even with a password). Going back to a kept release
+  or starting or making permanent a system copy holding Kiboto below 2.1.7 — or installing a signed
+  image older than the running version that is 2.1.7 or newer — requires an administrator password.
+  Automatic update rollback remains unrestricted, while `kiboto revert` at the console asks for a
+  typed `yes` confirmation (rather than a password) before versions below 2.1.7.
+- **Removed machine service logs API:** `GET /api/v1/system/machine/services/{service_id}/logs` is
+  removed and replaced by `GET /api/v1/system/machine/log` (and `/log/file`), which requires an
+  interactive administrator session (API tokens and helper accounts are refused).
+- **Companion Docker Compose storage paths and `/dev/fuse`:** `docker-compose.linux.yml` and
+  `docker-compose.yml` now mount `${STORAGE_POOL_PATH:-/mnt/storage}` (or
+  `${STORAGE_POOL_PATH:-/mnt/user}`) at the matching container path (`POOL_PATH` aligned with the
+  host mount) so Docker app bind paths stay consistent across hosts, raise `stop_grace_period` to
+  `660s` for clean guest shutdowns (`--stop-timeout=660` in `unraid/kiboto.xml`), and make
+  `/dev/fuse` opt-in (uncomment `devices` only on hosts that use FUSE or `/dev/kvm`;
+  `unraid/kiboto.xml` also removes the default `/dev/fuse` cgroup rule).
+- **Built-in WebDAV opt-in and listener address:** WebDAV stays off across restarts until enabled in
+  Settings, and `WEBDAV_BIND_ADDRESS` (default `0.0.0.0`) lets Companion operators restrict direct
+  WebDAV to a specific IPv4 address (an invalid address prevents startup).
+- **Notification Silence replaces phone Snooze:** silencing an alert now syncs across all your
+  devices; alerts snoozed on a phone before updating show again. Household notification toggles
+  moved to **Settings -> Notifications -> Alerts**, and existing choices carry over.
 
 #### New
 
-Kiboto OS: Settings › System › Services and logs shows whether each part of the machine runs, puts one that failed or keeps stopping first with what helps, and lets administrators search, follow and save the log of these services and of the kernel. Passwords and keys that Kiboto recognizes are hidden in it.
+- **Mobile 2.0:** complete phone shell overhaul with root-tab navigation, safe-area fixes, unified
+  bottom sheets, OLED and Light theme parity, Home appliance cockpit, Canvas Jobs, calm grouped
+  notifications, fullscreen media apps (Photos, Cinema, Cameras, Music and Quick Look), and
+  single-header layouts across Files, Trash, Apps, Ask Kib, Productivity and Settings.
+- **First-party Music app:** native Music app with a persistent Dock mini-player and OpenSubsonic
+  parity.
+- **Built-in apps upgrades:** Calendar cross-app overlay layers and direct manipulation; Papers
+  local Vision OCR and spindown-safe inline page previews; Docs zero-RAM streaming Office import
+  (`.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp`); Notes inline images with locked-notebook
+  AES-GCM encryption parity; Cameras NVR live streaming, timeline and snooze; Editor folder tree and
+  search; Quick Look `Cmd+K` actions; Trash photo previews before restoring; Ask Kib personal tools
+  and zero-wake synthesis layers; and visual polish across system, media, productivity and admin
+  workspaces.
+- **Settings Canvas overhaul & Companion integration:** redesigned every Settings section with
+  unified headers, shared Canvas dialog and bottom-sheet primitives, standalone pages (Graphics, CPU
+  power mode, Night and schedules, Firewall and Remote shell), a separate Revert page, aligned About
+  and Updates pages, and a Companion host integration and missing-permissions overview.
+- **Four-sided window resizing & active Dock indicator:** floating desktop app windows (including VM
+  Console, Stack Inspector and Diagnostics) now resize from all four sides and restore their exact
+  floating size after maximize or minimize; the Dock highlights the active window on a lit accent
+  tile with compact window previews.
+- **Notifications, Alerts & custom rules:** alerts about the same app, drive, pool or job group into
+  one card synced across devices; per-alert Silence (for a day, week, or until turned back on, plus
+  an hour on phones); an **Alerts** admin page for thresholds, severity and channels; and custom
+  hardware alert rules (CPU temperature and load, drive temperature, memory, pool fill and fan
+  speed) with historical frequency previews.
+- **Kiboto OS:** the machine console screen shows the address to open Kiboto, a QR code and live
+  system health (without naming people, folders or apps), plus **Help and repair** (`H` or `Alt+F6`)
+  for offline diagnostics, restarting Kiboto, resetting the network to DHCP, generating a one-time
+  administrator password or clearing lost 2FA, temporarily allowing the web page past the firewall,
+  freeing space on a full system disk, and rolling back to the previous version.
+- **Kiboto OS:** real-world AHCI and SAS drive hot-swap detection, safe detach (flush, spin down and
+  detach), SATA/SAS bus rescan, instant hotplug UI updates, and live controls in the Drive Replace
+  Guide and Chassis Visualizer.
+- **Kiboto OS:** automatic UEFI Btrfs boot-trial rollback watchdog, UUID-based foreign pool
+  discovery and read-only import, degraded-mirror and active-spare LUKS key rotation, and unified
+  firmware plus NVIDIA toolkit and MOK support.
+- **Kiboto OS:** **Settings -> System -> Services and logs** to inspect, search, follow and download
+  Kiboto service and kernel logs (with recognized secrets hidden), **Restart only Kiboto**,
+  **Settings -> System -> System disk** with automatic cleanup at 85% full, and planned **03:00**
+  restarts (waiting for active backups, transfers, syncs, drive checks and clean VM/light-machine
+  shutdowns).
+- **Kiboto OS:** `kiboto.local` opens Kiboto without `:8082`, the machine name chosen during first
+  setup becomes its `.local` address, and releases now also include a signed image-based fast
+  installer (`kiboto-vX.Y.Z-install-fast.iso`) alongside the standard install ISO.
 
-Settings › System › Restart: Restart only Kiboto, on Kiboto OS. The machine, its apps and its shared folders keep running, except WebDAV.
+#### Changes
 
-"Restart now" stands beside every notice that needs a restart, in Settings › Updates and in Security.
+- **Full-stack speed, instant SWR & quiet idle:** instant SWR content paint and prefetch across
+  Cinema, Photos and built-in apps; global JSON ETag/`304` and expanded HTTP compression; nested SSE
+  v2 deltas with streaming gzip; lazy-loaded phone shell, dock interactions, deferred modals and
+  split English fallback locale chunks; WebP logos, VM screenshots, trickplay and 256 px grid
+  thumbnails; optimized wallpapers and precompressed WASM; GPU FLIP window motion and RAF-coalesced
+  drags; lower backend memory usage; and quieter idle loops (fewer web-server, hardware-sensor and
+  front-panel wakeups, with idle thermal thresholds following each processor limit).
+- **Health signal & receiver:** re-sends once after a Kiboto version upgrade so version adoption
+  updates the same day, keeps schema-2 usage details strictly validated, and revamps the receiver
+  telemetry dashboard in the `kiboto.net` design system with Cloudflare Access RS256 JWT
+  verification.
+- **Dependencies & catalog pins:** updated the Debian 13 base image, Samba 4.23.15, Python and
+  frontend dependencies, and refreshed all 208 pinned app catalog and helper image digests (including
+  `cosign`-verified `aquasec/trivy`).
+- **Kiboto OS:** faster boot and rollback startup (Python code prepared once per version),
+  plain-English boot menu without a first-boot wait, new startup/setup/unlock/shutdown artwork,
+  keyboard layout and Caps Lock indicators on the encrypted system-disk unlock screen, updated
+  first-run pool onboarding and below-64 GB installer disk guidance, and boot copies that no longer
+  retain downloaded update packages.
 
-On Kiboto OS the name you give in the first setup is also the address: "Beach House" opens at beach-house.local. The page says so when another device already has that name.
+#### Fixes
 
-Kiboto OS: the machine's own screen shows where to open Kiboto, with a code to scan, and how the machine is: storage, network, last backup, drives, and how many things need a look. It names no person, folder or app.
-
-Kiboto OS: at the machine's own screen, R pressed twice restarts it, and T or Alt+F2 opens the login prompt. After ten minutes without a key the screen goes dark.
-
-The Dock shows at a glance which window is on top: its icon stands on a lit tile with a bar in your accent colour. A window open behind has a dot, a minimised one a ring and a dimmed icon, and an app that isn't open has no mark. Nothing in the Dock shifts any more, and screen readers hear the same.
-
-The little window above the Dock is one short row: the app's icon as in the Dock, its name, whether it is on top, open behind or minimised, and buttons to minimise and close it.
-
-Notifications: the same alert about the same app, drive, pool or job is one card that says how often it came, and the numbers on the bell, on the phone and in the browser tab count cards. Mark read reads the whole card on all your devices.
-
-The notification panel closes with ×, with Esc, or with a click beside it.
-
-Kiboto OS: Help and repair on the machine's own screen. When Kiboto's page does not open on your phone or computer, press H there (or Alt+F6): it looks for the reason in Kiboto itself, the system disk, the network and the firewall, says it in plain words, and can start Kiboto again or restart the machine. It works while Kiboto does not run, opens only from a key at the machine, and restarts nothing while an update is being installed.
-
-Kiboto OS: type kiboto.local without :8082. The browser is sent on to the usual address, which works as before. New machines have it on; on others an administrator turns it on in Settings, Network, Home network. An app that uses port 80 or 443 keeps it.
-
-Kiboto OS: a machine shut out by a fixed address, a bond or a bridge that no longer fits can get its network back from its own screen. Help and repair asks for an administrator's password, lets the router give the machine an address, and brings the old settings back if no router answers.
-
-Kiboto OS: Settings, System, System disk shows how full the disk Kiboto and Debian are on is, and cleans up installed update packages, old system logs and old versions. The page says what really comes free. Files, apps, settings and the versions to go back to are never part of it.
-
-Kiboto OS: once the system disk is 85 % full, that clean-up runs by itself and leaves a note saying what went. It also works on a disk with no room left.
-
-Kiboto OS: an administrator who forgot their password can get a one-time password on the machine's own screen. Help and repair asks for root's password, or another administrator's with their code, and can also take away a lost phone or security key.
-
-The ••• on a notification silences that alert, only for you: for a day, a week or until you turn it back on (on a phone for an hour too). It covers one app, drive or pool, and if it gets worse you still hear of it. A failing drive, a pool that lost a copy, a strange sign-in and a power cut can be silent for a week at most.
-
-Notification settings list what you silenced, how often it came since, and a button to be told again.
-
-Notification settings have a page Alerts for administrators: each of Kiboto's alerts with a switch, from which level and for at least how long it tells you, whether it shows in Needs you or is only written in History, and whether it goes to phones and by e-mail.
-
-Make your own alerts from the processor's temperature and load, a drive's temperature, memory, how full a pool is or a fan's speed: over or under a level, for at least as long as you choose. Where Kiboto keeps the reading, it says how often the alert would have told you in the last days.
-
-Kiboto OS: Help and repair on the machine's own screen can go back to the version from before the last update. It says first what is lost, asks for a password, and shows how far it is; if that version does not start, today's comes back.
-
-Kiboto OS: when the firewall does not count the machine's network as home, Help and repair on the machine's own screen can let Kiboto's page in, with a password: only that page, only from that network, until the next restart. At the next sign-in Kiboto asks which network is home.
-
-Kiboto OS: when the system disk is full and Kiboto's page no longer opens, Help and repair on the machine's own screen can make room, with a password. It removes downloaded update packages that are no longer needed and old system logs, nothing else, and says what came free.
-
-Kiboto OS, Updates: when an update needs a restart, Tonight at 03:00 stands beside Restart now. Until then the page says it is planned, and it can be called off there.
-
-Kiboto OS, Updates: Restart when an update needs it, off by default. Kiboto then plans the restart for 03:00 by itself and says so in the bell at least three hours before.
-
-A restart at night waits for running backups, copies, drive checks and installations until 05:00, and shuts virtual and light machines down cleanly first. If one does not stop, nothing is restarted, the others start again and a note names it. It is not offered where the machine would wait for a passphrase or another step by a person.
-
-Notifications: a restart planned for the night can be called off right on its card with Don't restart tonight, and the bell tells how it ended: restarted, or not and why.
-
-Kiboto OS, Updates: the restart at night also waits for files that other devices send to Kiboto, a Mac's backup or an open file in a shared folder, moving files between fast and slow storage, two-way sync and machines being restored or made. Copies over NFS, SFTP and iSCSI can't be seen, and the card says so where one of them is on.
+- **App updates, recovery & rollbacks:** bound interrupted app updates to their original recovery
+  records so cleanup never removes restored containers or shared snapshots; verified dependency
+  images before publishing replacements; re-offered app updates interrupted after download; reported
+  interrupted installs in Jobs; kept Headscale upgrade cleanup gated on readiness; kept Pocket ID
+  revocations pending until confirmed; recovered matching data and services after a failed Companion
+  revert; and preserved current passwords, encrypted folders and virtual machine disk locations when
+  rolling back Container edition to 2.1.6 or older.
+- **Storage, replication & backups:** checked Btrfs subvolumes and received identities before
+  trusting replicas; reported failed and overdue replication during retries; preserved private file
+  modes and scanned papers during restores; preferred complete legacy backups before loose files;
+  kept timed disk reads bound to the selected device; stopped misidentifying generic PCs or
+  `D4U`/`D6U`/`D8U` boards as Zettlab hardware; skipped SMART checks on virtual and removable disks;
+  and kept Companion storage paths and observer-mode ZettOS mounts consistent across installations.
+- **Power, thermals, UPS & virtual machines:** kept short CPU bursts from sending fans to full speed
+  or raising a red alert (fans still jump to full speed after 6 seconds at critical or immediately
+  within 5 °C of the processor limit, and CPU heat notifications wait 1 minute at threshold while
+  thermal shutdown and the light bar still react immediately on the reading itself); prioritized
+  real UPS outages over drills and
+  distinguished charging, lost readings, "No UPS" and out-of-reach states; bounded emergency VM
+  shutdown deadlines and preserved unconfirmed guests; rebuilt partially copied VM disks and guarded
+  missing setup discs after power cuts.
+- **Desktop, Settings & apps:** kept the "Kiboto was updated" reload prompt off sign-in and lock
+  screens; showed live restart progress on plain restarts; made manual Restart and Shut down wait
+  during updates and prompt when backups or other work are running; showed full refusal reasons for
+  updates on other Kiboto boxes; fixed App Center translated search and keyboard focus; fixed
+  Settings group-membership saves, stale refreshes, unsaved phone edits and Date & time / About
+  layouts; fixed Terminal split-pane close and narrow-window pane switching; stopped immediate
+  MusicBrainz retries after 503; fixed Cinema large-library cache keys; fixed app vulnerability scan
+  space reporting and excluded rollback copies; fixed `kiboto.local` name contention between two
+  Kibotos; and resolved notification panel bounds and multi-language phone wrapping.
+- **Kiboto OS:** BIOS installs now write the boot loader to the Kiboto system disk; empty drives are
+  offered properly on SATA, NVMe and encrypted system-disk machines without listing the system disk
+  as free; emergency UPS or overheating shutdowns proceed during Debian package updates; locked
+  security chips wait or refuse updates cleanly without losing rollback copies; interrupted unpacks
+  and cleanups keep rollback versions intact; system disk moves and failed resets roll back cleanly;
+  and going back a version preserves current users, passwords, 2FA/passkeys, API tokens, encrypted
+  folders, VM disk locations and saved VM states.
 
 #### Security
 
-Files and folders made in Kiboto on a ZFS pool keep their access rights when the power fails right afterwards: uploads, new folders, imported photos, files copied out of discs and virtual machines, and the folders of apps.
-
-Security hardening from code review.
-
-Kiboto OS: security hardening from code review in how the root service writes files into Kiboto's data folder.
-
-Security hardening from code review: going back to an earlier version goes only to the version that was checked.
-
-Security hardening from code review: "kiboto revert" goes only to the version it names, and asks for a typed yes before one with known security faults.
-
-Security hardening from code review: today's passwords are always carried into a copy of the system that becomes the main one.
-
-Security hardening from code review: a new shared folder on btrfs or ZFS is made in the very folder Kiboto's root service holds open.
-
-Security hardening from code review: what Kiboto's root service reads and writes in Kiboto's data folder is done in folders it holds open from the first step to the last.
-
-Security hardening from code review: Kiboto installed from a folder (install.sh --from) belongs to root, whoever owns that folder.
+- **Diagnostics & logs:** kept diagnostic errors and kernel logs scoped to Kiboto services, failed
+  units and the kernel (excluding `sudo` commands, console logins and unrelated programs), hid
+  recognized passwords and keys, and validated journal pages before streaming downloads.
+- **Access, setup & network:** protected setup credentials and required a mounted writable share
+  destination; hardened WebDAV opt-in and listener binding; closed the IPv6 mesh VPN bypass for
+  Home-only apps in the firewall; preserved ZFS file access rights across power cuts; and extended
+  `kiboto reset-admin --clear-2fa` to remove passkeys as well.
+- **Release integrity:** revalidated tested full and core image digests and signed release assets
+  immediately before promotion to Stable.
+- **Kiboto OS:** hardened the root service (`kiboto-door`) and Docker allow-list proxy
+  (`SO_PEERCRED` peer UID verification, symlink-safe socket directory permissions, held-directory
+  descriptors for data writes, share creation and moves, fan safety floors, recursive RPC argument
+  validation, and encrypted ZFS pool rename key handling); isolated the machine console screen under
+  its own unprivileged user; enforced root ownership on `install.sh --from`; and bound
+  `kiboto revert` strictly to verified versions with explicit confirmation before versions below the
+  floor.
 
 ## v2.1.6 (2026-12-23)
 ### Desktop Collections, Virtual Machines, Friends' Kiboto and Faster Everywhere
