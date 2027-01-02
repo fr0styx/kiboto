@@ -1242,3 +1242,199 @@ def test_interruption_after_rename_preserves_note_and_snapshot(monkeypatch, inte
     assert renamed and not dropped
     assert journal.left()["jellyfin"]["guard"] == guard
     assert journal.left()["jellyfin"]["backup_id"] == MOCK_INSPECT_DATA["Id"]
+
+
+@pytest.mark.parametrize("short", [False, True])
+def test_renamed_replacement_survives_cleanup(monkeypatch, short):
+    cid = "b" * 64
+    listed = [{"Id": cid, "Names": ["/moved"], "State": "exited"}]
+    journal.note("jellyfin", backup_id="a" * 64, new_id=cid[:12] if short else cid)
+    _other_run(monkeypatch)
+    monkeypatch.setattr(
+        docker_cleanup, "_docker_request", lambda method, path, **kw: (200, listed) if method == "GET" else (204, {})
+    )
+    monkeypatch.setattr(docker_cleanup, "is_self_container", lambda cid, name: False)
+    assert docker_cleanup.prune_stopped_containers() == ([], 0)
+    with pytest.raises(RuntimeError):
+        journal.new_update_id("moved", [cid])
+
+
+@pytest.mark.parametrize("uid", ["", "saved"])
+def test_interrupted_go_back_survives_expiry_and_replay(monkeypatch, uid):
+    from backend.services import docker_updates
+
+    old = _old()
+    replacement = {"Id": "b" * 64, "Name": "/jellyfin", "State": {"Running": True}}
+    docker = Docker(old, replacement)
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    monkeypatch.setattr(docker_updates, "mark_update_pending", lambda *_: None)
+    monkeypatch.setattr(docker_updates, "set_container_update_policy", _disk_full)
+    part = {"target_name": "jellyfin", "old_id": old["Id"], "new_id": replacement["Id"]}
+    app_way_back.remember_way_back("stack", [part], now=100, update_id=uid)
+    with pytest.raises(OSError):
+        app_way_back.go_back("stack", now=101)
+    assert old["State"]["Running"]
+    _other_run(monkeypatch)
+    assert not app_way_back.expire(now=2_000_000_000)
+    assert old["Id"] in docker.c
+    assert settle.settle() == {"jellyfin": "started"}
+    assert not journal.left() and not app_way_back.kept_old_ids()
+    assert old["Id"] in docker.c
+
+
+def test_superseding_a_saved_copy_cannot_drop_a_pending_siblings_guard(monkeypatch, no_drops):
+    original = {"kind": "snapshot", "snapshots": [{"name": "shared"}, {"name": "mine"}]}
+    part = {"target_name": "web", "old_id": "a" * 64, "new_id": "b" * 64}
+    monkeypatch.setattr(app_way_back, "drop_old", lambda *_: None)
+    app_way_back.remember_way_back("first", [part], guard=original, update_id="one")
+    journal.note("db", app="second", guard={"kind": "snapshot", "snapshots": [{"name": "shared"}]}, update_id="two")
+    newer = dict(part, old_id="b" * 64, new_id="c" * 64)
+    with pytest.raises(RuntimeError):
+        app_way_back.remember_way_back(
+            "first", [newer], guard={"kind": "snapshot", "snapshots": [{"name": "next"}]}, update_id="three"
+        )
+    assert no_drops == [] and app_way_back.kept_old_ids() == {part["old_id"]}
+    assert "db" in journal.pending()
+
+
+def test_go_back_requires_durable_intent_before_docker(monkeypatch):
+    part = {"target_name": "web", "old_id": "a" * 64, "new_id": "b" * 64}
+    app_way_back.remember_way_back("stack", [part], update_id="saved")
+    monkeypatch.setattr(journal, "atomic_write_json", _disk_full)
+    monkeypatch.setattr(app_way_back, "put_back", lambda *_: pytest.fail("must record the intent first"))
+    with pytest.raises(OSError):
+        app_way_back.go_back("stack")
+    assert not journal.pending()
+    assert app_way_back.kept_old_ids() == {part["old_id"]}
+
+
+def test_partial_go_back_preserves_shared_data_and_intent(monkeypatch, no_drops):
+    from backend.services import app_data_guard, docker_updates
+
+    web = {"target_name": "web", "old_id": "a" * 64, "new_id": "b" * 64}
+    db = {"target_name": "db", "old_id": "c" * 64, "new_id": "d" * 64}
+    guard = {"kind": "snapshot", "snapshots": [{"name": "both"}]}
+    app_way_back.remember_way_back("stack", [web, db], update_id="saved", guard=guard, now=100)
+    monkeypatch.setattr(app_way_back, "put_back", lambda *_: ["web"])
+    monkeypatch.setattr(docker_updates, "set_container_update_policy", lambda *_: None)
+    monkeypatch.setattr(app_data_guard, "restore_data", lambda *_: pytest.fail("web could still be using this data"))
+    result = app_way_back.go_back("stack", with_data=True, now=101)
+    assert result["stuck"] == ["web"] and result["data_back"] is False
+    assert set(journal.pending()) == {"web", "db"}
+    assert not app_way_back.expire(now=2_000_000_000)
+    assert no_drops == []
+
+
+@pytest.mark.parametrize("short", [False, True])
+def test_stack_rollback_cannot_remove_another_saved_original(monkeypatch, short):
+    a, b, c = "a" * 64, "b" * 64, "c" * 64
+    stack = {"target_name": "web", "old_id": a, "new_id": b[:12] if short else b}
+    individual = {"target_name": "web", "old_id": b, "new_id": c}
+    app_way_back.remember_way_back("stack", [stack], update_id="one")
+    app_way_back.remember_way_back("web", [individual], update_id="two")
+    monkeypatch.setattr(app_way_back, "put_back", lambda *_: pytest.fail("would delete the individual recovery"))
+    with pytest.raises(ValueError, match="saved"):
+        app_way_back.go_back("stack")
+    assert app_way_back.kept_old_ids() == {a, b}
+    assert not journal.pending()
+
+
+def test_go_back_interrupted_with_data_identifies_the_copy_on_replay(monkeypatch, no_drops):
+    from backend.services import app_data_guard, docker_updates
+
+    old = _old()
+    new = {"Id": "b" * 64, "Name": "/jellyfin", "State": {"Running": True}}
+    docker = Docker(old, new)
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    part = {"target_name": "jellyfin", "old_id": old["Id"], "new_id": new["Id"]}
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    monkeypatch.setattr(docker_updates, "mark_update_pending", lambda *_: None)
+    monkeypatch.setattr(docker_updates, "set_container_update_policy", _disk_full)
+    app_way_back.remember_way_back("stack", [part], guard=guard)
+    with pytest.raises(OSError):
+        app_way_back.go_back("stack", with_data=True)
+    _other_run(monkeypatch)
+    assert journal.left()["jellyfin"]["with_data"]
+    monkeypatch.setattr(app_data_guard, "restore_data", lambda *_: pytest.fail("never overwrite newer data on replay"))
+    monkeypatch.setattr(app_data_guard, "_tell_kept", _disk_full)
+    assert settle.settle() == {} and journal.left()
+    notices = []
+    monkeypatch.setattr(app_data_guard, "_tell_kept", lambda *args: notices.append(args))
+    assert settle.settle() == {"jellyfin": "started"}
+    assert notices == [("stack", guard, "before")]
+    assert not journal.left() and not app_way_back.kept_old_ids()
+    assert old["Id"] in docker.c and not no_drops
+
+
+def test_chain_is_blocked_before_copying_or_changing_docker(monkeypatch):
+    from backend.services import docker_updates, safe_update
+
+    a, b, c = "a" * 64, "b" * 64, "c" * 64
+    app_way_back.remember_way_back("stack", [{"target_name": "web", "old_id": a, "new_id": b}], update_id="one")
+    app_way_back.remember_way_back("web", [{"target_name": "web", "old_id": b, "new_id": c}], update_id="two")
+    monkeypatch.setattr(safe_update, "inspect", lambda *_: {"Name": "/web", "Id": c})
+    monkeypatch.setattr(docker_updates, "check_database_jump", lambda *_: None)
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: pytest.fail("began a conflicting update"))
+    with pytest.raises(RuntimeError, match="saved"):
+        safe_update.update_container_safely(c)
+    assert not journal.pending()
+
+
+@pytest.mark.parametrize("gone", [False, True])
+def test_data_instructions_survive_unavailable_original(monkeypatch, no_drops, gone):
+    from backend.services import app_data_guard
+
+    old = _old(renamed=False)
+    docker = Docker(*([] if gone else [old]))
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    part = {"target_name": "jellyfin", "old_id": old["Id"], "new_id": "b" * 64}
+    app_way_back.remember_way_back("stack", [part], guard=guard, update_id="saved", now=100)
+    journal.note(
+        "jellyfin",
+        backup_id=old["Id"],
+        new_id=part["new_id"],
+        app="stack",
+        guard=guard,
+        update_id="saved",
+        restoring=True,
+        with_data=True,
+        was_running=True,
+    )
+    _other_run(monkeypatch)
+    notices = []
+    monkeypatch.setattr(app_data_guard, "_tell_kept", lambda *args: notices.append(args))
+    monkeypatch.setattr(
+        container_mutator,
+        "docker_request",
+        lambda method, path: (500, {}) if method == "POST" else docker(method, path),
+    )
+    assert settle.settle() == ({"jellyfin": "gone"} if gone else {})
+    assert notices == [("stack", guard, "before")]
+    assert bool(journal.left()) is not gone
+    app_way_back.expire(now=2_000_000_000)
+    assert not no_drops
+
+
+def test_failed_restore_start_reports_copy_and_retries_without_restart(monkeypatch, no_drops):
+    from backend.services import app_data_guard
+
+    old = _old()
+    new = {"Id": "b" * 64, "Name": "/jellyfin", "State": {"Running": True}}
+    docker = Docker(old, new)
+    guard = {"kind": "snapshot", "snapshots": [{"name": "saved-data"}]}
+    part = {"target_name": "jellyfin", "old_id": old["Id"], "new_id": new["Id"]}
+    app_way_back.remember_way_back("stack", [part], guard=guard, update_id="saved")
+    notices = []
+    monkeypatch.setattr(app_data_guard, "_tell_kept", lambda *args: notices.append(args))
+
+    def fail_start(method, path):
+        assert not journal.left()  # never replay active work
+        return (500, {}) if path.endswith("/start") else docker(method, path)
+
+    monkeypatch.setattr(container_mutator, "docker_request", fail_start)
+    assert app_way_back.go_back("stack", with_data=True)["stuck"] == ["jellyfin"]
+    assert notices == [("stack", guard, "saved-data")]
+    assert "jellyfin" in journal.left()
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    assert settle.settle() == {"jellyfin": "started"}
+    assert old["State"]["Running"] and not journal.pending() and not no_drops

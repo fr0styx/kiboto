@@ -230,7 +230,7 @@ def update_container_safely(
     RolledBack when it was taken back, and what update_single_container raises before. `bar`
     (update_progress.Slice) is its part of a job's bar: the copy and each step are said on it."""
     from backend.services import app_update_journal
-    from backend.services.app_way_back import remember_way_back
+    from backend.services.app_way_back import check_successor, remember_way_back
     from backend.services.container_mutator import admin_needed_errors
     from backend.services.docker_updates import STEP, check_database_jump, update_single_container
     from backend.services.update_progress import AppSteps
@@ -242,6 +242,7 @@ def update_container_safely(
     check_database_jump(info, database_ok)
     key = str(info["Name"]).lstrip("/")  # what recreate_container notes it as
     with app_update_journal.transaction(key, [str(info["Id"])]) as update_id:
+        check_successor(key)
         steps.copying()
         guard = guard_data(key, [info], progress=steps.meter)
         steps.updating(0, 1, key)  # the button can send the old id, while progress rows use names

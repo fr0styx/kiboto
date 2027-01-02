@@ -206,7 +206,7 @@ def recovery(
 
 
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
-def forget_restored(app: str, saved: dict[str, Any], restored: set[str]) -> None:
+def forget_restored(app: str, saved: dict[str, Any], restored: set[str], *, keep_data: bool = False) -> None:
     """Under recovery's lock, detach live originals without deleting containers or shared data."""
     records = read_json(WAY_BACK_FILE)
     if not isinstance(records, dict) or records.get(app) != saved:
@@ -214,9 +214,38 @@ def forget_restored(app: str, saved: dict[str, Any], restored: set[str]) -> None
     parts = [p for p in saved["parts"] if p["target_name"] not in restored]
     if parts:
         records[app]["parts"] = parts
+        if keep_data:
+            records[app]["keep_data"] = True
     else:
         del records[app]
     atomic_write_json(WAY_BACK_FILE, records)
+
+
+def _check_retirement(app: str, old: dict[str, Any], records: dict[str, Any]) -> None:
+    """A successor cannot retire another recovery's containers or data."""
+    from backend.services import app_update_journal
+
+    resources = copy_ids(old.get("data_guard"), old.get("backup_id") or "")
+    ids = {str(p.get("old_id") or "") for p in old["parts"]}
+    for note in app_update_journal.pending().values():
+        if resources & copy_ids(note.get("guard")) or any(
+            _here(str(note.get(k) or ""), ids) for k in ("backup_id", "new_id")
+        ):
+            raise RuntimeError("A pending update still needs the previous copy.")
+    for name, other in records.items():
+        if name != app and (
+            resources & copy_ids(other.get("data_guard"), other.get("backup_id") or "")
+            or any(_here(str(p.get(k) or ""), ids) for p in other["parts"] for k in ("old_id", "new_id"))
+        ):
+            raise RuntimeError("Another saved update still needs the previous copy.")
+
+
+@json_locked(lambda *a, **k: WAY_BACK_FILE)
+def check_successor(app: str) -> None:
+    """Reject a chained update while its existing rollback is still required elsewhere."""
+    records = read_json(WAY_BACK_FILE, {}) or {}
+    if app in records:
+        _check_retirement(app, records[app], records)
 
 
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
@@ -238,6 +267,8 @@ def remember_way_back(
     records = read_json(WAY_BACK_FILE, {}) or {}
     old = records.get(app)
     shared = _shared_update(records, app, guard, update_id, recovered_at, backup_id)
+    if isinstance(old, dict) and not shared:
+        _check_retirement(app, old, records)
     if shared and isinstance(old, dict):
         names = {part["target_name"] for part in parts}
         parts = [p for p in old.get("parts") or [] if isinstance(p, dict) and p.get("target_name") not in names] + parts
@@ -250,11 +281,16 @@ def remember_way_back(
     if isinstance(old, dict) and not shared:  # retire the previous update only once its successor is saved
         now_ids = {p[k] for p in parts for k in ("old_id", "new_id")}
         drop_old([p for p in old.get("parts") or [] if isinstance(p, dict) and p.get("old_id") not in now_ids])
-        _drop_guard(old.get("data_guard"))
+        _release_copy(old)
     from backend.services import app_update_journal
 
     if recovered_at is None:  # recovery ends the exact notes it inspected, together
         app_update_journal.end(*[p["target_name"] for p in parts])
+
+
+def _release_copy(record: dict[str, Any]) -> None:
+    if not record.get("keep_data"):
+        _drop_guard(record.get("data_guard"))
 
 
 def _drop_guard(guard: Any) -> None:
@@ -313,7 +349,7 @@ def _pending(app: str, record: dict[str, Any]) -> bool:
     for name, note in app_update_journal.pending().items():
         if names.intersection((name, note.get("app"), note.get("target_name"))):
             return True
-        if _here(str(note.get("backup_id") or ""), old_ids):
+        if any(_here(str(note.get(k) or ""), old_ids) for k in ("backup_id", "new_id")):
             return True
         if copy_ids(note.get("guard")) & copy_ids(record.get("data_guard"), record.get("backup_id") or ""):
             return True
@@ -331,7 +367,7 @@ def _forget(apps: dict[str, dict[str, Any]]) -> None:
         if isinstance(record, dict):
             logger.warning("[Apps] %s can no longer go back: its old containers are gone", app)
             drop_old(record.get("parts") or [])
-            _drop_guard(record.get("data_guard"))
+            _release_copy(record)
     atomic_write_json(WAY_BACK_FILE, records)
 
 
@@ -378,32 +414,58 @@ def go_back(app: str, now: float | None = None, with_data: bool = False) -> dict
     if not isinstance(record, dict) or record.get("until", 0) <= at:
         raise ValueError(f"{app} has no version before its last update to go back to.")
     parts = record.get("parts") or []
+    # A stack and a later single-container update can form a chain A -> B -> C.
+    # Only the latest link may go back first. Deleting B would strand C.
+    claimed = {p[k] for p in parts for k in ("old_id", "new_id")}
+    for key, other in records.items():
+        if key != app and any(p["old_id"] in claimed or _here(p["old_id"], claimed) for p in other["parts"]):
+            raise ValueError("Another saved update needs this container. Go back on that update first.")
     if _pending(app, record):
         raise ValueError(f"An update of {app} is running or needs recovery.")
     from backend.services import app_update_journal
 
     with ExitStack() as scope:
         try:
-            scope.enter_context(app_update_journal.transaction(app, [p["target_name"] for p in parts]))
+            claims = [p[k] for p in parts for k in ("target_name", "old_id", "new_id")]
+            owner = scope.enter_context(app_update_journal.transaction(app, claims))
         except RuntimeError as exc:
             raise ValueError(str(exc)) from exc
+        guard = record.get("data_guard") or (
+            {"kind": "backup", "backup_id": record["backup_id"]} if record.get("backup_id") else None
+        )
+        if not record.get("update_id"):
+            record["update_id"] = owner
+            atomic_write_json(WAY_BACK_FILE, records)
+        restoring = app_update_journal.begin_restore(app, record, guard, with_data)
         stuck = put_back(parts)
         for p in parts:
             if p["target_name"] not in stuck:
                 set_container_update_policy(p["target_name"], "notify")
         data_back = None
-        guard = record.get("data_guard") or (
-            {"kind": "backup", "backup_id": record["backup_id"]} if record.get("backup_id") else None
-        )
+        if stuck:
+            if with_data and guard:
+                from backend.services import app_data_guard
+
+                app_data_guard.settle(app, guard, False)
+            # Keep both the copy and the notes for the next recovery pass. Never rewind
+            # shared folders underneath a replacement that may still be running.
+            return {
+                "app": app,
+                "stuck": stuck,
+                "backup_id": record.get("backup_id", ""),
+                **({"data_back": False} if with_data else {}),
+            }
         if with_data and guard:
             from backend.services.app_data_guard import restore_data, settle
 
             data_back = restore_data(guard, [p["target_name"] for p in parts if p["target_name"] not in stuck])
-            settle(app, record.get("data_guard"), data_back)  # kept, and said where, when they did not go back
-        else:
-            _drop_guard(record.get("data_guard"))
+            if not data_back:
+                settle(app, guard, False)
         records.pop(app, None)
         atomic_write_json(WAY_BACK_FILE, records)
+        app_update_journal.end(*restoring, recovered=restoring)
+        if data_back is not False and not app_update_journal.pending().keys() & restoring.keys():
+            _release_copy(record)
         out: dict[str, Any] = {"app": app, "stuck": stuck, "backup_id": record.get("backup_id", "")}
         if with_data:
             out["data_back"] = bool(data_back)
@@ -424,7 +486,7 @@ def expire(now: float | None = None) -> list[str]:
         record = records.pop(app)
         if isinstance(record, dict):
             drop_old(record.get("parts") or [])
-            _drop_guard(record.get("data_guard"))
+            _release_copy(record)
     if gone:
         atomic_write_json(WAY_BACK_FILE, records)
     _drop_stray_copies(records, at)
@@ -453,7 +515,7 @@ def _drop_stray_copies(records: dict[str, Any], at: float) -> list[str]:
     from backend.services import app_update_journal
 
     for note in app_update_journal.pending().values():
-        kept.update(str(note.get(k) or "") for k in ("backup_id", "backup_name"))
+        kept.update(str(note.get(k) or "") for k in ("backup_id", "new_id", "backup_name"))
     names = {str((r.get("Names") or [""])[0]).lstrip("/") for r in rows if isinstance(r, dict)}
     days = keep_days()
     dropped: list[str] = []

@@ -154,15 +154,25 @@ def _settle_app(app: str, notes: dict[str, dict[str, Any]]) -> dict[str, str]:
         actions: list[Callable[[], None]] = []
         results = {name: _plan_part(name, note, actions) for name, note in notes.items()}
         parts = [part for part in results.values() if isinstance(part, dict)]
-        for action in actions:
-            action()
         restored = {
             str(notes[name].get("target_name") or name)
             for name, result in results.items()
             if result in ("started", "renamed_back")
         }
-        if saved and restored:
-            forget_restored(app, saved, restored)
+        # A crash can follow a partial data restore. Repeating it on restart
+        # could overwrite newer writes. Keep the copy and identify it to the
+        # household using the same recovery instructions as a failed restore.
+        manual = bool(guard and any(n.get("restoring") and n.get("with_data") for n in notes.values()))
+        retain = manual and any(result != "way_back" for result in results.values())
+        if retain:
+            from backend.services import app_data_guard
+
+            if not app_data_guard.settle(app, guard, False):
+                raise NoAnswer("Could not identify the saved app data")
+        for action in actions:
+            action()
+        if saved and (restored or retain):
+            forget_restored(app, saved, restored, keep_data=retain)
         if parts:
             remember_way_back(
                 app,

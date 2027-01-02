@@ -66,7 +66,7 @@ def new_update_id(app: str, parts: list[str]) -> str:
     with locked_json(_file()):
         if names.intersection(_active) or any(
             names.intersection((name, n.get("app"), n.get("target_name"), n.get("backup_name")))
-            or _matches_container(names, str(n.get("backup_id") or ""))
+            or any(_matches_container(names, str(n.get(key) or "")) for key in ("backup_id", "new_id"))
             for name, n in _notes().items()
         ):
             raise RuntimeError(f"An update of {app} is running or needs recovery.")
@@ -160,6 +160,36 @@ def note(name: str, **fields: Any) -> None:
         raise RuntimeError(f"Could not record the update of {name}.") from exc
 
 
+def begin_restore(
+    app: str, record: dict[str, Any], guard: dict[str, Any] | None, with_data: bool
+) -> dict[str, dict[str, Any]]:
+    """Publish every restore intent together before any replacement can be removed."""
+    with locked_json(_file()):
+        notes = _notes()
+        owner = _owner.get()
+        restoring: dict[str, dict[str, Any]] = {}
+        for part in record["parts"]:
+            name = part["target_name"]
+            if not owner or _active.get(name) != owner or name in notes or name in restoring:
+                raise RuntimeError("Could not reserve the saved way back.")
+            restoring[name] = {
+                "app": app,
+                "run": RUN,
+                "at": time.time(),
+                "target_name": name,
+                "backup_id": part["old_id"],
+                "new_id": part["new_id"],
+                "backup_name": part.get("backup_name", ""),
+                "update_id": record["update_id"],
+                "guard": guard,
+                "was_running": True,
+                "restoring": True,
+                "with_data": with_data,
+            }
+        atomic_write_json(_file(), {**notes, **restoring})
+        return restoring
+
+
 def end(*names: str, recovered: dict[str, dict[str, Any]] | None = None) -> None:
     """The updates of these containers are over, settled either way."""
     try:
@@ -175,7 +205,11 @@ def end(*names: str, recovered: dict[str, dict[str, Any]] | None = None) -> None
                 matches = (
                     current == recovered.get(name)
                     if recovered is not None
-                    else (current.get("run") == RUN and current.get("update_id", "") == _owner.get())
+                    else (
+                        not current.get("restoring")
+                        and current.get("run") == RUN
+                        and current.get("update_id", "") == _owner.get()
+                    )
                 )
                 if matches:
                     del notes[name]
@@ -187,5 +221,10 @@ def end(*names: str, recovered: dict[str, dict[str, Any]] | None = None) -> None
 
 
 def left() -> dict[str, dict[str, Any]]:
-    """The notes an earlier run of Kiboto left: updates cut off."""
-    return {k: v for k, v in pending().items() if v.get("run") != RUN}
+    """Replay interrupted runs and unfinished Go Back requests once their owner exits."""
+    with locked_json(_file()):
+        return {
+            name: note
+            for name, note in _notes().items()
+            if note.get("run") != RUN or (note.get("restoring") and name not in _active)
+        }

@@ -185,6 +185,7 @@ def run_app_update(
             inspects = _inspects(parts)
             identities = [*parts, *(str(info["Id"]) for info in inspects)]
             update_id = scope.enter_context(app_update_journal.transaction(stack, identities))
+            app_way_back.check_successor(stack)
             guard = safe_update.guard_data(stack, inspects, stack=stack, progress=steps.meter)
         except _FAILS as e:
             # There is no journal for this update until the first part is applied.
