@@ -1655,26 +1655,39 @@ def _surely_no_unit(unit: str, run: Any) -> bool:
 
 
 def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
-    """Whose code runs the way back: the release gone back to, which ran here before, not the one
-    being left, which may be the broken one (an error in its `back`, a damaged venv). The release
-    being left only where the one gone back to has no venv, or is too old to go back the way this
-    one does (before Kiboto without root and the console's revert, before its before-revert
-    snapshot kept the one being put back, before today's sign-ins and lists of what is on the disks were kept, or before it went only
-    to the release that was checked)."""
-    current = os.path.realpath(os.path.join(prefix, "current"))
+    """Prefer a compatible target, otherwise use the checked release running this command."""
     rel = _release_named(str(snap.get("from_release") or ""), prefix)
-    if not rel or not os.access(os.path.join(rel, "venv", "bin", "python"), os.X_OK):
-        return current
+    if rel and _can_restore(rel):
+        return os.path.realpath(rel)
+    return _rollback_driver(prefix)
+
+
+def _rollback_driver(prefix: str) -> str:
+    """A rescue console can run from C after reverting to B. On a second
+    rollback to A, B may lack the safeguards that were checked in C."""
+    module = os.path.realpath(__file__)
+    driver = os.path.dirname(os.path.dirname(os.path.dirname(module)))
+    if os.path.dirname(driver) != os.path.realpath(os.path.join(prefix, "releases")):
+        # A caller outside the release tree must never supply the helper path.
+        return os.path.realpath(os.path.join(prefix, "current"))
+    if not _release_named(os.path.basename(driver), prefix) or not _can_restore(driver):
+        raise UpdateFailed("the recovery helper cannot safely restore your settings")
+    return driver
+
+
+def _can_restore(rel: str) -> bool:
+    if not os.access(os.path.join(rel, "venv", "bin", "python"), os.X_OK):
+        return False
     try:
         with open(os.path.join(rel, "backend", "services", "native_update.py"), encoding="utf-8") as f:
             code = f.read()
         with open(os.path.join(rel, "backend", "services", "data_snapshot.py"), encoding="utf-8") as f:
             snap_code = f.read()
-    except OSError:
-        return current
+    except (OSError, UnicodeError):
+        return False
     # its before-revert snapshot must keep the snapshot it puts back (protect): an older release's
     # pruning deletes it, and the revert then fails after the page was told it had begun
-    able = (
+    return (
         "def _root_for_older" in code
         and '"back-latest"' in code
         and "protect=protect" in snap_code
@@ -1683,7 +1696,6 @@ def _code_for_going_back(snap: dict[str, Any], prefix: str = PREFIX) -> str:
         and "records_carry" in snap_code  # and which folders are encrypted, where machines' disks are
         and CHECKED_RELEASE in code
     )
-    return os.path.realpath(rel) if able else current
 
 
 def _one_at_a_time(run: Any) -> None:

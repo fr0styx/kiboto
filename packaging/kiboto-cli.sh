@@ -57,8 +57,11 @@ if [ "$cmd" = revert ]; then
       case "$name" in
         [!0-9a-zA-Z]* | *[!0-9a-zA-Z.+_-]* | "") ;;
         *)
+          # A previous driver may itself choose current as the restore helper.
+          # Only a driver that pins its own fallback can rescue an unsafe current.
           if [ "$prev" = "/opt/kiboto/releases/$name" ] && [ ! -L "$prev" ] &&
-              [ "${#name}" -le 100 ] && compatible "$prev"; then
+              [ "${#name}" -le 100 ] && compatible "$prev" &&
+              { grep -Fqs 'def _rollback_driver' "$prev/backend/services/native_update.py" || compatible "$CODE"; }; then
             back=$prev
           fi
           ;;

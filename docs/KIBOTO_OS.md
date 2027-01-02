@@ -385,7 +385,9 @@ release, use `sudo kiboto revert`. With a monitor and keyboard you can also choo
 
 Like Updates, this release's console command uses the previous version to restore settings only
 if it can keep today's accounts, passwords and disk records and check the chosen release.
-For 2.1.6 and older, the current version does the work. The command names the version and asks
+If the target is too old, the checked release running the command handles the restore.
+This also applies to a second rollback, when the running system may already be an older
+release. The command names the version and asks
 for a typed `yes` before going below the release floor or restoring an unknown version.
 If neither version can safely do the work, try a saved system from the start menu
 ([Starting from before an update](#starting-from-before-an-update)).
