@@ -3,6 +3,7 @@ server down; only Kiboto's apps are stopped, in parallel, within the timeout; th
 what will shut the server down, or that nothing will."""
 
 import io
+import json
 import threading
 from contextlib import contextmanager
 from unittest.mock import MagicMock
@@ -269,7 +270,7 @@ def test_a_stalled_guest_does_not_trigger_a_late_stop_or_kill(monkeypatch):
     monkeypatch.setattr(uw, "monotonic", lambda: clock[0])
     guests = [{"id": "a", "state": "running"}, {"id": "b", "state": "running"}]
     monkeypatch.setattr(vm_qemu, "_load_vms", lambda: guests)
-    monkeypatch.setattr(vm_qemu, "is_machine_running", lambda vm_id: True)
+    monkeypatch.setattr(vm_qemu, "is_machine_running", lambda vm_id: vm_id == "a" or pytest.fail("late probe"))
     monkeypatch.setattr(vm_qemu, "_qmp_command", lambda *a: requests.append(a))
     monkeypatch.setattr(vm_qemu, "_sync_cleanup_qemu_process", lambda *a, **kw: pytest.fail("late kill"))
 
@@ -329,7 +330,6 @@ def test_stalled_app_journal_does_not_block_the_shutdown(monkeypatch):
 
 @pytest.mark.parametrize("after_recovery", ["online", "new_outage", "shutdown"])
 def test_recovery_rechecks_delayed_and_overlapping_stop_records(monkeypatch, tmp_path, after_recovery):
-    import json
     from contextlib import nullcontext
 
     from backend.hardware import docker_stats
@@ -366,6 +366,7 @@ def test_recovery_rechecks_delayed_and_overlapping_stop_records(monkeypatch, tmp
     monkeypatch.setattr(backup_engine, "one_restore", nullcontext)
     monkeypatch.setattr(box_restore_flag, "holds_apps", lambda: False)
     monkeypatch.setattr(docker_stats, "read_docker_containers", lambda: next(batches))
+    monkeypatch.setattr(uw, "_emergency_apps", lambda timeout: next(batches))
     monkeypatch.setattr(docker_stats, "container_action", action)
     try:
         assert uw.graceful_docker_teardown(0.3)["stopped"] == ["immich"]
@@ -395,7 +396,9 @@ def test_recovery_rechecks_delayed_and_overlapping_stop_records(monkeypatch, tmp
 @pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize("blocked_at", ["inventory", "save", "expired", "none"])
 def test_guest_inventory_and_save_are_guarded_but_the_monitor_is_not(monkeypatch, legacy, blocked_at):
-    from backend.services import vm_qemu
+    from backend.services import vm_qemu, vm_store
+
+    monkeypatch.setattr(vm_store, "_RUNNING_QEMU_PROCS", {"a": {"pid": 123}, "b": {"pid": 456}})
 
     lock = threading.Lock()
     clock = [uw.monotonic()]
@@ -459,3 +462,207 @@ def test_guest_inventory_and_save_are_guarded_but_the_monitor_is_not(monkeypatch
     if not legacy:
         assert deadlines == [end] * (1 if blocked_at == "inventory" else 2)
     assert lock.locked() == (blocked_at in {"inventory", "save"})
+
+
+def test_slow_inventory_write_does_not_cost_other_guests_their_shutdown_request(monkeypatch):
+    from backend.services import vm_qemu, vm_store
+
+    monkeypatch.setattr(vm_store, "_RUNNING_QEMU_PROCS", {"a": {"pid": 123}, "b": {"pid": 456}})
+
+    clock = [uw.monotonic()]
+    end = clock[0] + 10
+    guests = [{"id": "a", "state": "running"}, {"id": "b", "state": "running"}]
+    requests, writes = [], []
+
+    def request(vm_id, *, deadline):
+        assert clock[0] < deadline <= end
+        requests.append(vm_id)
+        return True
+
+    def slow_write(vm_id, fields):
+        writes.append(vm_id)
+        clock[0] = end
+
+    monkeypatch.setattr(uw, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda: guests)
+    monkeypatch.setattr(vm_qemu, "is_machine_running", lambda vm_id: True)
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", request)
+    monkeypatch.setattr(vm_qemu, "save_fields", slow_write)
+    uw._machines_first(end)
+    assert requests == ["a", "b"]
+    assert writes == ["a"]
+
+
+def test_emergency_can_list_apps_while_early_inventory_is_stuck(monkeypatch):
+    from backend.hardware import docker_stats
+
+    entered, release = threading.Event(), threading.Event()
+    monkeypatch.setattr(uw, "_outage_start_ts", 1.0)
+    monkeypatch.setattr(uw, "_failsafe_engaged", False)
+    monkeypatch.setattr(uw, "_catalog_ids", lambda: set())
+    monkeypatch.setattr(uw, "_queue_stopped", lambda *a: None)
+    actions = []
+
+    def inventory(now):
+        if not entered.is_set():
+            entered.set()
+            release.wait(10)
+        return _containers()
+
+    monkeypatch.setattr(docker_stats, "_CACHED_CONTAINERS", [])
+    monkeypatch.setattr(docker_stats, "_POLL_INFLIGHT", None)
+    monkeypatch.setattr(docker_stats, "_poll_docker_containers", inventory)
+    monkeypatch.setattr(uw, "_emergency_apps", lambda timeout: _containers())
+    monkeypatch.setattr(docker_stats, "container_action", lambda *args: actions.append(args) or {"success": True})
+    early = threading.Thread(target=uw.graceful_docker_teardown, args=(5,))
+    early.start()
+    try:
+        assert entered.wait(3)
+        uw._failsafe_engaged = True
+        assert uw.graceful_docker_teardown(2)["stopped"] == ["immich"]
+    finally:
+        release.set()
+        early.join(5)
+    assert actions == [("a1", "stop")]
+
+
+def test_emergency_inventory_and_liveness_are_read_only(monkeypatch):
+    from backend.services import vm_qemu
+
+    events = []
+
+    def inventory(*, read_only=False):
+        events.append(("inventory", read_only))
+        return [{"id": "a"}]
+
+    def alive(vm_id, deadline):
+        events.append(("probe", vm_id, deadline))
+        return True
+
+    monkeypatch.setattr(vm_qemu, "_load_vms", inventory)
+    monkeypatch.setattr(vm_qemu, "_shutdown_alive", alive, raising=False)
+    monkeypatch.setattr(vm_qemu, "is_machine_running", lambda vm_id: pytest.fail("mutating probe"))
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", lambda vm_id, **kw: False)
+    end = uw.monotonic() + 5
+    uw._machines_first(end)
+    assert events == [("inventory", True), ("probe", "a", end)]
+
+
+def test_short_app_budget_dispatches_beyond_eight_busy_stops(monkeypatch):
+    from backend.hardware import docker_stats
+
+    release = threading.Event()
+    actions = []
+    apps = [{"id": str(n), "state": "running", "kiboto_app": True} for n in range(10)]
+
+    def slow_stop(cid, action):
+        actions.append(cid)
+        release.wait(5)
+        return {"success": True}
+
+    monkeypatch.setattr(uw, "_outage_start_ts", 1.0)
+    monkeypatch.setattr(uw, "_failsafe_engaged", True)
+    monkeypatch.setattr(uw, "_catalog_ids", lambda: set())
+    monkeypatch.setattr(uw, "_queue_stopped", lambda *a: None)
+    monkeypatch.setattr(uw, "_emergency_apps", lambda timeout: apps)
+    monkeypatch.setattr(docker_stats, "container_action", slow_stop)
+    try:
+        result = uw.graceful_docker_teardown(1)
+        assert sorted(actions) == sorted(a["id"] for a in apps)
+        assert sorted(result["timed_out"]) == sorted(actions)
+    finally:
+        release.set()
+
+
+def test_saturated_inspection_pool_cannot_block_emergency_stops(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from backend import docker_client, product
+    from backend.hardware import docker_stats
+
+    release = threading.Event()
+    ready = threading.Barrier(5)
+
+    def stalled():
+        ready.wait(4)
+        release.wait(6)
+
+    rows = [{"Id": "a1", "Names": ["/photos"], "State": "running", "Labels": {product.MANAGED_LABEL: "1"}}]
+    monkeypatch.setattr(uw, "_failsafe_engaged", True)
+    monkeypatch.setattr(uw, "_catalog_ids", lambda: set())
+    monkeypatch.setattr(uw, "_queue_stopped", lambda *a: None)
+    monkeypatch.setattr(docker_client, "request", lambda *a, **kw: (200, rows))
+    monkeypatch.setattr(docker_stats, "container_action", lambda *a: {"success": True})
+    monkeypatch.setattr(docker_stats, "docker_sock", lambda: "/")
+    monkeypatch.setattr(docker_stats, "start_docker_telemetry_collector", lambda: None)
+    monkeypatch.setattr(docker_stats, "_CONTAINER_INSPECT_CACHE", {})
+    monkeypatch.setattr(docker_stats, "_fetch_container_inspect", lambda *a, **kw: {})
+    conn = MagicMock()
+    conn.getresponse.return_value.status = 200
+    conn.getresponse.return_value.read.return_value = json.dumps(rows).encode()
+    monkeypatch.setattr(docker_stats, "UnixHTTPConnection", lambda *a, **kw: conn)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        monkeypatch.setattr(docker_stats, "_INSPECT_POOL", pool)
+        for _ in range(4):
+            pool.submit(stalled)
+        try:
+            ready.wait(4)
+            assert uw.graceful_docker_teardown(1)["stopped"] == ["photos"]
+        finally:
+            release.set()
+
+
+def test_later_request_does_not_mark_a_replacement_guest_as_stopping(monkeypatch):
+    from backend.services import vm_qemu, vm_store
+
+    runs = {"a": {"pid": 123}, "b": {"pid": 456}}
+    writes = []
+    guests = [{"id": name, "state": "running"} for name in runs]
+
+    def request(vm_id):
+        if vm_id == "b":
+            runs["a"] = {"pid": 789}
+        return vm_id == "a"
+
+    monkeypatch.setattr(vm_store, "_RUNNING_QEMU_PROCS", runs)
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda: guests)
+    monkeypatch.setattr(vm_qemu, "is_machine_running", lambda vm_id: True)
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", request)
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields: writes.append(vm_id))
+    uw._machines_first(uw.monotonic() + 0.2)
+    assert writes == []
+
+
+def test_guarded_vm_requests_claim_each_run_and_record_only_acknowledgements(monkeypatch):
+    from backend.services import vm_qemu
+
+    end = uw.monotonic() + 5
+    events = []
+    claimed = set()
+
+    @contextmanager
+    def claim(vm_id):
+        claimed.add(vm_id)
+        try:
+            yield vm_id != "busy"
+        finally:
+            claimed.remove(vm_id)
+
+    def request(vm, request_by, keep_own_units, come_back, saving, done):
+        vm_id = vm["id"]
+        assert claimed == {vm_id} and request_by <= end
+        assert not (keep_own_units or come_back or saving)
+        events.append(("ask", vm_id))
+        run = MagicMock()
+        run.alive.side_effect = [True, False]
+        run.record.side_effect = lambda fields, deadline: events.append(("record", vm_id)) or True
+        return {"id": vm_id, "run": run, "fields": {"state": "shutting_down"}, "took": vm_id == "a"}
+
+    guests = [{"id": vm_id, "state": "running"} for vm_id in ("a", "busy", "b")]
+    guests.append({"id": "backup", "state": "paused"})
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda *, read_only: guests)
+    monkeypatch.setattr(vm_qemu, "_claim_machine", claim, raising=False)
+    monkeypatch.setattr(vm_qemu, "_request_shutdown", request, raising=False)
+    monkeypatch.setattr(vm_qemu, "_shutdown_alive", lambda *args: False, raising=False)
+    uw._machines_first(end)
+    assert events == [("ask", "a"), ("ask", "b"), ("record", "a")]

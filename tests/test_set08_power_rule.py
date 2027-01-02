@@ -563,3 +563,21 @@ def test_slow_alert_channel_has_a_bounded_backlog_and_recovers(monkeypatch):
 @pytest.mark.parametrize("runtime", [0, 0.1, 0.2, 0.5, 1, 5])
 def test_flush_and_quiescing_budgets_leave_the_host_the_final_ten_seconds(runtime):
     assert wd._shutdown_budget(runtime) + wd._flush_budget(runtime) <= max(0, runtime * 60 - 10)
+
+
+def test_disabling_extended_app_wait_still_dispatches_stops(nas, monkeypatch):
+    waits = []
+    monkeypatch.setattr(wd, "load_ups_config", lambda: {"container_shutdown_timeout_sec": 0})
+    monkeypatch.setattr(wd, "graceful_docker_teardown", waits.append)
+    wd.execute_atomic_failsafe_shutdown(5, 1, "battery low")
+    assert len(waits) == 1 and 0 < waits[0] <= 1
+    assert nas["host_off"] == 1
+
+
+def test_early_app_stops_are_independent_of_disabled_shutdown_wait(nas, monkeypatch):
+    waits = []
+    monkeypatch.setattr(wd, "_outage_start_ts", 1.0)
+    monkeypatch.setattr(wd, "load_ups_config", lambda: {"container_shutdown_timeout_sec": 0})
+    monkeypatch.setattr(wd, "graceful_docker_teardown", lambda t: waits.append(t) or {"stopped": [], "timed_out": []})
+    wd._stop_apps_early(60)
+    assert len(waits) == 1 and waits[0] > 0

@@ -23,7 +23,7 @@ import socket
 import struct
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import Future, wait
 from contextlib import contextmanager
 from time import monotonic
 from typing import Any, Optional
@@ -175,6 +175,31 @@ def _until(deadline: float, name: str, fn, *args, always_start: bool = False) ->
     return result[0] if result else None
 
 
+def _emergency_apps(timeout: float) -> list[dict[str, Any]]:
+    """Only the running list is needed. Never queue behind dashboard inspections."""
+    from backend import docker_client
+    from backend.hardware.docker_stats import _classify_stack
+
+    status, rows = docker_client.request("GET", "/containers/json", timeout=timeout)
+    if status != 200 or not isinstance(rows, list):
+        raise RuntimeError("Docker could not list the running apps")
+    apps = []
+    for row in rows:
+        if not row.get("Id") or not row.get("Names"):
+            continue
+        labels = row.get("Labels") or {}
+        apps.append(
+            {
+                "id": row["Id"],
+                "name": row["Names"][0].lstrip("/"),
+                "state": row.get("State"),
+                "stack": _classify_stack(labels)[0],
+                "kiboto_app": legacy_names.is_managed(labels),
+            }
+        )
+    return apps
+
+
 def graceful_docker_teardown(timeout_sec: float = 30) -> dict[str, list[str]]:
     """Stops the apps Kiboto installed, all at once, so databases flush before the power goes;
     gives up waiting after timeout_sec (REL-10)."""
@@ -191,30 +216,53 @@ def graceful_docker_teardown(timeout_sec: float = 30) -> dict[str, list[str]]:
         # Recovery, a new outage or the failsafe taking over from an early stop ends this batch.
         return monotonic() >= stop_deadline or phase != (_outage_start_ts, _failsafe_engaged)
 
-    def stop(cid: str):
-        if expired():
-            return {"success": False}
-        return container_action(cid, "stop")
+    def stop(cid: str, outcome: Future):
+        if not outcome.set_running_or_notify_cancel():
+            return
+        try:
+            outcome.set_result(not expired() and container_action(cid, "stop").get("success", True))
+        except Exception as exc:
+            outcome.set_exception(exc)
 
-    mine = _until(stop_deadline, "list the apps", lambda: kiboto_containers(read_docker_containers()))
+    # An early lookup may still be pending. Bypass both the shared poll and
+    # its cache in the emergency, without releasing the early worker's guard.
+    def inventory():
+        rows = _emergency_apps(max(0.01, stop_deadline - monotonic())) if phase[1] else read_docker_containers()
+        return kiboto_containers(rows)
+
+    inventory_step = "list apps for shutdown" if phase[1] else "list apps during grace"
+    mine = _until(stop_deadline, inventory_step, inventory)
     if expired():
         return result
     if not mine:
         logger.info("[UPS FAILSAFE] No Kiboto apps to stop.")
         return result
     logger.warning("[UPS FAILSAFE] Stopping %s Kiboto app container(s) before the power goes...", len(mine))
-    pool = ThreadPoolExecutor(max_workers=min(8, len(mine)), thread_name_prefix="UpsStop")
-    futures = {pool.submit(stop, str(c.get("id") or c.get("name") or "")): c.get("name") or c.get("id") for c in mine}
+    # Docker waits for each stop to finish. Dispatch independently so slow
+    # apps cannot consume all the workers before later requests even start.
+    futures = {}
+    for app in mine:
+        if expired():
+            break
+        cid = str(app.get("id") or app.get("name") or "")
+        name = str(app.get("name") or cid)
+        outcome = Future()
+        try:
+            threading.Thread(target=stop, args=(cid, outcome), name="UpsStop", daemon=True).start()
+        except RuntimeError as exc:
+            logger.warning("[UPS FAILSAFE] Could not dispatch app stop: %s", exc)
+            result["failed"].append(name)
+            continue
+        futures[outcome] = name
     done, pending = wait(futures, timeout=max(0, stop_deadline - monotonic()))
     for f in done:
         name = str(futures[f])
         try:
-            ok = (f.result() or {}).get("success", True)
+            ok = f.result()
         except Exception:
             ok = False
         result["stopped" if ok else "failed"].append(name)
     result["timed_out"] = [str(futures[f]) for f in pending if not f.cancel()]
-    pool.shutdown(wait=False, cancel_futures=True)
     names = result["stopped"] + result["timed_out"]
     if names:
         _queue_stopped(names, min(deadline, monotonic() + 1))
@@ -611,7 +659,9 @@ def execute_atomic_failsafe_shutdown(charge: float | None, runtime: float | None
     client_wait = min(FSD_WAIT_SECS, max(0, deadline - monotonic()) / 4)
     _step("warn the PCs that share this UPS", nut_forced_shutdown, client_wait)
     _step("pause the copy", _pause_copy)
-    container_timeout = _app_timeout(cfg)
+    # Turning off the extended wait still allows a second to dispatch stops.
+    # The remaining battery budget always wins, including a zero-second budget.
+    container_timeout = _app_timeout(cfg) or 1
     remaining = max(0, deadline - monotonic())
     guest_wait = min(45, remaining - min(remaining / 2, container_timeout))
     guest_deadline = min(deadline, monotonic() + guest_wait)
@@ -731,40 +781,96 @@ def _machines_first(deadline: float | None = None) -> None:
     """
     from inspect import signature
 
-    from backend.services import vm_qemu
+    from backend.services import vm_qemu, vm_store
 
     if deadline is None:
         deadline = monotonic() + 45
     shutdown_args = {"deadline": deadline} if "deadline" in signature(vm_qemu.ask_to_shut_down).parameters else {}
     shutdown_lock = getattr(vm_qemu, "shutdown_lock", _legacy_shutdown_lock)
+    # A worker may outlive its budget. Use the emergency snapshot and probes
+    # when available so a late read cannot reconcile or remove a newer guest.
+    load: Any = vm_qemu._load_vms
+    snapshot = "read_only" in signature(load).parameters
+    probe = getattr(vm_qemu, "_shutdown_alive", None) if snapshot else None
+
+    def running(vm_id: str, until: float) -> bool:
+        if monotonic() >= until:
+            return False
+        return vm_qemu.is_machine_running(vm_id) if probe is None else probe(vm_id, until) is True
+
     with shutdown_lock(deadline) as acquired:
         if not acquired or monotonic() >= deadline:
             logger.warning("[UPS FAILSAFE] VM inventory unavailable before the shutdown deadline")
             return
-        machines = vm_qemu._load_vms()
+        machines = load(read_only=True) if snapshot else load()
 
-    asked = []
-    for vm in machines:
-        vm_id = vm.get("id")
-        if not vm_id or vm.get("state") not in vm_qemu.ALIVE_STATES or not vm_qemu.is_machine_running(vm_id):
+    # Never resume a paused backup. A snapshot may still say stopped for a
+    # live guest, so confirm that state with the read-only process probe.
+    states = (*vm_qemu.ALIVE_STATES, "stopped") if snapshot else vm_qemu.ALIVE_STATES
+    guests = [
+        m["id"] for m in machines if m.get("id") and m.get("state", "stopped") in states and m.get("state") != "paused"
+    ]
+    claim = getattr(vm_qemu, "_claim_machine", None)
+    request = getattr(vm_qemu, "_request_shutdown", None)
+    by_id = {vm["id"]: vm for vm in machines if vm.get("id")}
+    guarded = []
+    asked = {}
+    for index, vm_id in enumerate(guests):
+        now = monotonic()
+        if now >= deadline:
+            return
+        left = len(guests) - index
+        request_by = deadline if left == 1 else now + (deadline - now) / left
+        if snapshot and claim is not None and request is not None:
+            # Use the same launch exclusion and run identity as host shutdown.
+            # Only ask for a graceful stop. No resume, save or forced kill.
+            with claim(vm_id) as acquired:
+                if acquired:
+                    reply = request(
+                        by_id[vm_id], request_by, keep_own_units=False, come_back=False, saving=False, done={}
+                    )
+                    if reply and reply["took"]:
+                        guarded.append(reply)
             continue
+        run = vm_store._RUNNING_QEMU_PROCS.get(vm_id)
+        if not running(vm_id, request_by) or monotonic() >= request_by:
+            continue
+        if vm_store._RUNNING_QEMU_PROCS.get(vm_id) is not run:
+            continue
+        if shutdown_args:
+            shutdown_args["deadline"] = request_by
+        if vm_qemu.ask_to_shut_down(vm_id, **shutdown_args):
+            asked[vm_id] = (time.time(), run)
+
+    # A slow inventory write must not prevent requests to the other guests.
+    if guarded:
+        for reply in guarded:
+            original = reply["run"]
+            if original.alive(deadline) is True and not original.record(reply["fields"], deadline):
+                logger.warning("[UPS FAILSAFE] Could not record the shutdown request for VM %s", reply["id"])
+        while monotonic() < deadline and any(reply["run"].alive(deadline) is True for reply in guarded):
+            time.sleep(min(1, max(0, deadline - monotonic())))
+        return
+
+    for vm_id, (asked_at, run) in asked.items():
         if monotonic() >= deadline:
             return
-        if vm.get("state") == "paused":
-            # A backup may own the pause. Two separate commands cannot guarantee the
-            # shutdown request reaches the guest after resuming it. Leave it quiescent.
-            continue
-        if vm_qemu.ask_to_shut_down(vm_id, **shutdown_args):
-            asked.append(vm_id)
-            if monotonic() >= deadline:
-                return
-            with shutdown_lock(deadline) as acquired:
-                if not acquired or monotonic() >= deadline:
-                    logger.warning("[UPS FAILSAFE] Could not record the shutdown request for VM %s in time", vm_id)
-                    continue
-                if vm_qemu.is_machine_running(vm_id) and monotonic() < deadline:
-                    vm_qemu.save_fields(vm_id, {"state": "shutting_down", "shutdown_asked_at": time.time()})
-    while monotonic() < deadline and any(vm_qemu.is_machine_running(vm_id) for vm_id in asked):
+        with shutdown_lock(deadline) as acquired:
+            if not acquired or monotonic() >= deadline:
+                logger.warning("[UPS FAILSAFE] Could not record the shutdown request for VM %s in time", vm_id)
+                continue
+            # A PID-only guest can receive a request, but without a stable
+            # run reference we cannot safely attribute a deferred state write.
+            if (
+                run is not None
+                and running(vm_id, deadline)
+                and vm_store._RUNNING_QEMU_PROCS.get(vm_id) is run
+                and monotonic() < deadline
+            ):
+                vm_qemu.save_fields(vm_id, {"state": "shutting_down", "shutdown_asked_at": asked_at})
+    while monotonic() < deadline and any(
+        vm_store._RUNNING_QEMU_PROCS.get(vm_id) is run and running(vm_id, deadline) for vm_id, (_, run) in asked.items()
+    ):
         time.sleep(min(1, max(0, deadline - monotonic())))
 
 
@@ -852,7 +958,8 @@ def _stop_apps_early(grace: int) -> None:
     cfg = _step("read the settings", load_ups_config) or {}
     if outage != _outage_start_ts or _failsafe_engaged:
         return
-    done = graceful_docker_teardown(_app_timeout(cfg))
+    # The App Center grace policy is independent of the final shutdown wait.
+    done = graceful_docker_teardown(_app_timeout(cfg) or 30)
     if _outage_start_ts is None and not _host_shutdown_started:
         restart_stopped_apps()  # the mains came back while they were stopping
         return
