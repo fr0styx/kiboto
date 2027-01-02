@@ -61,3 +61,19 @@
 
 
 
+
+/* Leave the native corner and most of each scrollbar available to the app. */
+.kb-resize-edge { display: none; }
+@media (min-width: 769px) {
+  body:not(.mobile-mode, .phone-shell) :not(.maximized, .is-maximized, .window-minimized, .pa-has-viewer, :fullscreen, [data-chrome-max="1"], [data-snapped]:not([data-snapped=""])) > .kb-resize-edge {
+    display: block;
+    position: absolute;
+    z-index: 100;
+    touch-action: none;
+    user-select: none;
+  }
+  .kb-resize-edge[data-edge="top"] { inset: 0 12px auto; height: 5px; cursor: ns-resize; }
+  .kb-resize-edge[data-edge="bottom"] { inset: auto 24px 0 12px; height: 4px; cursor: ns-resize; }
+  .kb-resize-edge[data-edge="left"] { inset: 12px auto 12px 0; width: 5px; cursor: ew-resize; }
+  .kb-resize-edge[data-edge="right"] { inset: 12px 0 24px auto; width: 4px; cursor: ew-resize; }
+}

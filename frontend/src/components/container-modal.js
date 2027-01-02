@@ -230,19 +230,19 @@ export function initContainerModal() {
   });
 
   // Maximize toggle
-  let isMax = false;
+  let floatingBounds;
   maxBtn.addEventListener('click', () => {
-    isMax = !isMax;
-    if (isMax) {
+    if (win.dataset.chromeMax !== '1') {
+      const { width, height, top, left } = win.style;
+      floatingBounds = { width, height, top, left };
+      win.dataset.chromeMax = '1';
       win.style.width = '96vw';
       win.style.height = '94vh';
       win.style.top = '3vh';
       win.style.left = '2vw';
     } else {
-      win.style.width = '780px';
-      win.style.height = '580px';
-      win.style.top = '100px';
-      win.style.left = '180px';
+      delete win.dataset.chromeMax;
+      Object.assign(win.style, floatingBounds);
     }
   });
 

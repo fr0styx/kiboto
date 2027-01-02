@@ -783,6 +783,9 @@ export async function openStackPickerModal(stacksInput = null) {
     `;
     document.body.appendChild(overlay);
 
+    const picker = overlay.querySelector('#stack-picker-window');
+    makeDraggable(picker, picker.querySelector('.smart-modal-header'), 'stack-picker');
+
     const closePicker = () => {
       overlay.style.display = 'none';
       overlay.classList.remove('open');

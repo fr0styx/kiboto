@@ -6,6 +6,7 @@ import {
   applyWindowSnap,
   evaluateSnapZone,
   getSnapGeometry,
+  getWorkspaceInsets,
   readPreferredRect,
   resolveCanonicalWindowId,
   toggleWindowMaximize,
@@ -213,7 +214,8 @@ export const DESKTOP_WINDOW_SELECTOR =
 
 const NATIVE_RESIZE_WIN_SELECTOR = '.os-window, .management-window';
 
-const NATIVE_RESIZE_IGNORE_SELECTOR = '.window-resizer-grip, button, a, input, select, textarea, [role="button"]';
+const NATIVE_RESIZE_IGNORE_SELECTOR =
+  '.window-resizer-grip, [data-resize-grip], button, a, input, select, textarea, [role="button"]';
 
 function trackNativeCssResize(e, windowEl) {
   if (e.button !== 0 || isCompact()) return;
@@ -368,6 +370,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
     return dragEl._cleanupDraggable;
   }
   dragEl._draggableInitialized = true;
+  const removeEdges = installResizeEdges(dragEl, winId);
 
   // Observe resizing to persist dimensions — gated against snapped/compact/pre-hydration states
   let ro = null;
@@ -376,6 +379,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
     const canPersistResize = (checkComputed = false) =>
       !isCompact() &&
       !dragEl.dataset.snapped &&
+      dragEl.dataset.chromeMax !== '1' &&
       !dragEl.classList.contains('is-maximized') &&
       !dragEl.classList.contains('maximized') &&
       !dragEl.classList.contains('window-minimized') &&
@@ -726,6 +730,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
       } catch (_) {}
       ro = null;
     }
+    removeEdges?.();
     dragEl._draggableInitialized = false;
     dragEl._cleanupDraggable = null;
   };
@@ -733,17 +738,55 @@ export function makeDraggable(dragEl, handleEl, customId) {
   return cleanup;
 }
 
+// Install once per floating app, including windows created after desktop startup.
+// Keep the browser's bottom-right grip and the title-bar buttons outside these strips.
+function installResizeEdges(win, id) {
+  if (
+    !win.matches(
+      '.os-window, .management-window, .file-manager-window, .container-inspector-window, .cloud-remote-window, .mgmt-app-window, .vm-modal-window, .fbm-size, .event-detail-window, #stack-inspector-window, #stack-picker-window, #app-deploy-modal-window'
+    ) ||
+    win.matches('.kb-window-shell, #console-window, #copy-toast, #notif-center-panel')
+  )
+    return;
+  const cleanups = ['left', 'right', 'top', 'bottom'].map((edge) => {
+    const grip = document.createElement('span');
+    grip.className = 'kb-resize-edge';
+    grip.dataset.edge = edge;
+    grip.setAttribute('aria-hidden', 'true');
+    win.appendChild(grip);
+    const dispose = makeResizable(win, grip, id, { edge });
+    return () => {
+      dispose?.();
+      grip.remove();
+    };
+  });
+  return () => cleanups.forEach((fn) => fn());
+}
+
 export function makeResizable(dragEl, resizerEl, customId, options = {}) {
   if (!dragEl || !resizerEl) return;
   const winId = resolveCanonicalWindowId(dragEl, customId);
-  const minW = options.minWidth || 320;
-  const minH = options.minHeight || 240;
+  const { edge } = options;
+  const left = edge === 'left';
+  const top = edge === 'top';
+  const horizontal = !edge || left || edge === 'right';
+  const vertical = !edge || top || edge === 'bottom';
+  let stop = null;
 
   resizerEl.style.touchAction = 'none';
+  resizerEl.dataset.resizeGrip = '';
 
-  resizerEl.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    if (isCompact()) return;
+  const start = (e) => {
+    if (e.button !== 0 || e.isPrimary === false || isCompact() || stop) return;
+    if (
+      dragEl.dataset.snapped ||
+      dragEl.dataset.chromeMax === '1' ||
+      dragEl.matches('.window-dragging, .window-resizing, .maximized, .is-maximized, .window-minimized') ||
+      document.fullscreenElement?.contains(dragEl)
+    )
+      return;
+    const css = getComputedStyle(dragEl);
+    if (edge && css.resize === 'none') return;
     e.preventDefault();
     e.stopPropagation();
     bringToFront(dragEl);
@@ -753,8 +796,11 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     const rect = dragEl.getBoundingClientRect();
     const startW = rect.width;
     const startH = rect.height;
-    const maxW = Math.max(minW, window.innerWidth - rect.left - 12);
-    const maxH = Math.max(minH, window.innerHeight - rect.top - 70);
+    const minW = Math.min(startW, options.minWidth || parseFloat(css.minWidth) || 320);
+    const minH = Math.min(startH, options.minHeight || parseFloat(css.minHeight) || 240);
+    const workspace = getWorkspaceInsets();
+    const maxW = Math.max(startW, left ? rect.right - workspace.left : workspace.winW - rect.left - workspace.right);
+    const maxH = Math.max(startH, top ? rect.bottom - workspace.top : workspace.winH - rect.top - workspace.bottom);
 
     dragEl.classList.add('window-resizing');
     beginWindowInteract('resize');
@@ -771,16 +817,33 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     let resizeRaf = 0;
 
     const applyResize = () => {
-      dragEl.style.width = `${Math.round(pendingW)}px`;
-      dragEl.style.height = `${Math.round(pendingH)}px`;
+      if (isCompact()) return;
+      // Pin the opposite side, including when CSS clamps a size to a responsive max.
+      // Normalize centred windows only after movement. No layout reads per frame.
+      if (edge) {
+        Object.assign(dragEl.style, {
+          position: 'fixed',
+          transform: 'none',
+          margin: '0',
+          left: left ? 'auto' : `${rect.left}px`,
+          top: top ? 'auto' : `${rect.top}px`,
+          right: left ? `${window.innerWidth - rect.right}px` : 'auto',
+          bottom: top ? `${window.innerHeight - rect.bottom}px` : 'auto',
+        });
+      }
+      dragEl.style.width = `${pendingW}px`;
+      dragEl.style.height = `${pendingH}px`;
     };
 
     const onPointerMove = (eMove) => {
+      if (eMove.pointerId !== pointerId) return;
+      if (isCompact()) return onPointerUp(eMove);
       eMove.preventDefault();
-      const dx = eMove.clientX - startX;
-      const dy = eMove.clientY - startY;
-      pendingW = Math.max(minW, Math.min(maxW, startW + dx));
-      pendingH = Math.max(minH, Math.min(maxH, startH + dy));
+      const dx = horizontal ? eMove.clientX - startX : 0;
+      const dy = vertical ? eMove.clientY - startY : 0;
+      if (!hasResized && !dx && !dy) return;
+      pendingW = Math.max(minW, Math.min(maxW, startW + (left ? -dx : dx)));
+      pendingH = Math.max(minH, Math.min(maxH, startH + (top ? -dy : dy)));
       hasResized = true;
       if (!resizeRaf) {
         resizeRaf = requestAnimationFrame(() => {
@@ -791,14 +854,27 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     };
 
     let resizeEnded = false;
-    const onPointerUp = () => {
-      if (resizeEnded) return;
+    const onPointerUp = (event) => {
+      if (resizeEnded || (event?.pointerId != null && event.pointerId !== pointerId)) return;
       resizeEnded = true;
+      stop = null;
       if (resizeRaf) {
         cancelAnimationFrame(resizeRaf);
         resizeRaf = 0;
       }
-      if (hasResized) applyResize();
+      const commit = hasResized && !isCompact() && dragEl.isConnected;
+      if (commit) applyResize();
+      const finalRect = commit ? dragEl.getBoundingClientRect() : null;
+      if (edge && finalRect) {
+        Object.assign(dragEl.style, {
+          left: `${finalRect.left}px`,
+          top: `${finalRect.top}px`,
+          right: 'auto',
+          bottom: 'auto',
+          width: `${finalRect.width}px`,
+          height: `${finalRect.height}px`,
+        });
+      }
       dragEl.classList.remove('window-resizing');
       dragEl.style.removeProperty('transition');
       endWindowInteract('resize');
@@ -811,9 +887,15 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       resizerEl.removeEventListener('lostpointercapture', onPointerUp);
       relCap(resizerEl, pointerId);
 
-      if (winId) {
-        const finalRect = dragEl.getBoundingClientRect();
+      if (finalRect) {
+        // A restored window may still have its previous floating rectangle cached.
+        delete dragEl.dataset.preferredRect;
+        dragEl._preSnapWidth = null;
+        dragEl._preSnapHeight = null;
+      }
+      if (winId && finalRect) {
         saveWindowBounds(winId, {
+          preferredRect: null,
           left: Math.round(finalRect.left),
           top: Math.round(finalRect.top),
           width: Math.round(finalRect.width),
@@ -823,11 +905,18 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       }
     };
 
+    stop = onPointerUp;
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
     window.addEventListener('blur', onPointerUp);
     window.addEventListener('contextmenu', onPointerUp);
     resizerEl.addEventListener('lostpointercapture', onPointerUp);
-  });
+  };
+  resizerEl.addEventListener('pointerdown', start);
+  return () => {
+    resizerEl.removeEventListener('pointerdown', start);
+    delete resizerEl.dataset.resizeGrip;
+    stop?.();
+  };
 }
