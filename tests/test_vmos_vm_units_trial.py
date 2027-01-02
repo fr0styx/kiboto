@@ -293,6 +293,7 @@ def unit_machine(tmp_path, monkeypatch):
     monkeypatch.setattr(vm_store, "_RUNNING_QEMU_PROCS", {"vm1": {"proc": None, "pid": 4242, "unit": True}})
     monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: str(tmp_path / name))
     monkeypatch.setattr(vm_qemu, "_pid_is_machine", lambda pid, vm_id: state["alive"])
+    state["in_own_unit"] = vm_qemu.in_own_unit
     monkeypatch.setattr(vm_qemu, "in_own_unit", lambda pid: True)
     monkeypatch.setattr(vm_qemu.os, "geteuid", lambda: 991)
     monkeypatch.setattr(vm_qemu, "_forget_process", lambda vm_id, **kw: state["forgot"].append(vm_id))
@@ -370,13 +371,324 @@ def shutdown(unit_machine, monkeypatch, tmp_path):
         vm_qemu, "time", types.SimpleNamespace(monotonic=lambda: now[0], time=lambda: 200 + now[0], sleep=sleep)
     )
     monkeypatch.setattr(vm_qemu, "UNIT_END_POLL", 0.2)
+    monkeypatch.setattr(vm_unit, "process_start_ticks", lambda pid: 123)
     machine = {"id": "vm1", "name": "Den", "state": "running", "uptime_seconds": 99}
     monkeypatch.setattr(vm_qemu, "_load_vms", lambda **kw: [machine])
-    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, *args: machine.update(fields))
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, *args: machine.update(fields) or machine)
     monkeypatch.setattr(vm_qemu, "_qmp_command", lambda *a, **kw: {"error": "offline"})
     events = []
     monkeypatch.setattr(vm_qemu, "add_event", lambda *args: events.append(args[1]))
     return now, machine, events
+
+
+@pytest.mark.parametrize("unknown", ["pid_file", "identity", "cgroup"])
+def test_restart_preserves_unadopted_guest_of_unknown_ownership(shutdown, unit_machine, monkeypatch, unknown):
+    _, machine, events = shutdown
+    vm_store._RUNNING_QEMU_PROCS.clear()
+    if unknown == "pid_file":
+        unit_machine["pid_file"].write_text("")
+    elif unknown == "identity":
+        monkeypatch.setattr(vm_qemu, "_pid_is_machine", lambda *a: None)
+    else:
+        real_open = open
+
+        def inspect(path, *args, **kwargs):
+            if path == "/proc/4242/cgroup":
+                raise PermissionError
+            return real_open(path, *args, **kwargs)
+
+        monkeypatch.setattr(vm_qemu, "in_own_unit", unit_machine["in_own_unit"])
+        monkeypatch.setattr(vm_qemu, "open", inspect, raising=False)
+    monkeypatch.setattr(vm_qemu, "_qmp_command", lambda *a, **kw: pytest.fail("unit ownership unknown"))
+    monkeypatch.setattr(vm_qemu, "_saved_as_is", lambda *a, **kw: pytest.fail("unit ownership unknown"))
+    result = vm_qemu.shut_down_all(wait_secs=1, keep_own_units=True, save=False)
+    assert result["still_running"] == ["Den"] and machine["state"] == "running"
+    assert not events and not unit_machine["forgot"]
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+@pytest.mark.parametrize("when", ["request", "grace", "exit_probe", "signal_probe"])
+def test_shutdown_only_acts_on_the_original_run(shutdown, unit_machine, monkeypatch, tracked, when):
+    now, machine, events = shutdown
+    entries = vm_store._RUNNING_QEMU_PROCS
+    if not tracked:
+        entries.clear()
+    replacement = {"pid": 4242 if tracked else 9898, "unit": True}
+    signals = []
+    asked = []
+
+    def restart():
+        if tracked:
+            entries["vm1"] = replacement
+        unit_machine["pid_file"].write_text(str(replacement["pid"]))
+        machine.update(state="running", uptime_seconds=1)
+
+    def request(vm_id, **kwargs):
+        asked.append(vm_id)
+        if when == "request":
+            restart()
+        return when == "grace"
+
+    def sleep(seconds):
+        now[0] += seconds
+        restart()
+
+    def identity(pid, vm_id):
+        if asked and when == "exit_probe":
+            restart()
+            return False
+        return not signals
+
+    def in_unit(pid):
+        if when == "signal_probe":
+            restart()
+        return True
+
+    monkeypatch.setattr(vm_qemu.time, "sleep", sleep)
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", request)
+    monkeypatch.setattr(vm_qemu, "_pid_is_machine", identity)
+    monkeypatch.setattr(vm_qemu, "in_own_unit", in_unit)
+    monkeypatch.setattr(door, "call", lambda *a, **kw: signals.append(kw))
+    result = vm_qemu.shut_down_all(wait_secs=1, come_back=False)
+    assert asked == ["vm1"] and not signals and not unit_machine["forgot"] and not events
+    assert result["still_running"] == ["Den"] and not result["turned_off"] and not result["shut_down"]
+    assert machine["state"] == "running" and machine["uptime_seconds"] == 1
+    assert not tracked or entries.get("vm1") is replacement
+    assert unit_machine["pid_file"].read_text() == str(replacement["pid"])
+
+
+def test_shutdown_rechecks_the_run_after_a_blocked_identity_probe(unit_machine, monkeypatch):
+    entered, release = Event(), Event()
+    signals = []
+    calls = []
+
+    def probe(pid, vm_id):
+        calls.append(pid)
+        if len(calls) == 3:  # first alive, still alive, then checking before force
+            entered.set()
+            release.wait(timeout=5)
+        return not signals
+
+    monkeypatch.setattr(vm_qemu, "_pid_is_machine", probe)
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda **kw: [{"id": "vm1", "state": "running"}])
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda *a: {})
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", lambda *a, **kw: False)
+    monkeypatch.setattr(door, "call", lambda *a, **kw: signals.append(kw))
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        task = pool.submit(vm_qemu.shut_down_all, wait_secs=2, come_back=False)
+        try:
+            assert entered.wait(timeout=1)
+            replacement = {"pid": 9898, "unit": True}
+            vm_store._RUNNING_QEMU_PROCS["vm1"] = replacement
+        finally:
+            release.set()
+        assert task.result(timeout=1)["still_running"] == ["vm1"]
+    assert not signals and not unit_machine["forgot"]
+    assert vm_store._RUNNING_QEMU_PROCS["vm1"] is replacement
+
+
+def test_exit_record_rechecks_run_after_reading_inventory(unit_machine, monkeypatch):
+    machine = {"id": "vm1", "state": "running"}
+    replacement = {"pid": 9898}
+    written = []
+
+    def load(*args, **kwargs):
+        if written:
+            vm_store._RUNNING_QEMU_PROCS["vm1"] = replacement
+        return [machine.copy()]
+
+    def request(*args, **kwargs):
+        unit_machine["alive"] = False
+        return True
+
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda **kw: [machine])
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", request)
+    monkeypatch.setattr(vm_qemu, "read_json", load)
+    monkeypatch.setattr(vm_qemu, "_save_vms", lambda vms: written.append(vms[0]["state"]))
+    result = vm_qemu.shut_down_all(wait_secs=1, come_back=False)
+    assert written == ["shutting_down"]
+    assert result["not_recorded"] == ["vm1"] and vm_store._RUNNING_QEMU_PROCS["vm1"] is replacement
+
+
+def test_rewritten_pid_file_is_a_new_run_even_when_pid_is_reused(shutdown, unit_machine, monkeypatch, tmp_path):
+    vm_store._RUNNING_QEMU_PROCS.clear()
+    path = unit_machine["pid_file"]
+    new_pid = tmp_path / "replacement.pid"
+    new_pid.write_text(path.read_text())
+
+    def request(*a, **kw):
+        new_pid.replace(path)
+        return False
+
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", request)
+    monkeypatch.setattr(door, "call", lambda *a, **kw: pytest.fail("reused PID"))
+    result = vm_qemu.shut_down_all(wait_secs=1, come_back=False)
+    assert result["still_running"] == ["Den"] and not unit_machine["forgot"]
+    assert shutdown[1]["state"] == "running"
+
+
+def test_unit_stop_excludes_start_until_cleanup_finishes(shutdown, unit_machine, monkeypatch):
+    attempts = []
+    machine = shutdown[1]
+    monkeypatch.setattr(vm_qemu, "_running_or_held", lambda *a: (True, None))
+
+    def end(*a, **kw):
+        unit_machine["alive"] = False
+        attempts.append(vm_qemu._start_qemu(machine, 5901))
+
+    monkeypatch.setattr(door, "call", end)
+    result = vm_qemu.shut_down_all(wait_secs=1, come_back=False)
+    assert result["turned_off"] == ["Den"]
+    assert attempts == [(False, vm_unit.STILL_STOPPING)]
+    assert vm_qemu._start_qemu(machine, 5901) == (True, None)
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+def test_restart_intent_survives_reconciliation_before_first_write(shutdown, unit_machine, monkeypatch, tracked):
+    _, machine, _ = shutdown
+    if not tracked:
+        vm_store._RUNNING_QEMU_PROCS.clear()
+
+    def request(vm_id, **kwargs):
+        unit_machine["alive"] = False
+        vm_store._RUNNING_QEMU_PROCS.pop(vm_id, None)
+        unit_machine["pid_file"].unlink()
+        return True
+
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", request)
+    result = vm_qemu.shut_down_all(wait_secs=1, save=False)
+    assert result == {"shut_down": ["Den"], "turned_off": []}
+    assert machine["state"] == "stopped" and machine.get("start_again") is True
+
+
+@pytest.mark.parametrize("kept", [True, False])
+@pytest.mark.parametrize("failure", ["missing", "io"])
+def test_unrecorded_restart_is_reported_even_without_exit(shutdown, monkeypatch, kept, failure):
+    def missing(*args):
+        if failure == "io":
+            raise OSError("inventory unavailable")
+        return None
+
+    monkeypatch.setattr(vm_qemu, "save_fields", missing)
+    result = vm_qemu.shut_down_all(wait_secs=0, save=False, keep_own_units=kept, turn_off=False)
+    assert result["not_recorded"] == ["Den"]
+    assert result.get("still_running", []) == ([] if kept else ["Den"])
+    assert shutdown[1]["state"] == "running"
+
+
+def test_process_start_ticks_ignore_parentheses_in_the_command_name(monkeypatch, tmp_path):
+    stat_file = tmp_path / "stat"
+
+    def read(path, mode):
+        assert path == "/proc/4242/stat"
+        return stat_file.open(mode)
+
+    monkeypatch.setattr(vm_unit, "open", read, raising=False)
+    assert vm_unit.process_start_ticks(4242) is None
+    stat_file.write_bytes(b"4242 (bad) S")
+    assert vm_unit.process_start_ticks(4242) is None
+    stat_file.write_bytes(b"4242 (a ) name) S " + b"0 " * 18 + b"123 456")
+    assert vm_unit.process_start_ticks(4242) == 123
+
+
+def test_door_refuses_invalid_run_or_unavailable_pidfd(audit, monkeypatch):
+    monkeypatch.setattr(vm_unit, "time", types.SimpleNamespace(monotonic_ns=lambda: 0))
+    monkeypatch.setattr(vm_unit, "os", types.SimpleNamespace())
+    args = {"vm_id": "vm1", "pid": 4242, "force": True, "start_ticks": 123, "deadline_ns": 100}
+    for invalid in ({"vm_id": "../vm1"}, {"pid": 1}, {"pid": True}, {"start_ticks": 0}, {"deadline_ns": 10**20}, {}):
+        reply = host_door.handle({"op": "vm.end_run", "args": {**args, **invalid}}, 991)
+        assert not reply["ok"]
+    assert "safely" in reply["error"]
+
+
+@pytest.mark.parametrize("change", ["none", "late", "expired", "replaced", "reused", "disconnected", "unreadable"])
+def test_door_force_is_bound_to_original_run_and_deadline(shutdown, unit_machine, audit, monkeypatch, change):
+    now, machine, _ = shutdown
+    sent, closed, commands = [], [], []
+    gone = [False]
+
+    def run(cmd, timeout):
+        if cmd[:2] == ["systemctl", "show"] and "MainPID" in cmd:
+            assert cmd[-1] == "kiboto-vm-vm1"
+            assert 0 < timeout <= 1
+            if change == "expired":
+                now[0] = 1.0
+            if change == "disconnected":
+                gone[0] = True
+            return subprocess.CompletedProcess(cmd, 0, stdout="9898" if change == "replaced" else "4242")
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="inactive")
+
+    def send(fd, sig):
+        sent.append((fd, sig))
+        unit_machine["alive"] = False
+
+    def dispatch(op, *, timeout, **args):
+        if change == "late":
+            now[0] += timeout
+        if change == "reused":
+            monkeypatch.setattr(vm_unit, "process_start_ticks", lambda pid: 456)
+        reply = host_door.handle({"op": op, "args": args}, 991)
+        if not reply["ok"]:
+            raise door.DoorError(reply["error"], "value")
+        return reply["result"]
+
+    if change == "unreadable":
+        monkeypatch.setattr(vm_unit, "process_start_ticks", lambda pid: None)
+    monkeypatch.setattr(vm_unit, "_run", run)
+    monkeypatch.setattr(vm_unit, "time", types.SimpleNamespace(monotonic_ns=lambda: int(now[0] * 1e9)))
+    monkeypatch.setattr(vm_unit, "os", types.SimpleNamespace(pidfd_open=lambda pid: pid + 1, close=closed.append))
+    monkeypatch.setattr(vm_unit, "signal", types.SimpleNamespace(pidfd_send_signal=send, SIGKILL=9))
+    monkeypatch.setattr(host_door, "_gone", lambda conn: lambda: gone[0])
+    monkeypatch.setattr(door, "call", dispatch)
+    result = vm_qemu.shut_down_all(wait_secs=1, come_back=False)
+    assert not commands  # no kill or reset by a reusable unit name
+    if change == "none":
+        assert sent == [(4243, 9)] and result["turned_off"] == ["Den"]
+    else:
+        assert not sent and result["still_running"] == ["Den"]
+        assert machine["state"] == "shutting_down" and not unit_machine["forgot"]
+    assert closed == ([] if change in ("unreadable", "late") else [4243])
+
+
+def test_saved_guest_with_missing_exit_record_is_not_announced_as_saved(shutdown, unit_machine, monkeypatch):
+    from backend.services import vm_household, vm_save
+
+    def save(vm, command, alive, end):
+        unit_machine["alive"] = False
+        vm_store._RUNNING_QEMU_PROCS["vm1"]["ended"] = True
+        end("vm1")
+
+    monkeypatch.setattr(vm_household, "saves_at_shutdown", lambda: True)
+    monkeypatch.setattr(vm_save, "save", save)
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda *args: None)
+    result = vm_qemu.shut_down_all(wait_secs=1, save=True)
+    assert result["not_recorded"] == ["Den"] and not shutdown[2]
+
+
+def test_shutdown_does_not_reconcile_a_replacement_during_grace(shutdown, unit_machine, monkeypatch):
+    replacement = {"pid": 9898, "unit": True, "ended": True}
+
+    def request(*a, **kw):
+        vm_store._RUNNING_QEMU_PROCS["vm1"] = replacement
+        return True
+
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", request)
+    monkeypatch.setattr(vm_qemu, "_pid_is_machine", lambda pid, vm_id: pid == 4242)
+    result = vm_qemu.shut_down_all(wait_secs=1, save=False)
+    assert vm_store._RUNNING_QEMU_PROCS.get("vm1") is replacement
+    assert result["still_running"] == ["Den"] and not unit_machine["forgot"]
+
+
+def test_missing_exit_record_is_reported(shutdown, unit_machine, monkeypatch):
+    def request(*args, **kwargs):
+        unit_machine["alive"] = False
+        return True
+
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", request)
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda *args: None)
+    result = vm_qemu.shut_down_all(wait_secs=1, come_back=False)
+    assert result["shut_down"] == result["not_recorded"] == ["Den"]
 
 
 def test_refused_shutdown_is_never_recorded_as_turned_off(shutdown, unit_machine, monkeypatch, caplog):
@@ -399,7 +711,8 @@ def test_guest_stop_and_confirmation_share_the_emergency_budget(shutdown, unit_m
     now, machine, events = shutdown
     calls = []
 
-    def end(operation, *, timeout, vm_id, force):
+    def end(operation, *, timeout, vm_id, force, pid, start_ticks, deadline_ns):
+        assert (pid, start_ticks, deadline_ns) == (4242, 123, 3_250_000_000)
         calls.append((operation, vm_id, force, timeout))
         now[0] += timeout
         raise door.DoorLost("No reply")
@@ -408,7 +721,7 @@ def test_guest_stop_and_confirmation_share_the_emergency_budget(shutdown, unit_m
     monkeypatch.setattr(vm_qemu, "_qmp_command", lambda *a, **kw: {"return": {}})
     result = vm_qemu.shut_down_all(wait_secs=3.25, come_back=False)
     assert result["still_running"] == ["Den"]
-    assert len(calls) == 1 and calls[0][:3] == ("vm.end_unit", "vm1", True)
+    assert len(calls) == 1 and calls[0][:3] == ("vm.end_run", "vm1", True)
     assert 0 < calls[0][3] <= 1 and now[0] == pytest.approx(3.25)
     assert not events and machine["state"] == "shutting_down"
 
@@ -683,7 +996,7 @@ def test_slow_child_does_not_consume_the_next_guests_budget(shutdown, unit_machi
         vm_qemu, "save_fields", lambda vm_id, fields, *a: (machine if vm_id == "vm1" else other).update(fields)
     )
 
-    def end(operation, *, timeout, vm_id, force):
+    def end(operation, *, timeout, vm_id, force, **kwargs):
         assert vm_id == "vm2"
         waits.append(timeout)
         unit_machine["alive"] = False
@@ -891,7 +1204,7 @@ def test_monitor_directory_change_after_shutdown_request_is_not_an_exit(tmp_path
     monkeypatch.setattr(vm_qemu, "_forget_process", lambda *args, **kw: None)
     monkeypatch.setattr(vm_qemu, "_qmp_command", request)
     monkeypatch.setattr(vm_qemu, "_load_vms", lambda **kw: [machine])
-    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, *args: machine.update(fields))
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, *args: machine.update(fields) or machine)
     assert vm_qemu._pid_is_machine(4242, "vm1") is True
     result = vm_qemu.shut_down_all(wait_secs=0.5, come_back=False)
     assert result == {"shut_down": [], "turned_off": [], "still_running": ["vm1"]}

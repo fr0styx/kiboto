@@ -21,6 +21,7 @@ import urllib.request
 import uuid
 from collections.abc import Callable
 from concurrent.futures import Future
+from dataclasses import dataclass
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
@@ -168,8 +169,9 @@ def _is_qemu_process_alive(vm_id: str, *, read_only: bool = False) -> bool:
     if _pid_is_machine(pid, vm_id) is not False:
         return True
     if not read_only:
-        with contextlib.suppress(OSError):
-            os.remove(pid_file)
+        with contextlib.suppress(OSError, ValueError):
+            if _read_machine_pid(pid_file) == pid and vm_id not in vm_store._RUNNING_QEMU_PROCS:
+                os.remove(pid_file)
     return False
 
 
@@ -367,13 +369,13 @@ def _log_since(path: str, offset: int) -> str:
         return ""
 
 
-def in_own_unit(pid: int) -> bool:
+def in_own_unit(pid: int) -> bool | None:
     """The machine runs in its own unit (A15), so Kiboto stopping leaves it running."""
     try:
         with open(f"/proc/{pid}/cgroup", encoding="utf-8") as f:
             return "/kiboto-vm-" in f.read()
     except OSError:
-        return False
+        return None  # no evidence that a restart may stop this guest
 
 
 def _pid_file(vm_id: str) -> int:
@@ -581,7 +583,9 @@ def _save_vms(vms: list[dict[str, Any]]) -> None:
         atomic_write_json(vm_store.VMS_CONFIG_FILE, [vm_view.strip_for_store(v) for v in vms])
 
 
-def save_fields(vm_id: str, fields: dict[str, Any], drop: tuple[str, ...] = ()) -> dict[str, Any] | None:
+def save_fields(
+    vm_id: str, fields: dict[str, Any], drop: tuple[str, ...] = (), run: "_ShutdownRun | None" = None
+) -> dict[str, Any] | None:
     """Writes some fields of one machine into the list as it is now, and returns the machine.
 
     An action used to hold a copy of the whole list for seconds (a start, a shutdown, a resize) and
@@ -590,7 +594,7 @@ def save_fields(vm_id: str, fields: dict[str, Any], drop: tuple[str, ...] = ()) 
     with VMS_LOCK:
         vms = read_json(vm_store.VMS_CONFIG_FILE, default=None) or []
         vm = next((v for v in vms if v.get("id") == vm_id), None)
-        if vm is None:
+        if vm is None or (run is not None and not run.matches(fields.get("state") == "stopped")):
             return None
         vm.update(fields)
         for key in drop:
@@ -1355,7 +1359,35 @@ def _mock_qemu_start(target_vm: dict[str, Any], vnc_port: int, vm_dir: str) -> N
     _keep_started_with(vm_id, target_vm)
 
 
+# QMP and the unit service both address a machine by ID. Keep a start from replacing
+# their target between the final identity check and the call. Never wait behind a
+# slow launch during emergency shutdown, and hold no claim during the grace period.
+_CHANGING: set[str] = set()
+_CHANGE_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def _claim_machine(vm_id: str):
+    with _CHANGE_LOCK:
+        acquired = vm_id not in _CHANGING
+        if acquired:
+            _CHANGING.add(vm_id)
+    try:
+        yield acquired
+    finally:
+        if acquired:
+            with _CHANGE_LOCK:
+                _CHANGING.remove(vm_id)
+
+
 def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
+    with _claim_machine(target_vm["id"]) as acquired:
+        if not acquired:
+            return False, vm_unit.STILL_STOPPING
+        return _start_claimed(target_vm, vnc_port)
+
+
+def _start_claimed(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
     vm_id = target_vm["id"]
     if (said := _running_or_held(vm_id, target_vm)) is not None:
         return said
@@ -1517,31 +1549,57 @@ def _wait_for_exit(vm_id: str, pid: int, deadline: float) -> bool:
     return True
 
 
-def _end_in_unit(vm_id: str, pid: int, force: bool, deadline: float | None = None) -> bool:
+def _end_in_unit(
+    vm_id: str, pid: int, force: bool, deadline: float | None = None, run: "_ShutdownRun | None" = None
+) -> bool:
     """A machine in its own unit (A15) runs as the machines' own user: a signal from the web user
     is refused (EPERM), and Force off said "stopped" while QEMU ran on and the next start failed
     ("Unit … was already loaded"). The root service ends it; True once the process is gone."""
     try:
-        if deadline is None:
+        if deadline is None and run is None:
             vm_unit.end(vm_id, force)
         else:
             from backend import door
 
-            # The default door timeout alone can exceed the entire UPS budget.
+            # A socket timeout does not cancel an operation already at the door. Send the
+            # original process identity and an absolute deadline, including for saved guests.
+            if deadline is None:
+                deadline = time.monotonic() + UNIT_END_SECS
+            checked, ticks = _shutdown_step(deadline, vm_unit.process_start_ticks, pid, inventory=False)
+            if not checked or ticks is None or (run is not None and not run.current(deadline)):
+                return False
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 return False
-            door.call("vm.end_unit", vm_id=vm_id, force=force, timeout=remaining)
+            door.call(
+                "vm.end_run",
+                vm_id=vm_id,
+                force=force,
+                pid=pid,
+                start_ticks=ticks,
+                deadline_ns=int(deadline * 1_000_000_000),
+                timeout=remaining,
+            )
     except (OSError, ValueError, RuntimeError) as e:  # door.DoorError is a RuntimeError
         logger.warning("[VM-%s] could not be ended: %s", vm_id, e)
     return _wait_for_exit(vm_id, pid, deadline if deadline is not None else time.monotonic() + UNIT_END_SECS)
 
 
-def _signal(vm_id: str, pid: int, force: bool, deadline: float | None = None) -> bool:
+def _signal(
+    vm_id: str, pid: int, force: bool, deadline: float | None = None, run: "_ShutdownRun | None" = None
+) -> bool:
     """Ends the machine's process: itself, or through the root service when it runs in its own
     unit. False when it is still there (refused)."""
-    if os.geteuid() != 0 and in_own_unit(pid):
-        return _end_in_unit(vm_id, pid, force, deadline)
+    unit = False
+    if os.geteuid() != 0:
+        checked, unit = _shutdown_step(deadline, in_own_unit, pid, inventory=False)
+        if not checked or unit is None:
+            return False
+    # Either the identity or cgroup lookup may have blocked. Recheck before signaling.
+    if run is not None and not run.current(deadline):
+        return False
+    if unit:
+        return _end_in_unit(vm_id, pid, force, deadline, run)
     if deadline is not None and time.monotonic() >= deadline:
         return False
     try:
@@ -1555,16 +1613,23 @@ def _signal(vm_id: str, pid: int, force: bool, deadline: float | None = None) ->
 
 
 def _sync_cleanup_qemu_process(
-    vm_id: str, force: bool = False, *, deadline: float | None = None, urgent: bool = False
+    vm_id: str,
+    force: bool = False,
+    *,
+    deadline: float | None = None,
+    urgent: bool = False,
+    run: "_ShutdownRun | None" = None,
 ) -> bool:
     """Terminates or kills the QEMU process and removes temporary sockets and PID files. False when
     the process is still running (it was not ours to end): it stays known as running then."""
     vm_id = vm_store.checked_vm_id(vm_id)
-    entry = vm_store._RUNNING_QEMU_PROCS.get(vm_id)
+    entry = run.entry if run else vm_store._RUNNING_QEMU_PROCS.get(vm_id)
     proc = entry.get("proc") if entry else None
-    pid = entry.get("pid") if entry else None
+    pid = run.pid if run else (entry.get("pid") if entry else None)
 
-    if not pid:
+    if run is not None and not run.current(deadline):
+        return False
+    if not pid and run is None:
 
         def read_pid():
             try:
@@ -1580,7 +1645,12 @@ def _sync_cleanup_qemu_process(
             logger.warning("[VM-%s] could not confirm the PID: %s", vm_id, e)
             return False
 
-    if proc and proc.poll() is None:
+    status = None
+    if proc:
+        checked, status = _shutdown_step(deadline, proc.poll, inventory=False)
+        if not checked or (run is not None and not run.current(deadline)):
+            return False
+    if proc and status is None:
         if deadline is not None and time.monotonic() >= deadline:
             return False
         if force:
@@ -1600,9 +1670,13 @@ def _sync_cleanup_qemu_process(
 
     if pid and not (pid == TEST_PID and test_mode()):
         identity = _identity_before(pid, vm_id, deadline if urgent else None)
-        if identity is None or (identity and not _signal(vm_id, pid, force, deadline)):
+        if identity is None or (identity and run is not None and not run.current(deadline)):
+            return False
+        if identity and not _signal(vm_id, pid, force, deadline, run):
             return False
 
+    if run is not None and not run.current(deadline, exited=True):
+        return False
     current = vm_store._RUNNING_QEMU_PROCS.get(vm_id)
     if current is not None and current is not entry:
         return False  # a newer run already owns the sockets
@@ -1613,6 +1687,8 @@ def _sync_cleanup_qemu_process(
         _forget_process(vm_id, urgent=True)
         return True
     pid_file = vm_store.vm_file(vm_id, "qemu.pid")
+    if run is not None and not run.matches(exited=True):
+        return False
     if os.path.exists(pid_file):
         with contextlib.suppress(OSError):
             os.remove(pid_file)
@@ -1793,9 +1869,87 @@ def _shutdown_alive(vm_id: str, deadline: float | None) -> bool | None:
     return alive if checked else None
 
 
-def _stays_in_unit(vm_id: str) -> bool:
-    pid = (vm_store._RUNNING_QEMU_PROCS.get(vm_id) or {}).get("pid") or _pid_file(vm_id)
-    return bool(pid and in_own_unit(int(pid)))
+def _pid_record(vm_id: str) -> tuple[int, int, int] | None:
+    """Identify a PID-file-only run even if the next launch reuses its PID."""
+    try:
+        path = vm_store.vm_file(vm_id, "qemu.pid")
+        stat = os.stat(path)
+        return _read_machine_pid(path), stat.st_ino, stat.st_ctime_ns
+    except FileNotFoundError:
+        return 0, 0, 0
+    except (OSError, ValueError):
+        return None
+
+
+@dataclass(frozen=True)
+class _ShutdownRun:
+    """A request belongs to this process, even if the same VM starts again during a probe."""
+
+    vm_id: str
+    entry: dict[str, Any] | None
+    pid: int
+    record_id: tuple[int, int, int] | None
+
+    @classmethod
+    def capture(cls, vm_id: str):
+        entry = vm_store._RUNNING_QEMU_PROCS.get(vm_id)
+        record = None if entry else _pid_record(vm_id)
+        pid = entry.get("pid") if entry else (record[0] if record else None)
+        if pid is None or vm_store._RUNNING_QEMU_PROCS.get(vm_id) is not entry:
+            return None
+        return cls(vm_id, entry, pid, record)
+
+    def matches(self, exited: bool = False) -> bool:
+        if self.entry is None:
+            record = _pid_record(self.vm_id)
+            if record != self.record_id and not (exited and record == (0, 0, 0)):
+                return False
+        current = vm_store._RUNNING_QEMU_PROCS.get(self.vm_id)
+        if exited and current is None:
+            return True
+        return current is self.entry and (current is None or current.get("pid") == self.pid)
+
+    def current(self, deadline: float | None, *, exited: bool = False) -> bool:
+        if self.entry is not None:
+            return self.matches(exited)
+        checked, same = _shutdown_step(deadline, self.matches, exited, inventory=False)
+        return checked and same
+
+    def alive(self, deadline: float | None) -> bool | None:
+        # Ordinary probes can reconcile dead entries. Do not even probe a successor.
+        if deadline is None and not self.matches(exited=True):
+            return None
+        alive = _shutdown_alive(self.vm_id, deadline)
+        # A PID file can disappear while the process itself is still running.
+        if (
+            alive is False
+            and self.entry is None
+            and self.pid
+            and _identity_before(self.pid, self.vm_id, deadline) is not False
+        ):
+            return None
+        return alive if self.current(deadline, exited=alive is False) else None
+
+    def record(self, fields: dict[str, Any], deadline: float | None = None, drop: tuple[str, ...] = ()) -> bool:
+        # A timed writer can enter after another machine released the inventory lock.
+        def write():
+            if self.matches(fields.get("state") == "stopped"):
+                return save_fields(self.vm_id, fields, drop, self)
+            return None
+
+        try:
+            checked, saved = _shutdown_step(deadline, write)
+        except (OSError, ValueError, RuntimeError) as exc:
+            logger.warning("[VM-%s] could not update the shutdown record: %s", self.vm_id, exc)
+            return False
+        return checked and saved is not None
+
+
+def _stays_in_unit(run: _ShutdownRun) -> bool | None:
+    if run.entry and run.entry.get("unit"):
+        return True
+    pid = run.pid if run.entry else _pid_file(run.vm_id)
+    return in_own_unit(pid) if pid else None
 
 
 def _record_forced_stops(names: list[str], seconds: int) -> None:
@@ -1821,6 +1975,67 @@ def _record_emergency_stops(names: list[str], seconds: int, end: float) -> None:
     writer.join(max(0, min(0.02, end - time.monotonic())))
 
 
+def _request_shutdown(
+    vm: dict[str, Any],
+    request_by: float | None,
+    keep_own_units: bool,
+    come_back: bool,
+    saving: bool,
+    done: dict[str, list[str]],
+) -> dict[str, Any] | None:
+    vm_id = vm["id"]
+    name = vm.get("name") or vm_id
+    checked, run = _shutdown_step(request_by, _ShutdownRun.capture, vm_id, inventory=False)
+    alive = run.alive(request_by) if checked and run is not None else None
+    if alive is False:
+        return None
+    if alive is None or run is None:
+        done.setdefault("still_running", []).append(name)
+        return None
+    if keep_own_units:
+        checked, stays = _shutdown_step(request_by, _stays_in_unit, run, inventory=False)
+        if not checked or stays is None or not run.current(request_by):
+            done.setdefault("still_running", []).append(name)
+            return None
+        if stays:
+            # On a whole-host shutdown systemd stops the unit. Bring it back next time.
+            if come_back and not run.record({"start_again": True}):
+                done.setdefault("not_recorded", []).append(name)
+                logger.warning("[VM-%s] could not record the restart of the independent unit", vm_id)
+            return None
+    if saving and _saved_as_is(vm, run, done):
+        return None
+    if vm.get("state") == "paused" and run.current(request_by):
+        if request_by is not None and time.monotonic() >= request_by:
+            done.setdefault("still_running", []).append(name)
+            return None
+        _qmp_command(vm_id, "cont", deadline=request_by)
+    if not run.current(request_by) or (request_by is not None and time.monotonic() >= request_by):
+        done.setdefault("still_running", []).append(name)
+        return None
+    took = ask_to_shut_down(vm_id, deadline=request_by)
+    fields: dict[str, Any] = {
+        "state": "shutting_down",
+        "shutdown_asked_at": vm.get("shutdown_asked_at") or time.time(),
+    }
+    if come_back:
+        fields["start_again"] = True
+    request = {"id": vm_id, "name": name, "run": run, "took": took, "fields": fields}
+    if request_by is None:
+        # The machine may already have exited and been reconciled. Its final write
+        # can still record the restart, provided this run has not been replaced.
+        recorded = run.record(fields)
+        request["restart_pending"] = come_back and not recorded
+    return request
+
+
+def _unconfirmed(request: dict[str, Any], done: dict[str, list[str]]) -> None:
+    done.setdefault("still_running", []).append(request["name"])
+    if request.get("restart_pending"):
+        done.setdefault("not_recorded", []).append(request["name"])
+        logger.warning("[VM-%s] could not record the restart", request["id"])
+
+
 def shut_down_all(
     wait_secs: float | None = None,
     come_back: bool = True,
@@ -1839,7 +2054,7 @@ def shut_down_all(
     With "Save them as they are" chosen there, a machine is saved instead (vm_save) and comes back at
     the next start; one that can't be saved is shut down as usual. `still_running` lists any
     unconfirmed stops (known IDs if inventory was unavailable). `not_recorded` flags an unavailable
-    inventory or a confirmed stop we could not persist. Emergency waits include checking that stops
+    inventory or a stop or restart we could not persist. Emergency waits include checking that stops
     actually worked. `save` says whether this shutdown may save (None: when the machines come
     back). The NAS's own Shut down and the power schedule save; a UPS shutdown and the heat guard
     never do."""
@@ -1867,46 +2082,15 @@ def shut_down_all(
     states = (*ALIVE_STATES, "stopped") if emergency else ALIVE_STATES
     candidates = [vm for vm in machines if vm.get("id") and vm.get("state", "stopped") in states]
     for index, vm in enumerate(candidates):
-        vm_id = vm["id"]
         now = time.monotonic()
         request_by = None if grace is None else now + (grace - now) / (len(candidates) - index)
-        alive = _shutdown_alive(vm_id, request_by)
-        if alive is None:
-            done.setdefault("still_running", []).append(vm.get("name") or vm_id)
-            continue
-        if not alive:
-            continue
-        stays = False
-        if keep_own_units:
-            checked, stays = _shutdown_step(request_by, _stays_in_unit, vm_id, inventory=False)
-            if not checked:
-                done.setdefault("still_running", []).append(vm.get("name") or vm_id)
+        with _claim_machine(vm["id"]) as acquired:
+            if not acquired:
+                done.setdefault("still_running", []).append(vm.get("name") or vm["id"])
                 continue
-        if stays:
-            # Kiboto stops for an update or a restart: a machine in its own unit runs on (A15). Marked
-            # to start again all the same: when the whole machine is shutting down, systemd stops the
-            # unit (cleanly), and the machine comes back after the restart as before
-            if come_back:
-                save_fields(vm_id, {"start_again": True})
-            continue
-        if saving and _saved_as_is(vm):
-            continue
-        if vm.get("state") == "paused" and (request_by is None or time.monotonic() < request_by):
-            _qmp_command(vm_id, "cont", deadline=request_by)  # a frozen machine hears nothing
-        if request_by is not None and time.monotonic() >= request_by:
-            done.setdefault("still_running", []).append(vm.get("name") or vm_id)
-            logger.warning("[VM-%s] no time left to request shutdown", vm_id)
-            continue
-        took = ask_to_shut_down(vm_id, deadline=request_by)
-        fields: dict[str, Any] = {
-            "state": "shutting_down",
-            "shutdown_asked_at": vm.get("shutdown_asked_at") or time.time(),
-        }
-        if come_back:
-            fields["start_again"] = True
-        if not emergency:
-            save_fields(vm_id, fields)
-        asked.append({"id": vm_id, "name": vm.get("name") or vm_id, "took": took, "fields": fields})
+            request = _request_shutdown(vm, request_by, keep_own_units, come_back, saving, done)
+            if request:
+                asked.append(request)
     if not asked:
         return done
 
@@ -1915,11 +2099,10 @@ def shut_down_all(
     if grace is not None:
         record_by = min(grace, time.monotonic() + 0.25)
         for m in asked:
-            recorded, _ = _shutdown_step(record_by, save_fields, m["id"], m["fields"])
-            if not recorded:
+            if not m["run"].record(m["fields"], record_by):
                 logger.warning("[VM-%s] could not record the shutdown request in time", m["id"])
     deadline = time.monotonic() + wait_secs if grace is None else grace
-    while any(m["took"] and _shutdown_alive(m["id"], grace) is not False for m in asked):
+    while any(m["took"] and m["run"].alive(grace) is True for m in asked):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
@@ -1931,50 +2114,63 @@ def shut_down_all(
         # A stalled exit record also comes out of this machine's share of the time.
         now = time.monotonic()
         until = now + min(UNIT_END_SECS, (end - now) / (len(asked) - index))
-        alive = _shutdown_alive(m["id"], until if emergency else None)
-        if alive is not False:
-            if (
-                alive is None
-                or not turn_off
-                or time.monotonic() >= until
-                or not _sync_cleanup_qemu_process(m["id"], force=True, deadline=until, urgent=emergency)
-            ):
-                done.setdefault("still_running", []).append(m["name"])
-                if turn_off:
-                    logger.warning("[VM-%s] could not confirm shutdown, leaving the machine tracked", m["id"])
+        run = m["run"]
+        with _claim_machine(m["id"]) as acquired:
+            if not acquired:
+                _unconfirmed(m, done)
                 continue
-            done["turned_off"].append(m["name"])
-            if not emergency:
-                _record_forced_stops([m["name"]], int(wait_secs))
-        else:
-            _forget_process(m["id"], urgent=emergency)
-            done["shut_down"].append(m["name"])
-        recorded, _ = _shutdown_step(
-            until if emergency else None,
-            save_fields,
-            m["id"],
-            {"state": "stopped", "uptime_seconds": 0},
-            ("shutdown_asked_at",),
-        )
-        if not recorded:
-            done.setdefault("not_recorded", []).append(m["name"])
-            logger.warning("[VM-%s] stopped but could not record the exit in time", m["id"])
+            alive = run.alive(until if emergency else None)
+            if alive is not False:
+                if (
+                    alive is None
+                    or not turn_off
+                    or time.monotonic() >= until
+                    or not _sync_cleanup_qemu_process(m["id"], force=True, deadline=until, urgent=emergency, run=run)
+                ):
+                    _unconfirmed(m, done)
+                    if turn_off:
+                        logger.warning("[VM-%s] could not confirm shutdown, leaving the machine tracked", m["id"])
+                    continue
+                done["turned_off"].append(m["name"])
+                if not emergency:
+                    _record_forced_stops([m["name"]], int(wait_secs))
+            else:
+                _forget_process(m["id"], urgent=emergency)
+                done["shut_down"].append(m["name"])
+            stopped = {"state": "stopped", "uptime_seconds": 0}
+            if come_back:
+                stopped["start_again"] = True
+            if not run.record(stopped, until if emergency else None, ("shutdown_asked_at",)):
+                done.setdefault("not_recorded", []).append(m["name"])
+                logger.warning("[VM-%s] stopped but could not record the exit in time", m["id"])
     if emergency and done["turned_off"]:
         _record_emergency_stops(done["turned_off"], int(wait_secs), end)
     logger.info("[VMs] before Kiboto ends: shut down %s, turned off %s", done["shut_down"], done["turned_off"])
     return done
 
 
-def _saved_as_is(vm: dict[str, Any]) -> bool:
+def _saved_as_is(vm: dict[str, Any], run: _ShutdownRun, done: dict[str, list[str]]) -> bool:
     """Saves a machine as it is for "Save them as they are" (vm_save). False, with the reason in
     Activity and on the machine, when it could not be: it is then shut down as usual."""
     from backend.services import vm_save
 
     vm_id, name = str(vm["id"]), str(vm.get("name") or vm["id"])
+    stopped = False
+
+    def finish(i: str) -> None:
+        nonlocal stopped
+        alive = run.alive(None)
+        stopped = alive is False or (alive is True and _sync_cleanup_qemu_process(i, force=True, run=run))
+
     try:
-        vm_save.save(vm, _qmp_command, _is_qemu_process_alive, lambda i: _sync_cleanup_qemu_process(i, force=True))
+        vm_save.save(
+            vm,
+            lambda *a: _qmp_command(*a) if run.matches() else {"error": "machine restarted"},
+            lambda i: run.alive(None) is True,
+            finish,
+        )
     except vm_save.NotSaved as e:
-        save_fields(vm_id, vm_save.failed_fields(e))
+        run.record(vm_save.failed_fields(e))
         logger.warning("[VMs] %s was not saved as it was, and is shut down instead: %s", name, e)
         add_event(
             "warning",
@@ -1983,8 +2179,14 @@ def _saved_as_is(vm: dict[str, Any]) -> bool:
             event_text("vm_not_saved", name=name, why=str(e)),
         )
         return False
+    if not stopped or not run.matches(exited=True):
+        return False
     _forget_process(vm_id)
-    save_fields(vm_id, vm_save.saved_fields(), ("shutdown_asked_at", "save_failed", "paused_at", "started_with"))
+    drop = ("shutdown_asked_at", "save_failed", "paused_at", "started_with")
+    if not run.record(vm_save.saved_fields(), drop=drop):
+        done.setdefault("not_recorded", []).append(name)
+        logger.warning("[VM-%s] could not record the saved machine", vm_id)
+        return True
     add_event(
         "info",
         "VM Saved",

@@ -118,7 +118,7 @@ def test_kiboto_stopping_right_after_its_start_reads_the_pid_file(monkeypatch):
     monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id: True)
     monkeypatch.setattr(vm_qemu, "_pid_file", lambda vm_id: 4242)
     monkeypatch.setattr(vm_qemu, "in_own_unit", lambda pid: pid == 4242)
-    monkeypatch.setattr(vm_qemu, "save_fields", lambda *a: None)
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, *a: fields)
     monkeypatch.setattr(vm_qemu, "ask_to_shut_down", lambda vm_id: pytest.fail("asked to shut down"))
     monkeypatch.setattr(vm_store, "_RUNNING_QEMU_PROCS", {})
     assert vm_qemu.shut_down_all(turn_off=False, keep_own_units=True) == {"shut_down": [], "turned_off": []}
@@ -205,7 +205,7 @@ def test_kiboto_stopping_leaves_unit_machines_running_but_marked_to_come_back(mo
     monkeypatch.setattr(vm_qemu, "_load_vms", lambda: [{"id": "vm1", "name": "HA", "state": "running"}])
     monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id: True)
     monkeypatch.setattr(vm_qemu, "in_own_unit", lambda pid: True)
-    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, *a: saved.update({vm_id: fields}))
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, *a: saved.update({vm_id: fields}) or fields)
     monkeypatch.setattr(vm_qemu, "ask_to_shut_down", lambda vm_id: pytest.fail("asked to shut down"))
     monkeypatch.setitem(vm_store._RUNNING_QEMU_PROCS, "vm1", {"pid": 4242})
     assert vm_qemu.shut_down_all(turn_off=False, keep_own_units=True) == {"shut_down": [], "turned_off": []}
