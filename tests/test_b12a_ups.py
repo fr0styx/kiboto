@@ -29,6 +29,25 @@ def test_only_kiboto_apps_are_stopped(monkeypatch):
     assert [c["name"] for c in uw.kiboto_containers(_containers())] == ["immich", "jellyfin"]
 
 
+def test_emergency_inventory_recognizes_catalog_stacks_by_docker_labels(monkeypatch):
+    from backend import docker_client
+
+    def row(name, labels):
+        return {"Id": name, "Names": ["/" + name], "State": "running", "Labels": labels}
+
+    rows = [
+        row("server", {"com.docker.compose.project": "jellyfin"}),
+        row("photos", {"io.portainer.stack.name": "immich"}),
+        row("other", {"com.docker.compose.project": "their-project"}),
+        row("standalone", None),
+    ]
+    monkeypatch.setattr(docker_client, "request", lambda *a, **kw: (200, rows))
+    monkeypatch.setattr(uw, "_catalog_ids", lambda: {"jellyfin", "immich"})
+    apps = uw._emergency_apps(1)
+    assert [app["name"] for app in uw.kiboto_containers(apps)] == ["server", "photos"]
+    assert apps[-1]["stack"] is None
+
+
 def test_they_stop_in_parallel_and_the_wait_is_bounded(monkeypatch):
     import backend.hardware.docker_stats as ds
 

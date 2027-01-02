@@ -178,7 +178,7 @@ def _until(deadline: float, name: str, fn, *args, always_start: bool = False) ->
 def _emergency_apps(timeout: float) -> list[dict[str, Any]]:
     """Only the running list is needed. Never queue behind dashboard inspections."""
     from backend import docker_client
-    from backend.hardware.docker_stats import _classify_stack
+    from backend.services.docker_stacks import stack_of
 
     status, rows = docker_client.request("GET", "/containers/json", timeout=timeout)
     if status != 200 or not isinstance(rows, list):
@@ -193,7 +193,7 @@ def _emergency_apps(timeout: float) -> list[dict[str, Any]]:
                 "id": row["Id"],
                 "name": row["Names"][0].lstrip("/"),
                 "state": row.get("State"),
-                "stack": _classify_stack(labels)[0],
+                "stack": stack_of(labels) or None,
                 "kiboto_app": legacy_names.is_managed(labels),
             }
         )
