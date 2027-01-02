@@ -288,20 +288,20 @@ def test_a_shares_own_dataset_says_what_it_saves(tools):
 
 def test_api_pool_rows_carry_their_savings(client, auth_headers, monkeypatch):
     from backend.api import storage
-    from backend.hardware.pal.base import StoragePool
+    from backend.hardware.pal.base import PlatformCapabilities, PlatformType, StoragePool
 
     pools = [
         StoragePool(id="tank", name="tank", pool_type="zfs_mirror", fs_type="zfs"),
         StoragePool(id="fast", name="fast", pool_type="btrfs_raid", fs_type="btrfs"),
         StoragePool(id="old", name="old", pool_type="single", fs_type="xfs"),
     ]
-    caps = SimpleNamespace(
-        is_observer_mode=False, can_trigger_scrub=True, can_export_pools=False, can_destroy_pools=False
+    caps = PlatformCapabilities(
+        platform=PlatformType.GENERIC_LINUX, is_observer_mode=False, can_export_pools=False, can_manage_shares=False
     )
     adapter = SimpleNamespace(
         list_pools=lambda: pools,
         get_capabilities=lambda: caps,
-        get_platform_type=lambda: SimpleNamespace(value="generic"),
+        get_platform_type=lambda: caps.platform,
         is_storage_busy=lambda: False,
     )
     monkeypatch.setattr(storage, "get_storage_platform", lambda: adapter)
