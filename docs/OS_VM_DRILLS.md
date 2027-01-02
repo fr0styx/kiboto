@@ -39,7 +39,7 @@ without those safeguards cannot pass this trial.
 
 Prepare a **new, disposable BIOS VM** with a single raw virtio system disk, a normal installation
 of the source release, synthetic data only, the default port 8082, Zstandard, tar, and all
-Debian dependencies already installed. Turn off health reporting and automatic updates in this
+Debian dependencies already installed, including systemd and `busctl`. Turn off health reporting and automatic updates in this
 fixture. Use a controlled lab image with no credentials or production copies. Only inside the
 fixture, place `scripts/signed_update_guest.py` at `/root/signed_update_guest.py` and enable
 this guest unit as `kiboto-drill.service` before shutting down the fixture.
@@ -76,9 +76,10 @@ and the harness kills only that QEMU child. The next boot exercises the installe
 
 1. Cut after the update changes the release link, with the recovery record still present.
 2. Require the candidate, an updated result and the original test file. Change that file, then
-   interrupt Revert after it restores old data and before it changes the link, with startup blocked.
+   interrupt Revert after it restores old data and before it changes the link, with startup blocked. The guest verifies
+   the loaded systemd conditions for both markers and checks that the web service is inactive.
 3. Require the candidate and the changed file back, with a not_reverted result. Retry Revert to completion.
-4. Require the original release and file, a reverted result, a healthy web service and root service,
+4. Require the original release and file, a reverted result, a healthy web service and root service reporting the original version,
    and both recovery markers gone.
 
 Check all four stages and both bundle digests in `result.json`. This isolates recovery at durable

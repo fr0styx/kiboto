@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import subprocess
+import urllib.request
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import MagicMock, Mock
@@ -152,7 +153,10 @@ def test_guest_refuses_to_run_without_its_private_channel(tmp_path, monkeypatch)
         guest.main()
 
 
-@pytest.mark.parametrize("problem", ["", "sentinel", "release", "result", "service", "stale", "unreachable", "archive"])
+@pytest.mark.parametrize(
+    "problem",
+    ["", "sentinel", "release", "result", "service", "stale", "unreachable", "archive", "old_web", "no_version"],
+)
 def test_recovery_checks_the_release_and_its_data_together(tmp_path, monkeypatch, problem):
     for name, path in {
         "CURRENT": tmp_path / "current",
@@ -168,6 +172,10 @@ def test_recovery_checks_the_release_and_its_data_together(tmp_path, monkeypatch
         file.write_bytes(b"release code")
     nu = Mock()
     nu._health_status.return_value = "ok"
+    web = {"status": "ok"}
+    if problem != "no_version":
+        web["version"] = (OLD if problem == "old_web" else NEW)[1:]
+    monkeypatch.setattr(urllib.request, "urlopen", Mock(return_value=io.BytesIO(json.dumps(web).encode())))
     from backend import door
 
     # door_runs reports success without a socket when the web-user setting is absent.
@@ -197,7 +205,7 @@ def test_recovery_checks_the_release_and_its_data_together(tmp_path, monkeypatch
         reply.assert_called_once_with("door.version", timeout=5, sock=None)
 
 
-@pytest.mark.parametrize("guard", [True, False])
+@pytest.mark.parametrize("guard", ["blocked", "missing", "ignored", "running", "extra_trigger"])
 def test_guest_acknowledges_the_revert_cut_only_while_startup_is_blocked(tmp_path, monkeypatch, guard):
     from backend import services
 
@@ -218,15 +226,29 @@ def test_guest_acknowledges_the_revert_cut_only_while_startup_is_blocked(tmp_pat
         json.dumps({"kind": "back", "to": OLD, "from": str(guest.CURRENT), "restore": "copy", "data_changed": True})
     )
     guest.PROBE.write_text(OLD)
-    if guard:
+    if guard != "missing":
         guest.GUARD.touch()
+    conditions = [["ConditionPathExists", True, True, str(path), 0] for path in (guest.SWITCH, guest.GUARD)]
+    if guard == "ignored":
+        conditions.clear()
+    if guard == "extra_trigger":
+        conditions.append(["ConditionPathExists", True, False, "/", 1])
+
+    def query(command, **kwargs):
+        if command[0] == "busctl":
+            return json.dumps({"type": "a(sbbsi)", "data": conditions})
+        assert command[0] == "systemctl" and "show" in command
+        return "active" if guard == "running" else "inactive"
+
+    monkeypatch.setattr(guest.subprocess, "check_output", query)
+    blocked = guard == "blocked"
     nu.CHECKED_RELEASE = "KIBOTO_BACK_TO"
     nu._newest_way_back.return_value = {"from_release": OLD, "path": "snapshot"}
     nu.back.side_effect = lambda *args: nu.point_at(OLD, str(tmp_path))
     port = io.BytesIO()
-    with pytest.raises(TimeoutError if guard else RuntimeError):
+    with pytest.raises(TimeoutError if blocked else RuntimeError):
         guest.run(port, {"phase": "back", "source": {"tag": OLD}, "target": {"tag": NEW}})
-    assert port.getvalue() == (b"cut during revert before switch\n" if guard else b"")
+    assert port.getvalue() == (b"cut during revert before switch\n" if blocked else b"")
 
 
 @pytest.mark.parametrize("has_key_check", [False, True])

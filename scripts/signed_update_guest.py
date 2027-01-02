@@ -6,6 +6,7 @@ import os
 import signal
 import subprocess
 import time
+import urllib.request
 from pathlib import Path
 
 PORT = Path("/dev/virtio-ports/org.kiboto.drill")
@@ -38,6 +39,29 @@ def bundle(role, meta):
     return path
 
 
+def require_startup_blocked():
+    """Read the manager's loaded conditions, including overrides, without trying to start the app."""
+    unit = "/org/freedesktop/systemd1/unit/kiboto_2eservice"
+    command = [
+        "busctl",
+        "--json=short",
+        "get-property",
+        "org.freedesktop.systemd1",
+        unit,
+        "org.freedesktop.systemd1.Unit",
+        "Conditions",
+    ]
+    conditions = json.loads(subprocess.check_output(command, text=True, timeout=10))["data"]
+    # Trigger conditions are ORed. An additional trigger could let the service start.
+    triggers = {(kind, negate, path) for kind, trigger, negate, path, _ in conditions if trigger}
+    expected = {("ConditionPathExists", True, str(path)) for path in (SWITCH, GUARD)}
+    require(triggers == expected and SWITCH.exists() and GUARD.exists(), "missing startup protection")
+    state = subprocess.check_output(
+        ["systemctl", "show", "--property=ActiveState", "--value", "kiboto.service"], text=True, timeout=10
+    )
+    require(state.strip() == "inactive", "web service not stopped")
+
+
 def settled(nu, meta, result, sentinel):
     from backend import door
 
@@ -45,6 +69,9 @@ def settled(nu, meta, result, sentinel):
     while SWITCH.exists() or GUARD.exists() or nu._health_status(8082) != "ok":
         require(time.monotonic() < deadline, "recovery timeout")
         time.sleep(2)
+    with urllib.request.urlopen("http://127.0.0.1:8082/api/health", timeout=5) as response:  # noqa: S310
+        web = json.load(response)
+    require(web.get("status") == "ok" and web.get("version") == meta["tag"][1:], "wrong web release")
     # This guest service runs from the selected release at each boot. Require its actual
     # door.version reply even if the normal updater considers the root service optional.
     require(door.wait_open(timeout=60) and door.current(), "missing or mismatched root service")
@@ -89,6 +116,7 @@ def run(port, request):
             require(str(CURRENT.resolve()) == rel, "switch did not happen")
             stop("cut after update switch")
         require(note["data_changed"] and GUARD.exists() and PROBE.read_text() == old, "restore incomplete")
+        require_startup_blocked()
         stop("cut during revert before switch")
 
     if phase == "update":
