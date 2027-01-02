@@ -2,8 +2,8 @@ name: Nightly compatibility recordings
 
 # B9: Kiboto's Unraid and TrueNAS parsers run over every recorded release on each commit
 # (tests/test_b9_compat_*.py, in the unit suite). This job checks each night which release lines
-# have come out since, and fails when Unraid's newest line has no recording yet
-# (scripts/compat_capture.py unraid on a box running it). TrueNAS lines without one are listed.
+# have come out since, and flags missing evidence for either platform
+# (scripts/compat_capture.py on an approved test system).
 on:
   schedule:
     - cron: "41 4 * * *"
@@ -29,7 +29,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install the locked client dependencies for offline replay
+        if: hashFiles('tests/compat/truenas/*/*.json') != ''
+        run: python -m pip install --require-hashes -r requirements.lock
+
       - name: Compare release lines with the recordings
         env:
           GITHUB_TOKEN: ${{ github.token }}  # read-only; for TrueNAS's tags on GitHub
-        run: python scripts/compat_trains.py --summary "$GITHUB_STEP_SUMMARY"
+          REQUIRE_TRUENAS: ${{ vars.REQUIRE_TRUENAS_RECORDINGS }}
+        run: |
+          args=()
+          if [ "$REQUIRE_TRUENAS" = "true" ]; then args+=(--require-truenas); fi
+          python scripts/compat_trains.py --summary "$GITHUB_STEP_SUMMARY" "${args[@]}"

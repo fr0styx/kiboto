@@ -5,8 +5,7 @@
 A release line is major.minor (Unraid 7.3, TrueNAS 25.10). The newest stable lines come from
 Unraid's release list (releases.unraid.net/json) and TrueNAS's release tags on GitHub; a line counts
 as covered when tests/compat/<platform>/ has a recording whose version starts with it. Exits 1 when
-Unraid's newest line has none (Kiboto runs on Unraid every day); TrueNAS lines without one are listed,
-since recording one needs a TrueNAS box (scripts/compat_capture.py truenas).
+either feed is empty or a current Unraid line lacks evidence. Use --require-truenas to also gate TrueNAS.
 """
 
 from __future__ import annotations
@@ -17,7 +16,9 @@ import os
 import pathlib
 import re
 import sys
+import tempfile
 import urllib.request
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent / "tests" / "compat"
 UNRAID_FEED = "https://releases.unraid.net/json"
@@ -60,35 +61,104 @@ def truenas_lines(tags: object) -> list[str]:
     return sorted(out, key=lambda s: [int(x) for x in s.split(".")], reverse=True)
 
 
+def replay_truenas(folder: pathlib.Path) -> list[dict]:
+    """Exercise the production read paths offline and require useful parsed results."""
+    from scripts.compat_capture import RPC, TRUENAS_PATHS, validate_truenas
+
+    rows = {}
+    for filename, (path, _) in TRUENAS_PATHS.items():
+        data = json.loads((folder / filename).read_text(encoding="utf-8"))
+        validate_truenas(filename, data)
+        rows[RPC[path][0]] = data
+
+    def replay(method, params):
+        if (method, params or []) not in RPC.values():
+            raise ValueError("The recorded query differs from the production query")
+        return rows[method]
+
+    # Importing the client loads application settings. Never read the operator's settings
+    # or create a key in the real data folder when running this command standalone.
+    with (
+        tempfile.TemporaryDirectory() as scratch,
+        patch.dict(os.environ, {"TESTING": "1", "DATA_DIR": scratch, "STORAGE_POOL_PATH": scratch}, clear=True),
+    ):
+        from backend.hardware.pal import truenas_api as api
+
+        with patch.object(api, "_get", side_effect=api._RestGone), patch.object(api, "_rpc", replay):
+            pools = api.pools()
+            datasets = api.datasets()
+            shares = api.shares()
+            snapshots = api.list_snapshots()
+
+    def text(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    if not pools or not all(text(p["name"]) and type(p["size"]) is int and p["size"] > 0 for p in pools):
+        raise ValueError("Incomplete pool recording")
+    if not datasets or not all(text(d["id"]) and text(d["pool"]) for d in datasets):
+        raise ValueError("Incomplete filesystem recording")
+    if {s["protocol"] for s in shares} != {"smb", "nfs"} or not all(
+        text(s["name"]) and text(s["path"]) and s["path"].startswith("/mnt/") for s in shares
+    ):
+        raise ValueError("Incomplete share recording")
+    if len(snapshots) != len(rows["pool.snapshot.query"]) or not all(
+        text(s["dataset"]) and text(s["name"]) and s["created"] == 1700000000 for s in snapshots
+    ):
+        raise ValueError("Incomplete snapshot recording")
+    return snapshots
+
+
 def recorded(platform: str) -> set[str]:
     folder = ROOT / platform
-    return {line(p.name) for p in folder.iterdir() if p.is_dir()} if folder.is_dir() else set()
+
+    def complete(p):
+        if not re.fullmatch(r"\d+(?:\.\d+)+", p.name):
+            return False
+        if platform == "unraid":
+            return all((p / "emhttp" / name).is_file() for name in ("var.ini", "disks.ini", "shares.ini"))
+        try:
+            replay_truenas(p)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError):
+            return False
+        return True
+
+    return {line(p.name) for p in folder.iterdir() if complete(p)} if folder.is_dir() else set()
 
 
 def report(unraid: list[str], truenas: list[str], have_unraid: set[str], have_truenas: set[str]) -> tuple[str, bool]:
     rows = ["| Platform | Release line | Recording |", "|---|---|---|"]
+    missing = False
     for name, lines, have in (("Unraid", unraid, have_unraid), ("TrueNAS", truenas, have_truenas)):
+        if not lines:
+            rows.append(f"| {name} | unknown | **unverified (empty feed)** |")
+            missing = True
         for ln in lines[:NEWEST]:
-            rows.append(f"| {name} | {ln} | {'yes' if ln in have else '**none yet**'} |")
-    missing_unraid = bool(unraid) and unraid[0] not in have_unraid
-    return "\n".join(rows) + "\n", missing_unraid
+            missing |= ln not in have
+            rows.append(f"| {name} | {ln} | {'yes' if ln in have else '**unverified**'} |")
+    return "\n".join(rows) + "\n", missing
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--summary", default="")
+    ap.add_argument("--require-truenas", action="store_true", help="Fail on missing TrueNAS recordings")
     args = ap.parse_args(argv)
-    text, missing = report(
-        unraid_lines(_get(UNRAID_FEED)), truenas_lines(_get(TRUENAS_TAGS)), recorded("unraid"), recorded("truenas")
-    )
+    unraid, truenas = unraid_lines(_get(UNRAID_FEED)), truenas_lines(_get(TRUENAS_TAGS))
+    have_unraid, have_truenas = recorded("unraid"), recorded("truenas")
+    text, missing = report(unraid, truenas, have_unraid, have_truenas)
+    if set(truenas[:NEWEST]) - have_truenas and not args.require_truenas:
+        print("::warning::TrueNAS compatibility unverified. Recordings required before qualification.")
+        text += "\nTrueNAS is advisory until recordings are available.\n"
+        missing = not unraid or bool(set(unraid[:NEWEST]) - have_unraid)
     print(text)
     if args.summary:
         with open(args.summary, "a", encoding="utf-8") as fh:
             fh.write("## Compatibility recordings\n\n" + text)
     if missing:
-        print("Unraid's newest release line has no recording: run scripts/compat_capture.py unraid on a box with it.")
+        print("Compatibility unverified. Check release feeds and the recordings listed in docs/COMPATIBILITY.md.")
     return 1 if missing else 0
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
     sys.exit(main())

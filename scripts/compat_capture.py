@@ -3,7 +3,7 @@
     python scripts/compat_capture.py unraid [--emhttp /var/local/emhttp] [--out tests/compat/unraid]
     TRUENAS_API_KEY=... python scripts/compat_capture.py truenas --url https://truenas.local [--out tests/compat/truenas]
 
-TrueNAS: the REST answers Kiboto reads (TRUENAS_PATHS) go to tests/compat/truenas/<version>/*.json with
+TrueNAS: the JSON-RPC or legacy REST answers Kiboto reads (TRUENAS_PATHS) go to tests/compat/truenas/<version>/*.json with
 only the fields it uses, pools and datasets renamed (pool_1, pool_1/ds_1, …), shares and paths likewise,
 and sizes made neutral.
 
@@ -26,6 +26,8 @@ import argparse
 import configparser
 import hashlib
 import io
+import json
+import math
 import os
 import re
 import sys
@@ -255,11 +257,92 @@ class _Names:
         return "/mnt/" + self.dataset(real[len("/mnt/") :]) if real.startswith("/mnt/") else ""
 
 
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _dataset(value):
+    return (
+        _text(value) and "@" not in value and all(part.strip() and part not in (".", "..") for part in value.split("/"))
+    )
+
+
+def _mount(value):
+    return _text(value) and value.startswith("/mnt/") and _dataset(value[5:].rstrip("/"))
+
+
+def _timestamp(value):
+    if type(value) not in (str, int, float) or not re.fullmatch(r"[0-9]+(?:[.][0-9]+)?", str(value)):
+        return False
+    return 0 < float(value) < math.inf
+
+
+def _valid_row(name, row):
+    if name == "pool.json":
+        return (
+            _text(row.get("name"))
+            and type(row.get("size")) is int
+            and row["size"] > 0
+            and all(type(row[k]) is int and row[k] >= 0 for k in ("allocated", "free") if k in row)
+            and ("healthy" not in row or type(row["healthy"]) is bool)
+            and ("status" not in row or _text(row["status"]))
+        )
+    if name == "pool_dataset.json":
+        return (
+            row.get("type") in ("FILESYSTEM", "VOLUME")
+            and _dataset(row.get("id"))
+            and row.get("pool") == row["id"].split("/", 1)[0]
+            and (row.get("mountpoint") is None or _mount(row["mountpoint"]))
+        )
+    if name == "zfs_snapshot.json":
+        full = row.get("name") or row.get("id")
+        for key in ("name", "id"):
+            if key in row and (not _text(row[key]) or row[key] != full):
+                return False
+        if full:
+            ds, _, snap = full.partition("@")
+            if ds != row.get("dataset", ds) or snap != row.get("snapshot_name", snap):
+                return False
+        else:
+            ds, snap = row.get("dataset"), row.get("snapshot_name")
+        return _dataset(ds) and _text(snap) and "@" not in snap and "/" not in snap
+    if "enabled" in row and type(row["enabled"]) is not bool:
+        return False
+    if name == "sharing_smb.json":
+        return _text(row.get("name")) and _mount(row.get("path"))
+    paths = row.get("paths", [])
+    return (
+        isinstance(paths, list)
+        and all(_mount(p) for p in paths)
+        and (_mount(row["path"]) if "path" in row else bool(paths))
+    )
+
+
+def validate_truenas(name: str, rows: list) -> None:
+    """Check originals before anonymization can turn missing data into plausible values."""
+    if not isinstance(rows, list) or not rows:
+        raise ValueError(f"Need representative data for {name}")
+    for row in rows:
+        if not isinstance(row, dict) or not _valid_row(name, row):
+            raise ValueError(f"Invalid record for {name}")
+        if name == "zfs_snapshot.json":
+            props = row.get("properties")
+            creation = props.get("creation") if isinstance(props, dict) else None
+            if not isinstance(creation, dict) or not _timestamp(creation.get("rawvalue", creation.get("value"))):
+                raise ValueError("Need a numeric snapshot creation property")
+    if name == "pool_dataset.json" and not any(r["type"] == "FILESYSTEM" for r in rows):
+        raise ValueError("Need a filesystem dataset")
+
+
 def scrub_truenas(name: str, rows: list, names: _Names) -> list:
+    try:
+        validate_truenas(name, rows)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     keep = TRUENAS_PATHS[name][1]
     out = []
-    for row in rows if isinstance(rows, list) else []:
-        r = {k: row.get(k) for k in keep if isinstance(row, dict) and k in row}
+    for row in rows:
+        r = {k: row[k] for k in keep if k in row}
         for k in ("size", "allocated", "free"):
             if k in r:
                 r[k] = NEUTRAL[k]
@@ -269,7 +352,7 @@ def scrub_truenas(name: str, rows: list, names: _Names) -> list:
             r["pool"] = names.part("pool", r["pool"])
         if "id" in r and name == "pool_dataset.json":
             r["id"] = names.dataset(r["id"])
-        if "mountpoint" in r:
+        if r.get("mountpoint") is not None:
             r["mountpoint"] = names.path(r["mountpoint"])
         if name == "sharing_smb.json" and "name" in r:
             r["name"] = names.part("share", r["name"])
@@ -278,35 +361,101 @@ def scrub_truenas(name: str, rows: list, names: _Names) -> list:
         if "paths" in r:
             r["paths"] = [names.path(x) for x in r["paths"] or []]
         if name == "zfs_snapshot.json":
-            full = str(row.get("name") or row.get("id") or "")
-            ds, _, snap = full.partition("@")
-            fake = f"{names.dataset(ds)}@{names.part('snap', snap) if not snap.startswith('auto-') else snap}"
-            r = {"name": fake, "id": fake, "dataset": names.dataset(ds), "snapshot_name": fake.split("@", 1)[1]}
+            for field in ("name", "id"):
+                if r.get(field):
+                    ds, sep, snap = str(r[field]).partition("@")
+                    r[field] = names.dataset(ds) + (sep + names.part("snap", snap) if sep and snap else "")
+            if r.get("dataset"):
+                r["dataset"] = names.dataset(r["dataset"])
+            if r.get("snapshot_name"):
+                r["snapshot_name"] = names.part("snap", r["snapshot_name"])
+            # Keep the actual creation field and numeric type, never an identifying timestamp.
+            creation = (row.get("properties") or {}).get("creation") or {}
+            prop = {}
+            for field in ("rawvalue", "value"):
+                raw = creation.get(field)
+                if _timestamp(raw):
+                    prop[field] = type(raw)(1700000000)
+            r["properties"] = {"creation": prop}
         out.append(r)
     return out
 
 
-def capture_truenas(url: str, key: str, out_root: str, get=None) -> str:
-    import json
-    import urllib.request
+RPC = {
+    "/system/info": ("system.info", []),
+    "/pool": ("pool.query", []),
+    "/pool/dataset?limit=500": ("pool.dataset.query", [[], {"limit": 500}]),
+    "/sharing/smb": ("sharing.smb.query", []),
+    "/sharing/nfs": ("sharing.nfs.query", []),
+    "/zfs/snapshot?limit=5000": ("pool.snapshot.query", [[], {"limit": 5000, "extra": {"properties": ["creation"]}}]),
+}
+
+
+def _rpc_rows(url, user, key):
+    """Use the named user's API key once, only over a verified TLS connection."""
+    from websockets.sync.client import connect
+
+    with connect("wss://" + url.removeprefix("https://") + "/api/current", open_timeout=15) as ws:
+
+        def call(i, method, params):
+            ws.send(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}))
+            reply = json.loads(ws.recv(timeout=30))
+            if reply.get("id") != i or reply.get("error") or "result" not in reply:
+                raise SystemExit(f"TrueNAS call failed: {method}")
+            return reply["result"]
+
+        login = call(1, "auth.login_ex", [{"mechanism": "API_KEY_PLAIN", "username": user, "api_key": key}])
+        if not isinstance(login, dict) or login.get("response_type") != "SUCCESS":
+            raise SystemExit("TrueNAS refused sign-in")
+        return {path: call(i, method, params) for i, (path, (method, params)) in enumerate(RPC.items(), 2)}
+
+
+def capture_truenas(url: str, key: str, out_root: str, get=None, *, legacy=False) -> str:
+    from urllib.parse import urlsplit
+
+    url = url.rstrip("/")
+    parts = urlsplit(url)
+    if (
+        not url.startswith("https://")
+        or not parts.hostname
+        or parts.username
+        or parts.path
+        or parts.query
+        or parts.fragment
+    ):
+        raise SystemExit("Use the HTTPS origin of the TrueNAS server")
 
     def fetch(path):
-        req = urllib.request.Request(f"{url.rstrip('/')}/api/v2.0{path}", headers={"Authorization": f"Bearer {key}"})
-        with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310 (the maintainer's own TrueNAS)
-            return json.loads(r.read())
+        import httpx
 
-    get = get or fetch
+        r = httpx.get(f"{url}/api/v2.0{path}", headers={"Authorization": f"Bearer {key}"}, timeout=30)
+        r.raise_for_status()
+        return r.json()
+
+    if get is None:
+        if legacy:
+            get = fetch
+        else:
+            user = os.environ.get("TRUENAS_USER")
+            if not user:
+                raise SystemExit("Set TRUENAS_USER for JSON-RPC or use --legacy-rest on older releases")
+            get = _rpc_rows(url, user, key).__getitem__
     info = get("/system/info")
-    version = str(info.get("version") or "unknown").removeprefix("TrueNAS-SCALE-").removeprefix("TrueNAS-")
-    if not re.fullmatch(r"[0-9][0-9A-Za-z.\-]{0,30}", version):
-        raise SystemExit(f"odd version {version!r}")
-    folder = os.path.join(out_root, version)
-    os.makedirs(folder, exist_ok=True)
+    if not isinstance(info, dict) or not _text(info.get("version")):
+        raise SystemExit("Expected a stable TrueNAS release number")
+    version = info["version"].removeprefix("TrueNAS-SCALE-").removeprefix("TrueNAS-")
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
+        raise SystemExit("Expected a stable TrueNAS release number")
     names = _Names()
+    records = {}
     for name, (path, _keep) in TRUENAS_PATHS.items():
-        rows = scrub_truenas(name, get(path), names)
-        with open(os.path.join(folder, name), "w", encoding="utf-8") as fh:
-            json.dump(rows, fh, indent=1)
+        rows = get(path)
+        records[name] = scrub_truenas(name, rows, names)
+    folder = os.path.join(out_root, version)
+    os.makedirs(folder, exist_ok=False)
+    for name, data in records.items():
+        with open(os.path.join(folder, name), "x", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=1)
             fh.write("\n")
     return folder
 
@@ -319,13 +468,14 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--out", default="tests/compat/unraid")
     t = sub.add_parser("truenas")
     t.add_argument("--url", required=True)
+    t.add_argument("--legacy-rest", action="store_true")
     t.add_argument("--out", default="tests/compat/truenas")
     args = ap.parse_args(argv)
     if args.platform == "truenas":
         key = os.environ.get("TRUENAS_API_KEY", "")
         if not key:
             raise SystemExit("set TRUENAS_API_KEY")
-        folder = capture_truenas(args.url, key, args.out)
+        folder = capture_truenas(args.url, key, args.out, legacy=args.legacy_rest)
     else:
         folder = capture_unraid(args.emhttp, args.out)
     print(f"recorded {folder}; read it before committing")
