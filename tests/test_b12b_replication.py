@@ -78,6 +78,16 @@ with open(os.environ["FAKE_LOG"], "a") as f:
 ids = os.path.join(os.environ["FAKE_STATE"], "subvolume-ids.json")
 if args[:2] == ["subvolume", "snapshot"]:
     os.makedirs(args[-1])
+elif args[:2] == ["subvolume", "show"]:
+    where = os.path.realpath(args[-1])
+    if not os.path.isdir(where) or (os.environ.get("FAKE_SHOW_FAIL") and "/replica/" in where):
+        sys.exit("cannot inspect subvolume")
+    received = os.path.isfile(os.path.join(where, ".received"))
+    print("UUID: " + os.path.basename(where))
+    foreign = os.path.isfile(os.path.join(where, ".foreign"))
+    print("Received UUID: " + ("foreign" if foreign else os.path.basename(where) if received else "-"))
+    if not os.environ.get("FAKE_NO_FLAGS"):
+        print("Flags: " + ("readonly" if received and not os.environ.get("FAKE_WRITABLE") else "-"))
 elif args[:2] == ["inspect-internal", "rootid"]:  # a made-up id per folder, kept for the delete
     known = json.load(open(ids)) if os.path.exists(ids) else {}
     known.setdefault(os.path.realpath(args[-1]), str(300 + len(known)))
@@ -87,6 +97,8 @@ elif args[:3] == ["subvolume", "delete", "--subvolid"]:
     known = json.load(open(ids))
     shutil.rmtree(next(p for p, i in known.items() if i == args[3]))
 elif args[:2] == ["subvolume", "delete"]:
+    if os.environ.get("FAKE_CLEANUP_FAIL"):
+        sys.exit("cleanup unavailable")
     shutil.rmtree(args[-1])
 elif args[0] == "send":
     parent = os.path.basename(os.path.realpath(args[args.index("-p") + 1])) if "-p" in args else ""
@@ -96,6 +108,14 @@ elif args[0] == "receive":
     if head["parent"] and not os.path.isdir(os.path.join(args[-1], head["parent"])):
         sys.exit("parent missing")
     os.makedirs(os.path.join(args[-1], head["name"]))
+    if os.environ.get("FAKE_INTERRUPTED"):
+        sys.exit("transfer interrupted")
+    if not os.environ.get("FAKE_INCOMPLETE"):
+        open(os.path.join(args[-1], head["name"], ".received"), "w").close()
+    if os.environ.get("FAKE_FOREIGN"):
+        open(os.path.join(args[-1], head["name"], ".foreign"), "w").close()
+    if os.environ.get("FAKE_LOST_ACK"):
+        sys.exit("lost acknowledgement")
 """
 
 FAKE_SSH = r"""
@@ -435,3 +455,140 @@ def test_btrfs_drops_nothing_when_the_replicas_folder_cant_be_listed(fakes, monk
     assert lost in os.listdir(snapdir)
     newest = re_.replicate({**job, "step": "snapshot"}, fakes.adapter)["snapshot"]
     assert os.listdir(snapdir) == [newest]  # listed this time: the ones never sent go
+
+
+@pytest.fixture
+def btrfs_job(fakes):
+    pools = fakes.state.parent / "pools"
+    src = pools / "data" / "photos"
+    src.mkdir(parents=True)
+    job = _job(source_pool="data", source_dataset="photos", target_pool="usb", target_dataset="replica")
+    return job, src, pools / "data" / ".kiboto-repl" / "abcdef12", pools / "usb" / "replica"
+
+
+@pytest.mark.parametrize("failure", ["marker", "list", "inode"])
+def test_btrfs_refuses_incomplete_coverage_at_any_depth(fakes, btrfs_job, monkeypatch, failure):
+    job, src, local, replica = btrfs_job
+    deep = src / "one" / "two" / ".kiboto-repl" / "three"
+    (deep / "share").mkdir(parents=True)
+    (src / "link").symlink_to(src)
+    scan = os.scandir
+
+    def inspect(folder):
+        if os.path.samefile(folder, deep):
+            if failure == "list":
+                raise PermissionError("cannot list")
+
+            def inode():
+                if failure == "inode":
+                    raise OSError("cannot stat")
+                return 256
+
+            return [SimpleNamespace(name="share", path=str(deep / "share"), is_dir=lambda **kw: True, inode=inode)]
+        return scan(folder)
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "scandir", inspect)
+        with pytest.raises(re_.ReplicationError, match="leave out" if failure == "marker" else "inspect"):
+            re_.replicate(job, fakes.adapter)
+    assert not local.exists() and not replica.exists()
+
+
+def test_btrfs_failed_cleanup_does_not_displace_a_recovery_point(fakes, btrfs_job, monkeypatch):
+    job, _, local, replica = btrfs_job
+    first = re_.replicate(job, fakes.adapter)["snapshot"]
+    job["last_snapshot"] = first
+    with monkeypatch.context() as m:
+        m.setenv("FAKE_INTERRUPTED", "1")
+        m.setenv("FAKE_CLEANUP_FAIL", "1")
+        with pytest.raises(re_.ReplicationError, match="interrupted"):
+            re_.replicate(job, fakes.adapter)
+    assert re_.copies(job, fakes.adapter) == [first]
+    # A killed worker can also leave both the local snapshot and a writable receive in place.
+    orphan = re_._tag(job) + "20261027-0230"
+    (local / orphan).mkdir()
+    (replica / orphan).mkdir()
+    engine = re_._Btrfs(dict(job, last_snapshot=orphan), re_._Side(job), fakes.adapter)
+    engine.check()
+    assert not engine.has_base and orphan in engine.unsent()
+    next_copy = re_.replicate(job, fakes.adapter)["snapshot"]
+    assert re_.copies(job, fakes.adapter) == [next_copy, first]
+    assert (local / first).is_dir() and (replica / first).is_dir()
+
+
+@pytest.mark.parametrize("problem", ["FAKE_INCOMPLETE", "FAKE_SHOW_FAIL", "FAKE_NO_FLAGS", "FAKE_WRITABLE"])
+def test_btrfs_unconfirmed_receive_cannot_trigger_pruning(fakes, btrfs_job, monkeypatch, problem):
+    job, _, local, replica = btrfs_job
+    job["retention_count"] = 1
+    first = re_.replicate(job, fakes.adapter)["snapshot"]
+    monkeypatch.setenv(problem, "1")
+    with pytest.raises(re_.ReplicationError):
+        re_.replicate(job, fakes.adapter)
+    assert (local / first).is_dir() and (replica / first).is_dir()
+    if problem == "FAKE_INCOMPLETE":
+        assert os.listdir(replica) == [first] and os.listdir(local) == [first]
+    if problem == "FAKE_WRITABLE":
+        # A received UUID without the final read-only flag is ambiguous. Keep both sides.
+        assert len(os.listdir(replica)) == len(os.listdir(local)) == 2
+        assert re_.copies(job, fakes.adapter) == []
+    if problem == "FAKE_NO_FLAGS":
+        with pytest.raises(re_.ReplicationError, match="inspect"):
+            re_.copies(job, fakes.adapter)
+
+
+def test_btrfs_lost_ack_and_duplicate_send_leave_both_recovery_points(fakes, btrfs_job, monkeypatch):
+    job, _, local, replica = btrfs_job
+    snap = re_.replicate(dict(job, step="snapshot"), fakes.adapter)["snapshot"]
+    send = dict(job, step="send", snapshot=snap)
+    with monkeypatch.context() as m:
+        m.setenv("FAKE_LOST_ACK", "1")
+        with pytest.raises(re_.ReplicationError, match="lost acknowledgement"):
+            re_.replicate(send, fakes.adapter)
+    assert re_.copies(job, fakes.adapter) == [snap]
+    with pytest.raises(re_.ReplicationError, match="not overwritten"):
+        re_.replicate(send, fakes.adapter)
+    assert (local / snap).is_dir() and (replica / snap).is_dir()
+
+
+def test_mismatched_btrfs_receive_stays_excluded_from_recovery_and_pruning(fakes, btrfs_job, monkeypatch):
+    job, _, local, replica = btrfs_job
+    first = re_.replicate(job, fakes.adapter)["snapshot"]
+    job["last_snapshot"] = first
+    with monkeypatch.context() as m:
+        m.setenv("FAKE_FOREIGN", "1")
+        with pytest.raises(re_.ReplicationError, match="could not be confirmed"):
+            re_.replicate(job, fakes.adapter)
+    foreign = re_._tag(job) + "20261027-0200"
+    assert re_.copies(job, fakes.adapter) == [first]
+    engine = re_._Btrfs(dict(job, last_snapshot=foreign), re_._Side(job), fakes.adapter)
+    engine.check()
+    assert not engine.has_base and foreign not in engine.unsent()
+    made = re_.replicate(dict(job, step="snapshot"), fakes.adapter)["snapshot"]
+    re_.replicate(dict(job, step="send", snapshot=made), fakes.adapter)
+    assert re_.copies(job, fakes.adapter) == [made, first]
+    assert (local / first).exists() and (replica / first).exists()
+    newest = re_.replicate(job, fakes.adapter)["snapshot"]
+    assert re_.copies(job, fakes.adapter) == [newest, made]
+    assert (local / foreign).exists() and (replica / foreign).exists()
+
+
+@pytest.mark.parametrize("step", [None, "snapshot", "send"])
+def test_btrfs_checks_immutable_snapshot_for_omitted_subvolumes(fakes, btrfs_job, monkeypatch, step):
+    job, _, local, replica = btrfs_job
+    if step == "send":
+        job["snapshot"] = re_.replicate(dict(job, step="snapshot"), fakes.adapter)["snapshot"]
+    job["step"] = step
+    scan = os.scandir
+
+    def inspect(folder):
+        # A subvolume created after the live scan left an inode 2 placeholder only in the snapshot.
+        if local.exists() and any(os.path.samefile(folder, local / name) for name in os.listdir(local)):
+            return [SimpleNamespace(name="omitted", is_dir=lambda **kw: True, inode=lambda: 2)]
+        return scan(folder)
+
+    with monkeypatch.context() as m:
+        m.setattr(os, "scandir", inspect)
+        with pytest.raises(re_.ReplicationError, match="leave out"):
+            re_.replicate(job, fakes.adapter)
+    assert not os.listdir(replica)
+    assert not any(c[1] == "send" for c in fakes.calls("btrfs"))

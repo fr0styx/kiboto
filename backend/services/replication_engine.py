@@ -648,17 +648,19 @@ class _Btrfs:
         finally:
             os.close(rfd)
 
-    def _local(self) -> list[str]:
+    def _local(self, strict: bool = False) -> list[str]:
         try:
             fd = self._held()
-        except (OSError, ReplicationError):
+            if fd is None:
+                return []
+            try:
+                return [n for n in os.listdir(fd) if n.startswith(_tag(self.job))]
+            finally:
+                os.close(fd)
+        except (OSError, ReplicationError) as e:
+            if strict:
+                raise ReplicationError("Could not inspect local snapshots") from e
             return []
-        if fd is None:
-            return []
-        try:
-            return [n for n in os.listdir(fd) if n.startswith(_tag(self.job))]
-        finally:
-            os.close(fd)
 
     def _delete_local(self, name: str) -> None:
         """This job's snapshot `name` here deleted by its id; ReplicationError when it is not one."""
@@ -703,7 +705,40 @@ class _Btrfs:
             if strict:  # nothing is decided on a list that was never read
                 raise
             return []
-        return [n for n in out.split() if n.startswith(tag or _tag(self.job))]
+        prefix = tag or _tag(self.job)
+        return [n for n in out.splitlines() if n.startswith(prefix) and "/" not in n]
+
+    def _received_uuid(self, name: str, *, include_writable: bool = False) -> str:
+        """A receive is a copy only after btrfs sets its received UUID and makes it read-only.
+        Missing metadata is not evidence that a snapshot is safe to remove."""
+        path = os.path.join(self.tgt, name)
+        info = self.side.run(["btrfs", "subvolume", "show", "--", path])
+        received, flags = _field(info, "Received UUID"), _field(info, "Flags")
+        if not received or not flags:
+            raise ReplicationError(f"Could not inspect the received copy {path}")
+        readonly = "readonly" in flags.replace(",", " ").split()
+        return received if received != "-" and (readonly or include_writable) else ""
+
+    @staticmethod
+    def _source_uuid(held: str) -> str:
+        source = _field(_run(["btrfs", "subvolume", "show", "--", held]), "UUID")
+        if not source or source == "-":
+            raise ReplicationError("Could not inspect the snapshot to send")
+        return source
+
+    def _matches(self, name: str, received: str) -> bool:
+        with self._snap_paths(name) as held:
+            return self._source_uuid(held[0]) == received
+
+    def _received(self) -> list[str]:
+        """A replica can outlive the source. When both exist their identities must agree."""
+        local = set(self._local(strict=True))
+        copies = []
+        for name in self._remote(strict=True):
+            received = self._received_uuid(name)
+            if received and (name not in local or self._matches(name, received)):
+                copies.append(name)
+        return copies
 
     def adopt_old_names(self) -> int:
         """This job's snapshots named before the rebrand take Kiboto's name: the received ones on
@@ -738,11 +773,20 @@ class _Btrfs:
     def check(self, snap: str = "") -> None:
         """What refuses a copy, asked before the snapshot is made: a copy of that name on the
         target already, subvolumes inside the source. Makes the target's folder."""
-        base = self.job.get("last_snapshot")
-        self.has_base = bool(base) and base in self._local() and base in self._remote()
+        base = str(self.job.get("last_snapshot") or "")
+        self.has_base = (
+            bool(base)
+            and base in self._local()
+            and base in self._remote()
+            and self._matches(base, self._received_uuid(base))
+        )
         if snap and self.side.ok(["test", "-e", os.path.join(self.tgt, snap)]):
             raise ReplicationError(f"{os.path.join(self.tgt, snap)} already exists, so it is not overwritten")
-        nested = self._nested()
+        self._check_coverage(self.src)
+        self.side.run(["mkdir", "-p", "--", self.tgt])
+
+    def _check_coverage(self, root: str) -> None:
+        nested = self._nested(root)
         if nested:
             # a snapshot leaves out the subvolumes inside it (each shared folder on Kiboto OS): the
             # replica held empty folders where they were (B3-4)
@@ -750,7 +794,6 @@ class _Btrfs:
                 f"{self.src} holds {len(nested)} subvolume(s) of its own (shared folders), which a copy of it "
                 "would leave out: replicate each of them instead"
             )
-        self.side.run(["mkdir", "-p", "--", self.tgt])
 
     def snapshot(self, snap: str) -> None:
         from backend.services import dir_fds
@@ -772,6 +815,9 @@ class _Btrfs:
             )
         finally:
             os.close(fd)
+        if self.job.get("step") == "snapshot":
+            with self._snap_paths(snap) as held:
+                self._check_coverage(os.path.join(held[0], "."))
 
     def mine(self) -> list[str]:
         """This job's snapshots here."""
@@ -780,74 +826,87 @@ class _Btrfs:
     def unsent(self) -> list[str]:
         """This job's snapshots here that never reached the replica (a run whose send failed).
         ReplicationError when the replica's folder can't be listed (check() made it)."""
-        there = set(self._remote(strict=True))
+        # A completed receive with a different UUID is not a recovery point, but it
+        # anchors the local snapshot too. Neither side is safe to discard automatically.
+        there = {name for name in self._remote(strict=True) if self._received_uuid(name, include_writable=True)}
         return [n for n in self._local() if n not in there]
 
     def drop(self, snap: str) -> None:
         self._delete_local(snap)
 
     def send(self, snap: str) -> int:
-        """Sends the snapshot `snap` (made by snapshot, after check), from the last base when both
-        sides have it; a receive that stopped leaves nothing behind."""
+        """Both one-step runs and a retried send must leave an existing copy alone."""
+        if snap in self._remote(strict=True):
+            raise ReplicationError(f"{os.path.join(self.tgt, snap)} already exists, so it is not overwritten")
         base = self.job.get("last_snapshot")
-        path = os.path.join(self.snapdir, snap)
-        try:
-            with self._snap_paths(snap, *([str(base)] if self.has_base else [])) as held:
-                send = ["btrfs", "send", *(["-p", held[1]] if self.has_base else []), "--", held[0]]
-                return _pipe(
+        with self._snap_paths(snap, *([str(base)] if self.has_base else [])) as held:
+            # The source could change between the live scan and snapshot creation. Inspect
+            # the immutable tree actually sent, including when sending a previously made snapshot.
+            self._check_coverage(os.path.join(held[0], "."))
+            source = self._source_uuid(held[0])
+            send = ["btrfs", "send", *(["-p", held[1]] if self.has_base else []), "--", held[0]]
+            try:
+                sent = _pipe(
                     send, self.side.cmd(["btrfs", "receive", "--", self.tgt]), self.job.get("bandwidth_limit_kbps")
                 )
-        except ReplicationError:
-            self._drop_partial(snap, path)
-            raise
+            except (ReplicationError, OSError):
+                self._drop_partial(snap)
+                raise
+            received = self._received_uuid(snap)
+            if not received:
+                self._drop_partial(snap)
+            if received != source:
+                raise ReplicationError("The received copy could not be confirmed as the snapshot sent")
+            return sent
 
-    def _drop_partial(self, snap: str, path: str) -> None:
-        """A receive that stopped leaves a half-made copy on the target, which later looked like a
-        good one (the next run's base, and counted toward the copies kept). It goes, and so does the
-        snapshot made for it here; the target held no copy of that name before (checked above)."""
-        got = os.path.join(self.tgt, snap)
-        if self.side.ok(["test", "-e", got]):
-            try:
-                self.side.run(["btrfs", "subvolume", "delete", "--", got])
-            except ReplicationError as e:
-                logger.warning("[Replication] the half-made copy %s could not be removed: %s", got, e)
-        if snap in self._local():
-            try:
-                self._delete_local(snap)
-            except ReplicationError as e:
-                logger.warning("[Replication] the snapshot %s for a failed copy could not be removed: %s", path, e)
+    def _drop_partial(self, snap: str) -> None:
+        """An SSH failure can come after a complete receive. Keep both sides on doubt or if
+        the copy arrived. Never treat a failed cleanup as evidence of a usable copy."""
+        try:
+            if snap in self._remote(strict=True):
+                if self._received_uuid(snap, include_writable=True):
+                    return
+                self.side.run(["btrfs", "subvolume", "delete", "--", os.path.join(self.tgt, snap)])
+            self._delete_local(snap)
+        except (ReplicationError, OSError) as e:
+            logger.warning("[Replication] Cleanup of the interrupted copy %s failed: %s", snap, e)
 
-    def _nested(self, depth: int = 2) -> list[str]:
-        """The subvolumes inside the source, two folders deep (where shares and private folders
-        are), this job's own snapshots left aside. A btrfs subvolume's top folder is inode 256;
-        `btrfs subvolume list -o` lists by the subvolume a path is in, so a plain folder at the top
-        of a pool was refused for the pool's own subvolumes beside it."""
+    def _nested(self, root: str) -> list[str]:
+        """Scan the live source or a held snapshot, skipping the pool's own replication directory."""
+        pool = os.path.dirname(os.path.dirname(self.snapdir))
+        whole_pool = os.path.normpath(self.src) == os.path.normpath(pool)
+        pending = [root]
         found: list[str] = []
-
-        def look(folder: str, left: int) -> None:
+        while pending:
+            folder = pending.pop()
             try:
-                entries = list(os.scandir(folder))
-            except OSError:
-                return
-            for e in entries:
-                if e.name == ".kiboto-repl" or not e.is_dir(follow_symlinks=False):
-                    continue
+                fd = os.open(folder, _DIR_NOFOLLOW)
                 try:
-                    if e.inode() == 256:
-                        found.append(e.path)
+                    # Check the opened directory too: a directory entry can report the id of
+                    # the subvolume instead of the inode at its root.
+                    if folder != root and os.fstat(fd).st_ino in (2, 256):
+                        found.append(folder)
                         continue
-                except OSError:
-                    continue
-                if left > 1:
-                    look(e.path, left - 1)
-
-        look(self.src, depth)
+                    for entry in os.scandir(fd):
+                        if not entry.is_dir(follow_symlinks=False):
+                            continue
+                        path = os.path.join(folder, entry.name)
+                        if whole_pool and folder == root and entry.name == ".kiboto-repl":
+                            continue
+                        if entry.inode() in (2, 256):  # omitted snapshot placeholder or subvolume root
+                            found.append(path)
+                        else:
+                            pending.append(path)
+                finally:
+                    os.close(fd)
+            except OSError as e:
+                raise ReplicationError(f"Could not inspect {folder} for nested subvolumes: {e}") from e
         return found
 
     def copies(self) -> list[str]:
         """This job's copies on the replica, newest first. A replica that can't be read says why
         (a changed host key, say) rather than looking empty."""
-        return sorted(self._remote(strict=True), reverse=True)
+        return sorted(self._received(), reverse=True)
 
     def bring_back(self, snap: str, name: str) -> str:
         """The replica's copy `snap`, received into a folder of the pool's own, then made a
@@ -928,10 +987,15 @@ class _Btrfs:
 
     def prune(self, keep: "int | dict[str, int]", newest: str) -> int:
         n = 0
-        for name in _prune(self._local(), keep, newest):
+        received = self._received()
+        if newest not in received:
+            raise ReplicationError("The newest copy is missing from the replica")
+        # An interrupted send can leave a local snapshot too. It cannot consume a retention slot.
+        common = set(self._local()).intersection(received)
+        for name in _prune(list(common), keep, newest):
             self._delete_local(name)
             n += 1
-        for name in _prune(self._remote(), keep, newest):
+        for name in _prune(received, keep, newest):
             self.side.run(["btrfs", "subvolume", "delete", "--", os.path.join(self.tgt, name)])
             n += 1
         return n
