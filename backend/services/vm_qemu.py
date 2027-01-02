@@ -1318,6 +1318,20 @@ def _keep_started_with(vm_id: str, target_vm: dict[str, Any]) -> None:
     save_fields(vm_id, fields, ("paused_at",))
 
 
+def _mock_qemu_start(target_vm: dict[str, Any], vnc_port: int, vm_dir: str) -> None:
+    vm_id = target_vm["id"]
+    logger.info("Test environment: mocking QEMU start for VM '%s'.", target_vm["name"])
+    vm_store._RUNNING_QEMU_PROCS[vm_id] = {
+        "proc": None,
+        "pid": 99999,
+        "vnc_port": vnc_port,
+        "started_at": time.time(),
+    }
+    with open(os.path.join(vm_dir, "qemu.pid"), "w") as f:
+        f.write("99999")
+    _keep_started_with(vm_id, target_vm)
+
+
 def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
     vm_id = target_vm["id"]
     if (said := _running_or_held(vm_id, target_vm)) is not None:
@@ -1330,18 +1344,8 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
     err_log_path = os.path.join(vm_dir, "qemu_last_error.log")
     full_log_path = os.path.join(vm_dir, "qemu.log")
 
-    # Graceful test mock fallback when running unit tests
     if test_mode():
-        logger.info("Test environment: mocking QEMU start for VM '%s'.", target_vm["name"])
-        vm_store._RUNNING_QEMU_PROCS[vm_id] = {
-            "proc": None,
-            "pid": 99999,
-            "vnc_port": vnc_port,
-            "started_at": time.time(),
-        }
-        with open(os.path.join(vm_dir, "qemu.pid"), "w") as f:
-            f.write("99999")
-        _keep_started_with(vm_id, target_vm)
+        _mock_qemu_start(target_vm, vnc_port, vm_dir)
         return True, None
 
     usb_now = vm_usb.prepare_start(target_vm)  # entries by model found by serial or port when they can be (ADR 0014)
@@ -1781,6 +1785,19 @@ def _record_forced_stops(names: list[str], seconds: int) -> None:
         )
 
 
+def _record_emergency_stops(names: list[str], seconds: int, end: float) -> None:
+    # Activity can block on the global state lock or alert preferences. Only after all
+    # guest stops, give one writer a brief chance to finish within the remaining budget.
+    writer = threading.Thread(
+        target=_record_forced_stops,
+        args=(names.copy(), seconds),
+        name="vm-stop-events",
+        daemon=True,
+    )
+    writer.start()
+    writer.join(max(0, min(0.02, end - time.monotonic())))
+
+
 def shut_down_all(
     wait_secs: float | None = None,
     come_back: bool = True,
@@ -1920,16 +1937,7 @@ def shut_down_all(
             done.setdefault("not_recorded", []).append(m["name"])
             logger.warning("[VM-%s] stopped but could not record the exit in time", m["id"])
     if emergency and done["turned_off"]:
-        # Activity can block on the global state lock or alert preferences. Only after all
-        # guest stops, give one writer a brief chance to finish within the remaining budget.
-        writer = threading.Thread(
-            target=_record_forced_stops,
-            args=(done["turned_off"].copy(), int(wait_secs)),
-            name="vm-stop-events",
-            daemon=True,
-        )
-        writer.start()
-        writer.join(max(0, min(0.02, end - time.monotonic())))
+        _record_emergency_stops(done["turned_off"], int(wait_secs), end)
     logger.info("[VMs] before Kiboto ends: shut down %s, turned off %s", done["shut_down"], done["turned_off"])
     return done
 
