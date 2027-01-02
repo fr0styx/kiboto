@@ -656,6 +656,58 @@ def test_btrfs_local_history_follows_retention_after_target_replacement(fakes, b
     assert fifth["pruned"] == 1
 
 
+@pytest.mark.parametrize(("replace", "frozen"), [(True, False), (False, False), (False, True)])
+def test_btrfs_target_lost_after_confirmation_does_not_advance_success(fakes, btrfs_job, monkeypatch, replace, frozen):
+    job, _, local, replica = btrfs_job
+    engine = re_.ReplicationEngine()
+    job = engine.create_job(dict(job, retention_count=1))
+    first = re_.replicate(job, fakes.adapter)["snapshot"]
+    engine.update_job_status(job["id"], "success", last_success=123, last_snapshot=first)
+    send = re_._Btrfs.send
+    previous = replica.with_name("previous")
+
+    def replace_after_send(self, snap):
+        sent = send(self, snap)
+        replica.rename(previous)
+        if replace:
+            replica.mkdir()
+        return sent
+
+    monkeypatch.setattr(re_._Btrfs, "send", replace_after_send)
+    monkeypatch.setattr("backend.services.ransomware_guard.frozen_on_disk", lambda: frozen)
+    monkeypatch.setattr("backend.runtime.without_root", lambda: False)
+    monkeypatch.setattr("backend.hardware.pal_storage.get_storage_platform", lambda: fakes.adapter)
+    monkeypatch.setattr(re_, "_notify", lambda *args: None)
+    engine._execute(engine.get_job(job["id"]))
+
+    failed = engine.get_job(job["id"])
+    assert failed["last_status"] == "error"
+    assert ("newest copy is missing" if replace else "could not be confirmed") in failed["last_error"]
+    assert failed["last_success"] == 123 and failed["last_snapshot"] == first
+    assert [h["status"] for h in engine.get_history()] == ["success", "error"]
+    if replace:
+        assert re_.copies(job, fakes.adapter) == []
+    else:
+        assert not replica.exists()
+    assert first in os.listdir(local) and len(os.listdir(local)) == 2
+    assert sorted(os.listdir(local)) == sorted(os.listdir(previous))
+
+
+def test_btrfs_failed_cleanup_does_not_invalidate_a_confirmed_copy(fakes, btrfs_job, monkeypatch):
+    job, _, local, _ = btrfs_job
+    job["retention_count"] = 1
+    first = re_.replicate(job, fakes.adapter)["snapshot"]
+
+    def busy(self, name):
+        assert name == first
+        raise re_.ReplicationError("snapshot busy")
+
+    monkeypatch.setattr(re_._Btrfs, "_delete_local", busy)
+    result = re_.replicate(dict(job, last_snapshot=first), fakes.adapter)
+    assert result["pruned"] == 0 and (local / first).is_dir()
+    assert re_.copies(job, fakes.adapter) == [result["snapshot"], first]
+
+
 def test_btrfs_lost_ack_is_not_proof_of_an_unsent_snapshot_after_target_loss(fakes, btrfs_job, monkeypatch):
     job, _, local, replica = btrfs_job
     with monkeypatch.context() as m:

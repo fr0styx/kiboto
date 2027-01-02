@@ -770,10 +770,10 @@ class _Btrfs:
         except OSError as e:
             raise ReplicationError("Could not clear the pending snapshot") from e
 
-    def _inventory(self, local: set[str]) -> tuple[list[str], set[str], set[str]]:
+    def _inventory(self, local: set[str], remote: list[str]) -> tuple[list[str], set[str], set[str]]:
         """Return usable copies, interrupted receives and ambiguous names to leave alone."""
         copies, partial, uncertain = [], set(), set()
-        for name in self._remote(strict=True):
+        for name in remote:
             received, readonly = self._receive_info(name)
             if received and readonly and (name not in local or self._matches(name, received)):
                 copies.append(name)
@@ -890,7 +890,7 @@ class _Btrfs:
         """This job's snapshots here that never reached the replica (a run whose send failed).
         ReplicationError when the replica's folder can't be listed (check() made it)."""
         local = set(self._local(strict=True))
-        received, _, uncertain = self._inventory(local)
+        received, _, uncertain = self._inventory(local, self._remote(strict=True))
         return sorted(self._pending(local.difference(received, uncertain)))
 
     def drop(self, snap: str) -> None:
@@ -1008,7 +1008,7 @@ class _Btrfs:
     def copies(self) -> list[str]:
         """This job's copies on the replica, newest first. A replica that can't be read says why
         (a changed host key, say) rather than looking empty."""
-        copies, _, _ = self._inventory(set(self._local(strict=True)))
+        copies, _, _ = self._inventory(set(self._local(strict=True)), self._remote(strict=True))
         return sorted(copies, reverse=True)
 
     def bring_back(self, snap: str, name: str) -> str:
@@ -1088,12 +1088,22 @@ class _Btrfs:
         same = bool(here) and here not in ("-",) and here == there
         return {"ok": same and health == "ONLINE", "same": same, "health": health}
 
-    def prune(self, keep: "int | dict[str, int]", newest: str) -> int:
+    def confirm(self, newest: str) -> list[str]:
+        """Verify the new receipt before optional cleanup. Return the other names from the same listing."""
+        try:
+            remote = self._remote(strict=True)
+            confirmed = newest in remote and self._matches(newest, self._received_uuid(newest))
+        except ReplicationError as err:
+            raise ReplicationError("The newest copy could not be confirmed on the replica") from err
+        if not confirmed:
+            raise ReplicationError("The newest copy is missing from the replica")
+        return [name for name in remote if name != newest]
+
+    def prune(self, keep: "int | dict[str, int]", newest: str, older: list[str]) -> int:
         n = 0
         local = set(self._local(strict=True))
-        received, partial, uncertain = self._inventory(local)
-        if newest not in received:
-            raise ReplicationError("The newest copy is missing from the replica")
+        received, partial, uncertain = self._inventory(local, older)
+        received.append(newest)
         # A writable entry with no received UUID could be unrelated. Its name alone
         # proves neither a failed send nor a usable copy for retention.
         unsent = self._pending(local.difference(received, uncertain))
@@ -1141,6 +1151,7 @@ def replicate(job: dict[str, Any], adapter: Any = None, key: str = "") -> dict[s
         snap = _tag(job) + _stamp()
         engine.adopt_old_names()
         sent = engine.replicate(snap)
+    older = engine.confirm(snap) if isinstance(engine, _Btrfs) else []
     pruned = 0
     try:
         from backend.services.ransomware_guard import frozen_on_disk
@@ -1148,7 +1159,8 @@ def replicate(job: dict[str, Any], adapter: Any = None, key: str = "") -> dict[s
         # during an attack the copies made before it are the good ones: none is pruned away (B3-3);
         # read from the guard's file each run, as this runs in the root service on Kiboto OS
         keep = job["keep"] if isinstance(job.get("keep"), dict) else int(job.get("retention_count") or 14)
-        pruned = 0 if frozen_on_disk() else engine.prune(keep, snap)
+        if not frozen_on_disk():
+            pruned = engine.prune(keep, snap, older) if isinstance(engine, _Btrfs) else engine.prune(keep, snap)
     except ReplicationError as err:  # the copy is made; old snapshots go next time
         logger.warning(f"[Replication] Pruning {job.get('name')} failed: {err}")
     # whether the replica keeps the pool's encryption: raw ZFS sends do; btrfs (on LUKS or not) and a
