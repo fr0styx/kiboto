@@ -152,6 +152,32 @@ def test_a_host_mount_table_that_cannot_be_read_is_not_a_vendor_marker(clean_env
     assert StoragePlatformDetector.detect() == PlatformType.GENERIC_LINUX
 
 
+@pytest.mark.parametrize("root", ["zettos/pool", "host/zettos/pool"])
+def test_empty_mounted_zettos_pool_keeps_companion_in_observer_mode(clean_env, monkeypatch, root):
+    from backend import runtime
+    from backend.hardware import pal_storage
+    from backend.hardware.pal import detect
+
+    def denied(*args, **kwargs):
+        raise PermissionError
+
+    monkeypatch.setattr(runtime, "in_container", lambda: True)
+    (clean_env / "1/mounts").touch()
+    monkeypatch.setattr(detect, "open", denied, raising=False)
+    pool = clean_env.parent / root
+    pool.mkdir(parents=True)
+    monkeypatch.setattr(detect, "_ZETTOS_POOL_ROOTS", (str(pool),))
+    # The parent bind alone is a placeholder. A separate Btrfs mount may still be empty.
+    monkeypatch.setattr(os.path, "ismount", lambda path: path == str(pool.parent))
+    assert StoragePlatformDetector.detect() == PlatformType.GENERIC_LINUX
+    monkeypatch.setattr(os.path, "ismount", lambda path: path in (str(pool.parent), str(pool)))
+    monkeypatch.setattr(pal_storage, "_CACHED_ADAPTER", None)
+    capabilities = pal_storage.get_storage_platform().get_capabilities()
+    assert capabilities.platform == PlatformType.ZETTOS
+    assert capabilities.is_observer_mode
+    assert not capabilities.can_destroy_pools
+
+
 @pytest.mark.parametrize("name", ["1", "data", "md3"])
 def test_existing_zettos_pools_keep_observer_mode_without_host_mount_access(clean_env, monkeypatch, name):
     from backend.hardware.pal import detect

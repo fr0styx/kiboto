@@ -115,11 +115,13 @@ _ZETTOS_POOL_ROOTS = ("/zettos/pool", "/host/zettos/pool")
 
 
 def _has_zettos_pools() -> bool:
-    # Older installs bound /zettos even on plain Linux. Look for the appliance's pool
-    # directories underneath it, also when the host hides PID 1's mount table.
+    # Older installs bound /zettos even on plain Linux. When PID 1's mounts are
+    # hidden, a distinct mount at the pool root is evidence even before it has children.
     for root in _ZETTOS_POOL_ROOTS:
         if not os.path.isdir(root):
             continue
+        if os.path.ismount(root):
+            return True
         try:
             with os.scandir(root) as pools:
                 if any(pool.is_dir(follow_symlinks=False) for pool in pools):
