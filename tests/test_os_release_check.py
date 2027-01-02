@@ -23,7 +23,19 @@ def bundle():
     review = gate.blank(SHA)
     review.update(revision=REV, blockers=[], reviewer="qa")
     review["nightlies"] = [
-        dict(day=f"2026-03-0{i}", revision=REV, record=f"run-{i}", scheduled=True, passed=True) for i in range(1, 8)
+        dict(
+            day=f"2026-03-0{i}",
+            revision=REV,
+            record=str(100 + i),
+            scheduled=True,
+            passed=True,
+            workflow="os-candidate.yml",
+            candidate=SHA,
+            image="sha256:" + "b" * 64,
+            base="sha256:" + "c" * 64,
+            checks=["install", "upgrade", "secure-boot", "published"],
+        )
+        for i in range(1, 8)
     ]
     review["first_share"] = [
         dict(operator=f"person-{i}", unaided=i != 0, wrong_disk=False, false_confidence=False) for i in range(6)
@@ -33,6 +45,16 @@ def bundle():
     for key, row in review["features"].items():
         row.update(record=key.lower(), passed=True, limitation_published=True, fallback_published=True)
     return review, dict(complete(), candidate=SHA), sample()
+
+
+def test_skipped_night_cannot_be_replaced_by_an_older_success():
+    review, hw, obs = bundle()
+    # Seven distinct successful dates ending today, but no run on March 3.
+    review["nightlies"][:3] = [
+        dict(row, day=day)
+        for row, day in zip(review["nightlies"], ["2026-02-28", "2026-03-01", "2026-03-02"], strict=False)
+    ]
+    assert gate.evaluate(SHA, review, hw, obs) == ["seven scheduled nights"]
 
 
 def test_missing_evidence_cannot_authorize_release():
@@ -52,8 +74,23 @@ def test_missing_evidence_cannot_authorize_release():
         {"day": "2026-01-01"},
         {"revision": "b" * 40},
         {"scheduled": False},
+        {"candidate": "b" * 64},
+        {"workflow": "os-nightly.yml"},
+        {"image": "sha256:" + "d" * 64},
+        {"base": "sha256:" + "d" * 64},
+        {"base": "sha256:" + "b" * 64},
+        {"image": "sha256:bad"},
+        {"base": None},
+        {"checks": ["install", "upgrade", "published"]},
         {"passed": 1},
-        {"record": "run-1"},
+        {"record": "101"},
+        {"record": "run-3"},
+        {"record": "00103"},
+        {"record": "0"},
+        {"record": 103},
+        {"record": "1" * 20},
+        {"day": "2026-03-04"},
+        {"day": "2026-03-02"},
     ],
 )
 def test_nightly_identity_and_continuity(change):

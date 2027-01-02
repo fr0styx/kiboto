@@ -62,22 +62,32 @@ def reviewed(value):
     return row.get("passed") is True and pilot.label(row.get("record"))
 
 
-def clean_week(rows, revision, today):
+def clean_week(rows, revision, candidate, today):
     if not isinstance(revision, str) or not re.fullmatch("[0-9a-f]{40}", revision):
         return False
     if not isinstance(rows, list) or len(rows) != 7:
         return False
     runs = set()
-    previous = None
-    for row in rows:
+    pins = set()
+    for index, row in enumerate(rows):
         if not reviewed(row) or row.get("revision") != revision or row.get("scheduled") is not True:
             return False
-        day = pilot.day(row.get("day"))
-        if not day or day > today or (previous and day - previous != timedelta(days=1)):
+        if row.get("workflow") != "os-candidate.yml" or row.get("candidate") != candidate:
+            return False
+        if row.get("checks") != ["install", "upgrade", "secure-boot", "published"]:
+            return False
+        image, base = row.get("image"), row.get("base")
+        if image == base or not all(
+            isinstance(d, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", d) for d in (image, base)
+        ):
+            return False
+        pins.add((image, base))
+        if row.get("day") != (today - timedelta(days=6 - index)).isoformat():
+            return False
+        if not re.fullmatch(r"[1-9][0-9]{0,18}", row["record"]):
             return False
         runs.add(row["record"])
-        previous = day
-    return len(runs) == 7 and previous == today
+    return len(pins) == 1 and len(runs) == 7
 
 
 def first_share(rows):
@@ -104,7 +114,7 @@ def _now():
 def evaluate(candidate, review, hardware, observations):
     now = _now()
     today = now.date()
-    # Nightly is scheduled at 02:40 UTC (.github/workflows/os-nightly.yml). An unfinished run holds the review.
+    # Nightly is scheduled at 02:40 UTC (.github/workflows/os-candidate.yml). An unfinished run holds the review.
     scheduled = today if (now.hour, now.minute) >= (2, 40) else today - timedelta(days=1)
     review = resources.object_or_empty(review)
     if not resources.candidate_id(candidate) or review.get("candidate") != candidate:
@@ -114,7 +124,7 @@ def evaluate(candidate, review, hardware, observations):
         problems.append("open or unreviewed blockers")
     if not pilot.label(review.get("reviewer")):
         problems.append("missing reviewer")
-    if not clean_week(review.get("nightlies"), review.get("revision"), scheduled):
+    if not clean_week(review.get("nightlies"), review.get("revision"), candidate, scheduled):
         problems.append("seven scheduled nights")
     if not first_share(review.get("first_share")):
         problems.append("first share study")
