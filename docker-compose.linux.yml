@@ -1,5 +1,3 @@
-version: "3.8"
-
 # ==============================================================================
 # Kiboto Companion on a plain Linux machine with Docker (amd64 or arm64).
 # Kiboto makes the pools and shares itself; the Samba container below serves the shares.
@@ -10,7 +8,7 @@ services:
     image: ghcr.io/fr0styx/kiboto:latest
     container_name: kiboto
     restart: unless-stopped
-    stop_grace_period: 150s  # running virtual machines are asked to shut down first and get two minutes
+    stop_grace_period: 660s  # up to 10 minutes for guests, plus cleanup. Allow more for VM saves (docs/INSTALLATION.md).
     logging:  # keep container logs from filling the disk (OPS-13)
       driver: "json-file"
       options:
@@ -24,15 +22,12 @@ services:
       - /proc:/host/proc:ro
       - /sys:/host/sys:rw
       - /dev:/host/dev:rw
-      - /dev/fuse:/dev/fuse:rw
       - /etc/hostname:/host/etc/hostname:ro
       
       # Storage root. "rslave": a mount made on the host under it shows up here too, which a merged
       # folder (old files on a slower pool, docs/TIERING.md) needs. The SMB container below has it as well.
-      - ${STORAGE_POOL_PATH:-/mnt/storage}:/mnt/storage:rw,rslave
-      - /mnt/user:/mnt/user:rw
-      - /zettos:/zettos:rw
-      - /var/local/emhttp:/var/local/emhttp:ro
+      # Docker uses Companion's absolute paths as app bind sources. Keep both sides identical.
+      - ${STORAGE_POOL_PATH:-/mnt/storage}:${STORAGE_POOL_PATH:-/mnt/storage}:rw,rslave
       
       # Persistent application state and credentials
       - ./data:/app/data
@@ -47,7 +42,7 @@ services:
       - PORT=8082
       - WEBDAV_PORT=8084
       - WEBDAV_BIND_ADDRESS=${WEBDAV_BIND_ADDRESS-0.0.0.0}
-      - POOL_PATH=/mnt/storage
+      - POOL_PATH=${STORAGE_POOL_PATH:-/mnt/storage}
       - SAMBA_MODE=native_sidecar
       - PUID=1000
       - PGID=1000
@@ -92,16 +87,16 @@ services:
       - 'c 10:238 rwm'      # /dev/vhost-net (VM networking)
       - 'c 10:200 rwm'      # /dev/net/tun (bridged VM networking)
       - 'c 10:196 rwm'      # /dev/vfio/vfio (device passthrough)
-      - 'c 10:229 rwm'      # /dev/fuse
       - 'b 8:* rwm'     # SCSI/SATA block devices (/dev/sd*)
       - 'b 259:* rwm'   # NVMe block devices (/dev/nvme*)
       - 'b 9:* rwm'     # Linux Software RAID block devices (/dev/md*)
       - 'b 253:* rwm'   # Device-Mapper / LVM / Crypt block devices (/dev/dm-*)
       - 'b 252:* rwm'   # bcache block devices (/dev/bcache*)
       - 'b 7:* rwm'     # Loop devices (/dev/loop*)
-    devices:
-      - /dev/fuse:/dev/fuse
-      # - /dev/kvm:/dev/kvm  # Uncomment for direct /dev/kvm access if host has hardware virtualization
+    # Uncomment devices and only the entries you use that exist on this host.
+    # devices:
+    #   - /dev/fuse:/dev/fuse
+    #   - /dev/kvm:/dev/kvm  # Uncomment for direct /dev/kvm access if host has hardware virtualization
 
   # Holds the Docker socket, so Kiboto's own container needs none (OSIMAGE-14). Kiboto reaches Docker
   # only through this container's allow-list proxy (backend/docker_proxy.py), on a socket in
@@ -127,10 +122,10 @@ services:
       - /run/kiboto-docker:/run/kiboto-docker                 # its socket for Kiboto
       - kiboto-docker-audit:/var/log/kiboto-docker            # its own log of containers with host access
       - ./data:/app/data:ro                                   # to know Kiboto's own folders, never given to apps
-      - ${STORAGE_POOL_PATH:-/mnt/storage}:/mnt/storage:ro,rslave   # to tell where a folder given to an app really leads
+      - ${STORAGE_POOL_PATH:-/mnt/storage}:${STORAGE_POOL_PATH:-/mnt/storage}:ro,rslave   # to tell where a folder given to an app really leads
     environment:
       - KIBOTO_DOCKER_PROXY_SOCK=/run/kiboto-docker/docker.sock
-      - POOL_PATH=/mnt/storage
+      - POOL_PATH=${STORAGE_POOL_PATH:-/mnt/storage}
       - PYTHONDONTWRITEBYTECODE=1
     tmpfs:
       - /tmp
@@ -185,7 +180,7 @@ services:
         max-file: "3"
     network_mode: host                    # full network speed, and Windows (WSD) discovery
     volumes:
-      - ${STORAGE_POOL_PATH:-/mnt/storage}:/mnt/storage:rw,rslave   # the same folder Kiboto has, merged folders included
+      - ${STORAGE_POOL_PATH:-/mnt/storage}:${STORAGE_POOL_PATH:-/mnt/storage}:rw,rslave   # the same folder Kiboto has, merged folders included
       - ./data/samba:/etc/samba/kiboto:ro
       - ./data/samba/private:/var/lib/samba/private:rw
     entrypoint: ["/bin/sh", "-c"]

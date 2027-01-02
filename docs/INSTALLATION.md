@@ -188,6 +188,13 @@ An install made before keeps working with the socket in Kiboto's own container (
 inside that container, as before). To move: add kiboto-docker, give Kiboto the two lines above and
 remove its `/var/run/docker.sock` line.
 
+The Compose examples below show the `kiboto` service. Add the `kiboto-docker` service above under
+`services` alongside it, and declare `volumes: {kiboto-docker-audit: {}}` at the top level. Match
+the host folder for `/app/data` in both services. For storage, replace every `/mnt/storage` in the
+proxy example with the pool's absolute host path, including both sides of the mount and `POOL_PATH`.
+Keep both mounts read-only in the proxy. Kiboto passes app folder paths directly to Docker, so the
+host, Kiboto, the proxy and Samba must see the pool at the same path.
+
 ### Option A: Unraid OS (Docker Template)
 
 Kiboto integrates directly with Unraid's DockerMan subsystem and device assignment.
@@ -215,7 +222,20 @@ Kiboto integrates directly with Unraid's DockerMan subsystem and device assignme
 
 ### Option B: Ubuntu / Debian / Generic Linux (Docker Compose)
 
-Recommended for custom DIY homelab builds (Jonsbo N1/N2/N3/N4, Fractal Node 804, SilverStone, rackmount chassis), Aoostar mini-PCs, and standard Linux servers.
+For a complete stack with the Docker proxy, Samba and fan watchdog, use
+[the Linux Compose file](../docker-compose.linux.yml) as `docker-compose.yml` in step 3.
+The supplied file uses `/mnt/storage` by default. For another pool, set for example
+`STORAGE_POOL_PATH=/mnt/tank` in `.env` beside the file. Use the actual absolute path under `/mnt`.
+This mounts `/mnt/tank` at `/mnt/tank` in all three containers and sets `POOL_PATH` for Kiboto
+and the proxy. In the shorter example below, replace every `/mnt/storage` by hand.
+
+If you used an older Linux file, check where your files are before recreating the container.
+Earlier versions could map a custom pool to `/mnt/storage` inside Kiboto while Docker wrote
+app data to `/mnt/storage` on the host. Check both host folders and back them up before changing
+paths. Review saved share paths and existing apps' bind mounts. Changing the Compose file does
+not move data or change those apps. Older Linux files also mounted `/mnt/user`, `/zettos` and
+`/var/local/emhttp`. An empty `/mnt/user` mount could take precedence over the selected pool.
+Leave vendor paths out on a fresh Linux install.
 
 1. **Install Docker Engine & Compose**:
    ```bash
@@ -237,6 +257,7 @@ Recommended for custom DIY homelab builds (Jonsbo N1/N2/N3/N4, Fractal Node 804,
        image: ghcr.io/fr0styx/kiboto:latest
        container_name: kiboto
        restart: unless-stopped
+       stop_grace_period: 660s
        network_mode: bridge
        ports:
          - "8082:8082"   # Web Desktop & API
@@ -246,7 +267,7 @@ Recommended for custom DIY homelab builds (Jonsbo N1/N2/N3/N4, Fractal Node 804,
          - WEB_PASSWORD=   # empty: a first-time password is generated (saved in the data folder)
          - DATA_DIR=/app/data
          - KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock
-         - STORAGE_POOL_PATH=/mnt/storage
+         - POOL_PATH=/mnt/storage
          - HOST_PROC=/host/proc
          - HOST_SYS=/host/sys
          - HOST_DEV=/host/dev
@@ -270,7 +291,6 @@ Recommended for custom DIY homelab builds (Jonsbo N1/N2/N3/N4, Fractal Node 804,
          - SYS_ADMIN
        device_cgroup_rules:
          - 'c 1:1 rwm'     # /dev/mem (Physical Memory-Mapped I/O for appliance fan and hardware control)
-         - 'c 1:* rwm'     # Memory character devices (/dev/mem, /dev/port)
          - 'c 29:* rwm'    # Framebuffer (/dev/fb0)
          - 'c 226:* rwm'   # DRI GPU devices
          - 'c 188:* rwm'   # USB Serial (/dev/ttyUSB*)
@@ -284,7 +304,9 @@ Recommended for custom DIY homelab builds (Jonsbo N1/N2/N3/N4, Fractal Node 804,
          - 'c 244:* rwm'   # HIDRAW Character Devices (/dev/hidraw*)
          - 'c 245:* rwm'   # HIDRAW Character Devices (/dev/hidraw*)
          - 'c 10:232 rwm'  # KVM hardware virtualization (/dev/kvm)
-         - 'c 10:* rwm'    # Misc character devices (KVM, vhost-net)
+         - 'c 10:238 rwm'  # vhost-net
+         - 'c 10:200 rwm'  # TUN
+         - 'c 10:196 rwm'  # VFIO
          - 'b 8:* rwm'     # SCSI/SATA hard drives (/dev/sd*)
          - 'b 259:* rwm'   # NVMe solid state drives (/dev/nvme*)
          - 'b 9:* rwm'     # Linux Software RAID block devices (/dev/md*)
@@ -323,6 +345,7 @@ FygoOS provides a modern, turnkey private cloud OS with native Docker support.
        image: ghcr.io/fr0styx/kiboto:latest
        container_name: kiboto
        restart: unless-stopped
+       stop_grace_period: 660s
        ports:
          - "8082:8082"
          - "8084:8084"
@@ -331,7 +354,7 @@ FygoOS provides a modern, turnkey private cloud OS with native Docker support.
          - /sys:/host/sys:rw
          - /dev:/host/dev:rw
          - /etc/localtime:/etc/localtime:ro
-         - /vol1:/mnt/storage:rw
+         - /vol1:/vol1:rw
          - /vol1/appdata/kiboto/data:/app/data:rw
          - /run/kiboto-docker:/run/kiboto-docker   # Docker, through kiboto-docker (add that service, see above)
        depends_on:
@@ -341,7 +364,8 @@ FygoOS provides a modern, turnkey private cloud OS with native Docker support.
          - PORT=8082
          - WEB_PASSWORD=   # empty: a first-time password is generated (saved in the data folder)
          - NAS_NAME=FygoNAS
-         - POOL_PATH=/mnt/storage
+         - KIBOTO_OBSERVER_ADAPTER=fygoos
+         - POOL_PATH=/vol1
          - HOST_PROC=/host/proc
          - HOST_SYS=/host/sys
          - HOST_DEV=/host/dev
@@ -365,7 +389,9 @@ FygoOS provides a modern, turnkey private cloud OS with native Docker support.
          - 'c 244:* rwm'   # HIDRAW Character Devices (/dev/hidraw*)
          - 'c 245:* rwm'   # HIDRAW Character Devices (/dev/hidraw*)
          - 'c 10:232 rwm'  # KVM hardware virtualization (/dev/kvm)
-         - 'c 10:* rwm'    # Misc character devices (KVM, vhost-net)
+         - 'c 10:238 rwm'  # vhost-net
+         - 'c 10:200 rwm'  # TUN
+         - 'c 10:196 rwm'  # VFIO
          - 'b 8:* rwm'
          - 'b 259:* rwm'
    ```
@@ -381,7 +407,7 @@ TrueNAS SCALE (Dragonfish & Electric Eel) supports custom Docker Compose applica
 2. Configure App Name: `kiboto`.
 3. Image Repository: `ghcr.io/fr0styx/kiboto`, Tag: `latest`.
 4. Add Host Paths:
-   - `/mnt/tank` → `/mnt/storage`
+   - `/mnt/tank` → `/mnt/tank`, with `POOL_PATH=/mnt/tank` in both apps
    - `/mnt/tank/appdata/kiboto/data` → `/app/data`
    - `/run/kiboto-docker` → `/run/kiboto-docker`, with the variable `KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock`
      (add kiboto-docker as a second custom app first, with the settings in [Docker access](#docker-access-the-kiboto-docker-container);
@@ -389,15 +415,21 @@ TrueNAS SCALE (Dragonfish & Electric Eel) supports custom Docker Compose applica
    - `/proc` → `/host/proc` (Read-only)
    - `/sys` → `/host/sys` (Read-write)
    - `/dev` → `/host/dev` (Read-write)
-5. Set Capabilities: Enable `SYS_RAWIO` and `SYS_ADMIN`.
+5. Enable the capabilities `SYS_RAWIO` and `SYS_ADMIN`. Set `KIBOTO_OBSERVER_ADAPTER=truenas`.
 6. Expose Port `8082` on Host Port `8082`.
-7. Save and deploy.
+7. Allow 660 seconds for Kiboto to stop. If the app form has no stop timeout, use Compose with
+   `stop_grace_period: 660s` or shut down the guests yourself before an update.
+8. Save and deploy.
 
 ---
 
 ### Option E: UGOS (Ugreen NAS) & Observer Platforms
 
 On **UGOS (Ugreen NAS OS)**, **FygoOS**, **ZettOS** and **Proxmox VE**, Kiboto watches: it shows the storage pools, drive temperatures, SMART health and the machine's load, and leaves the host's own storage settings and services alone.
+
+Choose the matching `KIBOTO_OBSERVER_ADAPTER` (`ugos`, `fygoos`, `zettos` or `proxmox`) and
+change the host paths below to your actual folders. On ZettOS, if your pools live under
+`/zettos`, map that existing folder at the same path for pool discovery.
 
 1. **Deploy Compose Stack**:
    In UGOS Docker Manager or via SSH:
@@ -407,11 +439,13 @@ On **UGOS (Ugreen NAS OS)**, **FygoOS**, **ZettOS** and **Proxmox VE**, Kiboto w
        image: ghcr.io/fr0styx/kiboto:latest
        container_name: kiboto
        restart: unless-stopped
+       stop_grace_period: 660s
        ports:
          - "8082:8082"
          - "8084:8084"
        environment:
          - PORT=8082
+         - POOL_PATH=/volume1
          - KIBOTO_OBSERVER_ADAPTER=ugos   # Explicitly set adapter or use 'auto'
          - KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock
          - UPDATE_CHANNEL=stable
@@ -419,7 +453,7 @@ On **UGOS (Ugreen NAS OS)**, **FygoOS**, **ZettOS** and **Proxmox VE**, Kiboto w
          - /proc:/host/proc:ro
          - /sys:/host/sys:rw
          - /dev:/host/dev:rw
-         - /volume1:/mnt/storage:rw
+         - /volume1:/volume1:rw
          - /volume1/docker/kiboto/data:/app/data:rw
          - /run/kiboto-docker:/run/kiboto-docker   # Docker, through kiboto-docker (add that service, see above)
        depends_on:
@@ -467,6 +501,7 @@ docker run -d \
 
 docker run -d \
   --name kiboto \
+  --stop-timeout=660 \
   --restart unless-stopped \
   -p 8082:8082 \
   -p 8084:8084 \
@@ -478,6 +513,7 @@ docker run -d \
   -e KIBOTO_DOCKER_SOCK=/run/kiboto-docker/docker.sock \
   -v $(pwd)/data:/app/data:rw \
   -v /mnt/storage:/mnt/storage:rw \
+  -e POOL_PATH=/mnt/storage \
   -e PORT=8082 \
   -e WEB_PASSWORD= \
   -e HOST_PROC=/host/proc \
@@ -498,7 +534,9 @@ docker run -d \
   --device-cgroup-rule='c 244:* rwm' \
   --device-cgroup-rule='c 245:* rwm' \
   --device-cgroup-rule='c 10:232 rwm' \
-  --device-cgroup-rule='c 10:* rwm' \
+  --device-cgroup-rule='c 10:238 rwm' \
+  --device-cgroup-rule='c 10:200 rwm' \
+  --device-cgroup-rule='c 10:196 rwm' \
   --device-cgroup-rule='b 8:* rwm' \
   --device-cgroup-rule='b 259:* rwm' \
   --device-cgroup-rule='b 9:* rwm' \
@@ -650,7 +688,14 @@ Kiboto accesses physical hardware through Linux device nodes and `cgroup` rules:
 | `/dev/md*` | `b 9:* rwm` | Linux Software RAID (mdraid) arrays | Optional / Linux RAID |
 | `/dev/dm-*` | `b 253:* rwm` | Device-Mapper / LVM / Crypt volumes | Optional / LVM |
 | `/dev/mem` | `c 1:1 rwm` | Userspace physical MMIO fan controller (`0xFE0B0456`) and front copy button | Optional / Zettlab & Aoostar |
-| `/dev/fuse` | `--device /dev/fuse` | Rclone Multi-Cloud remote FUSE mounts | Optional |
+| `/dev/fuse` | `--device /dev/fuse` | Cloud mounts and encrypted folders | Optional |
+
+**Enable FUSE only if you use it.** Check that `test -c /dev/fuse` succeeds on the host. In the
+`kiboto` service, uncomment `devices:` and `- /dev/fuse:/dev/fuse` in the supplied Compose file,
+or add that mapping to an existing `devices` list. For `docker run` or Unraid Extra Parameters,
+add `--device /dev/fuse`. Recreate Kiboto. A device mapping grants the needed access on its own.
+Remove any older `/dev/fuse` volume bind and `c 10:229 rwm` rule. If you already use FUSE, keep
+the device mapping when switching recipes so those mounts remain available.
 
 ---
 
@@ -673,7 +718,7 @@ Kiboto accesses physical hardware through Linux device nodes and `cgroup` rules:
 | `LOGIN_USER_CHOOSER` | `0` | Show user tiles on the login screen. Off by default because it lists account names to anyone who can open the login page |
 | `CSRF_TRUSTED_ORIGINS` | *(empty)* | Extra origins (comma-separated, e.g. `https://nas.example.com`) allowed to make changes with the session cookie, for reverse proxies that rewrite the `Host` header |
 | `DATA_DIR` | `/app/data` | Path to persistent database, sessions, tokens, and configuration |
-| `STORAGE_POOL_PATH` | `/mnt/storage` | Root path mapped to host storage pool or Unraid user shares |
+| `STORAGE_POOL_PATH` | `/mnt/storage` on Linux, `/mnt/user` on Unraid | The supplied Compose files use this absolute path for the host and container mounts and for `POOL_PATH` |
 | `HOST_PROC` | `/host/proc` | Path to host procfs for real-time CPU, RAM, and network socket telemetry |
 | `HOST_SYS` | `/host/sys` | Path to host sysfs for hwmon temperatures, fan PWM, and disk telemetry |
 | `HOST_DEV` | `/host/dev` | Path to host devfs for block device discovery and disk serial lookups |
@@ -750,6 +795,22 @@ Administrators can check for updates and trigger 1-click container self-updates 
    - **Preview**: once a day, the newest change on `main` that passed every check, including the Kiboto OS install tests (it replaced Beta, which only ever offered a release an hour or so before Stable; a Beta choice is kept as Preview).
    - **Edge**: every tested commit on the GitHub `main` branch.
 3. If an update is available, click **Install update now**. Kiboto downloads the image, checks that this project's CI signed exactly that image (`UPDATE_SIGNATURES`), snapshots its data, and recreates the container. The old version keeps running until the new one has reported healthy for 60 seconds; if it doesn't, Kiboto goes back on its own and tells you why.
+
+### Before stopping or updating Companion from outside Kiboto
+
+Running virtual machines share the container's lifetime. On a normal stop Kiboto asks them to
+shut down. **Virtual Machines → Settings → Then turn off after** allows two minutes by default
+and up to ten minutes. The recipes give Docker **660 seconds** for this wait and cleanup. The
+container exits sooner when the machines finish. A slow guest can make an update look stalled.
+
+On an older install, shut down the guests before the first recreation. Set `stop_grace_period: 660s`
+on the `kiboto` service or `--stop-timeout=660` in `docker run` or Unraid Extra Parameters.
+The new limit applies once the container has been recreated. An updater or host shutdown with a
+shorter timeout can still force the guests off and lose unsaved work.
+
+With **Save them as they are**, saving memory takes extra time for each machine. A failed save
+can still require the full shutdown wait. Increase both the container and host timeouts to cover
+all the saves plus that wait, or save or shut down the machines yourself before the update.
 
 ### Upgrading via Docker Compose
 ```bash

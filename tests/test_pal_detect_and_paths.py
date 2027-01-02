@@ -65,6 +65,86 @@ def test_zettos_is_found_in_mounts_or_the_kernel_command_line(clean_env, where, 
     assert StoragePlatformDetector.detect() == PlatformType.ZETTOS
 
 
+@pytest.mark.parametrize(
+    "mount",
+    [
+        "",
+        "incomplete /zettos",
+        "/zettos /zettos none rw,bind 0 0",
+        "/dev/sda1 /zettos ext4 rw,bind 0 0",
+        "tmpfs /zettos tmpfs rw 0 0",
+        "overlay /zettos overlay rw 0 0",
+        "/dev/sda1 /mnt/backups/zettos ext4 rw 0 0",
+        "/dev/sda1 /zettos-backup ext4 rw 0 0",
+        "overlay / overlay rw,upperdir=/zettlab-copy/upper 0 0",
+        "overlay /mnt/build overlay rw,upperdir=/zettlab/upper 0 0",
+        "/dev/sda1 /rom ext4 ro 0 0\n/dev/sda2 /zettlab ext4 rw 0 0",
+    ],
+)
+def test_vendor_named_directories_and_unrelated_mounts_are_not_an_os(clean_env, monkeypatch, mount):
+    real_exists = os.path.exists
+    monkeypatch.setattr(os.path, "exists", lambda p: p in ("/zettos", "/host/zettos", "/zettlab") or real_exists(p))
+    (clean_env / "1/mounts").write_text(mount)
+    assert StoragePlatformDetector.detect() == PlatformType.GENERIC_LINUX
+
+
+@pytest.mark.parametrize("host_table", [True, False])
+def test_companion_ignores_mounts_in_its_own_namespace(clean_env, monkeypatch, host_table):
+    # A bind of a directory can look identical to a whole filesystem in /proc/self/mounts.
+    from backend import runtime
+
+    monkeypatch.setattr(runtime, "in_container", lambda: True)
+    if host_table:
+        (clean_env / "1/mounts").write_text("/dev/sda1 / ext4 rw 0 0\n")
+    (clean_env / "self").mkdir()
+    (clean_env / "self/mounts").write_text("/dev/sda1 /zettos ext4 rw 0 0\n")
+    (clean_env / "mounts").symlink_to("self/mounts")
+
+    def fake_open(path, *args, **kwargs):
+        return open(clean_env / "self/mounts" if path == "/proc/mounts" else path, *args, **kwargs)
+
+    monkeypatch.setattr("backend.hardware.pal.detect.open", fake_open, raising=False)
+    assert StoragePlatformDetector.detect() == PlatformType.GENERIC_LINUX
+
+
+def test_a_missing_host_proc_never_probes_container_pid_one(clean_env, monkeypatch):
+    from backend import runtime
+    from backend.hardware.pal import detect
+
+    monkeypatch.setattr(runtime, "in_container", lambda: True)
+    monkeypatch.setattr(pal_base, "HOST_PROC", str(clean_env / "missing"))
+    monkeypatch.setattr(os.path, "isfile", lambda path: pytest.fail(f"probed {path}"))
+    assert not detect._has_zettos_mount()
+
+
+def test_a_host_mount_table_that_cannot_be_read_is_not_a_vendor_marker(clean_env, monkeypatch):
+    def denied(*args, **kwargs):
+        raise PermissionError
+
+    (clean_env / "1/mounts").touch()
+    monkeypatch.setattr("backend.hardware.pal.detect.open", denied, raising=False)
+    assert StoragePlatformDetector.detect() == PlatformType.GENERIC_LINUX
+
+
+@pytest.mark.parametrize("name", ["1", "data", "md3"])
+def test_existing_zettos_pools_keep_observer_mode_without_host_mount_access(clean_env, monkeypatch, name):
+    from backend.hardware.pal import detect
+
+    def denied(*args, **kwargs):
+        raise PermissionError
+
+    (clean_env / "1/mounts").touch()
+    monkeypatch.setattr(detect, "open", denied, raising=False)
+    pool = clean_env.parent / "zettos/pool"
+    monkeypatch.setattr(detect, "_ZETTOS_POOL_ROOTS", (str(pool),))
+    pool.mkdir(parents=True)
+    assert StoragePlatformDetector.detect() == PlatformType.GENERIC_LINUX
+    (pool / name).mkdir()
+    assert StoragePlatformDetector.detect() == PlatformType.ZETTOS
+    monkeypatch.setenv("KIBOTO_PLATFORM", "generic")
+    assert StoragePlatformDetector.detect() == PlatformType.GENERIC_LINUX
+
+
 @pytest.fixture
 def host_dev(tmp_path, monkeypatch):
     dev = tmp_path / "dev"
