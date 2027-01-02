@@ -140,7 +140,10 @@ memory only warn. Spawns are exact when the runner can ask the app: set `HW_METR
 app's `/api/metrics` as the runner reaches it) and `HW_METRICS_TOKEN` (an API token with the
 monitoring rights) in the runner's environment. Without them the runner lists processes four
 times a second, which misses the shortest ones; the results file says which was used
-(`spawns_counted`). A budget is skipped while someone has the app open from another machine.
+(`spawns_counted`). A sampled count can identify an overrun but cannot pass the nightly gate.
+The runner needs readable IPv4 and IPv6 TCP tables in both the app and host namespaces for
+the entire soak. A missing or malformed table sets `viewers_observed` to false. Repeat the
+sample after restoring visibility or when the last remote viewer disconnects.
 
 The model servers' memory counts the servers the app uses, found by the host names it reaches
 them by (`HW_AI_SERVERS`, default `kiboto-ovms,kiboto-ollama`); other programs' model servers on

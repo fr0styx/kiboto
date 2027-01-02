@@ -8,6 +8,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import hardware_budgets as hb  # noqa: E402
 import pytest  # noqa: E402
 
+TCP_HEADER = "sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode\n"
+TCP_SUFFIX = " 00000000:00000000 00:00000000 00000000 0 0 71\n"
+
 
 @pytest.fixture(autouse=True)
 def _no_name_lookups(monkeypatch):
@@ -31,6 +34,7 @@ def test_measures_and_judges(tmp_path, monkeypatch, capsys):
     _proc(tmp_path, 1, "python3 -m backend.main", 100, 1000, 180 * 1024)
     _proc(tmp_path, 2, "python3 -m backend.fan_watchdog", 0, 0, 10 * 1024)
     _proc(tmp_path, 3, "/ovms/bin/ovms --port 8000", 0, 0, 3 * 1024 * 1024)
+    _empty_tcp(tmp_path / "1")
     (tmp_path / "self").mkdir()  # not a pid
     state = {"t": 0.0}
 
@@ -49,6 +53,7 @@ def test_measures_and_judges(tmp_path, monkeypatch, capsys):
         "duration_seconds": 60.0,
         "restarted": False,
         "viewers": 0,
+        "viewers_observed": True,
         "processes": 1,
         "backend_sampled": True,
         "idle-cpu": 1.0,
@@ -60,7 +65,7 @@ def test_measures_and_judges(tmp_path, monkeypatch, capsys):
         "ai_scope": "machine",
     }
     ok = hb.verdicts(values)
-    assert ok == {"idle-cpu": True, "wakeups": True, "spawns": True, "backend-memory": True, "ai-memory": False}
+    assert ok == {"idle-cpu": True, "wakeups": True, "spawns": None, "backend-memory": True, "ai-memory": False}
 
     monkeypatch.setattr(hb, "measure", lambda seconds, **k: values)
     out_dir = tmp_path / "results"
@@ -86,11 +91,10 @@ def test_no_backend_is_reported(tmp_path):
 def test_idle_budgets_are_skipped_while_someone_uses_the_app(tmp_path, capsys, monkeypatch):
     _proc(tmp_path, 1, "python3 -m backend.main", 0, 0, 1024)
     (tmp_path / "1" / "net").mkdir()
-    header = "  sl  local_address rem_address   st\n"
     (tmp_path / "1" / "net" / "tcp").write_text(
-        header + "   0: 00000000:1F92 0A00000A:C350 01 0\n   1: 00000000:1F92 00000000:0000 0A 0\n"
+        TCP_HEADER + "0: 00000000:1F92 0A00000A:C350 01" + TCP_SUFFIX + "1: 00000000:1F92 00000000:0000 0A" + TCP_SUFFIX
     )
-    (tmp_path / "1" / "net" / "tcp6").write_text(header)
+    (tmp_path / "1" / "net" / "tcp6").write_text(TCP_HEADER)
     assert hb.viewers("1", str(tmp_path)) == 1  # one established, one listening
     ok = hb.verdicts({"viewers": 1, "idle-cpu": 9.0, "wakeups": 99999, "backend-memory": 100.0, "ai-memory": 10.0})
     assert ok == {"idle-cpu": None, "wakeups": None, "backend-memory": True, "ai-memory": True}
@@ -214,16 +218,20 @@ def test_tree_scope_follows_children_only(tmp_path, monkeypatch):
 
 
 def test_loopback_connections_are_not_viewers(tmp_path):
+    _empty_tcp(tmp_path / "1")
     net = tmp_path / "7" / "net"
     net.mkdir(parents=True)
-    head = "  sl  local_address rem_address   st\n"
     (net / "tcp").write_text(
-        head
-        + "   0: 0100007F:1F92 0100007F:A000 01\n"  # the healthcheck
-        + "   1: 040011AC:1F92 0A00000A:B000 01\n"  # a browser on the LAN
+        TCP_HEADER
+        + "0: 0100007F:1F92 0100007F:A000 01"
+        + TCP_SUFFIX  # the healthcheck
+        + "1: 040011AC:1F92 0A00000A:B000 01"
+        + TCP_SUFFIX  # a browser on the LAN
     )
     (net / "tcp6").write_text(
-        head + "   0: 00000000000000000000000000000000:1F92 00000000000000000000000001000000:C000 01\n"
+        TCP_HEADER.replace("rem_address", "remote_address")
+        + "0: 00000000000000000000000000000000:1F92 00000000000000000000000001000000:C000 01"
+        + TCP_SUFFIX
     )
     assert hb.viewers("7", proc=str(tmp_path), port=8082) == 1
 
@@ -232,6 +240,8 @@ def test_strict_can_name_the_budgets_that_gate(monkeypatch, tmp_path, capsys):
     values = {
         "restarted": False,
         "viewers": 0,
+        "viewers_observed": True,
+        "spawns_counted": True,
         "processes": 3,
         "idle-cpu": 5.0,
         "wakeups": 9000,
@@ -247,3 +257,109 @@ def test_strict_can_name_the_budgets_that_gate(monkeypatch, tmp_path, capsys):
     assert "9000" not in out and "PASS spawns" in out and "FAIL wakeups" in out
     assert hb.main(args + ["--show"]) == 0
     assert "(9000 / " in capsys.readouterr().out
+
+
+def _empty_tcp(root):
+    net = root / "net"
+    net.mkdir(parents=True)
+    for table in ("tcp", "tcp6"):
+        (net / table).write_text(TCP_HEADER)
+
+
+@pytest.mark.parametrize("namespace", ["1", "9"])
+@pytest.mark.parametrize("table", ["tcp", "tcp6"])
+@pytest.mark.parametrize("content", [None, "", TCP_HEADER + "0: invalid data 01\n"])
+def test_even_transient_network_table_loss_is_not_an_idle_pass(tmp_path, monkeypatch, namespace, table, content):
+    _proc(tmp_path, 9, "python3 -m backend.main", 0, 0, 1024)
+    _empty_tcp(tmp_path / "9")
+    _empty_tcp(tmp_path / "1")
+    path = tmp_path / namespace / "net" / table
+    header = path.read_text()
+    elapsed = 0
+
+    def tick(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+        if elapsed == 1:
+            if content is None:
+                path.unlink()
+            else:
+                path.write_text(content)
+        else:
+            path.write_text(header)
+
+    values = hb.measure(2, str(tmp_path), tick, lambda: elapsed, interval=1, spawn_count=lambda: 0)
+    assert values["viewers_observed"] is False
+    assert values["viewers"] is None
+    assert all(hb.verdicts(values)[name] is None for name in hb.IDLE_BUDGETS)
+    monkeypatch.setattr(hb, "measure", lambda *a, **kw: values)
+    assert hb.main(["--strict", "idle-cpu", "--require-sample", "--results", str(tmp_path)]) == 2
+
+
+def test_estimated_spawns_can_exceed_budget_but_cannot_certify_it(tmp_path, monkeypatch):
+    values = {"viewers": 0, "viewers_observed": True, "spawns_counted": False, "spawns": 0}
+    monkeypatch.setattr(hb, "measure", lambda *a, **kw: values)
+    args = ["--strict", "spawns", "--only", "spawns", "--results", str(tmp_path)]
+    assert hb.main([*args, "--require-sample"]) == 2
+    values["spawns"] = 20
+    assert hb.main(args) == 1
+    values.update(spawns=0, spawns_counted=True)
+    assert hb.main([*args, "--require-sample"]) == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sl local_address\n",
+        "sl local_address rem_address st\n",
+        TCP_HEADER + "0: oops oops 0A" + TCP_SUFFIX,
+        TCP_HEADER + "0: 00000000:01B0 00000000:GGGG 01" + TCP_SUFFIX,
+        TCP_HEADER + "0: 00000000:1F92 0A00000A:F 01" + TCP_SUFFIX,
+        TCP_HEADER + "0: 00000000:1F92 00000000:0000 0A\n",
+        TCP_HEADER + "0: 00000000:1F92 00000000:0000 FF" + TCP_SUFFIX,
+    ],
+)
+def test_malformed_table_does_not_count_as_idle_even_on_other_ports_or_listeners(tmp_path, text):
+    _empty_tcp(tmp_path / "1")
+    (tmp_path / "1/net/tcp").write_text(text)
+    assert hb.viewers("1", str(tmp_path)) is None
+
+
+def _counters(pairs):
+    text = "\n".join(f'kiboto_process_spawns_total{{caller="{caller}"}} {v}' for caller, v in pairs)
+    return hb.counted_spawns("url", "token", lambda *_: text)
+
+
+@pytest.mark.parametrize("value", ["NaN", "-1", "1.5", "oops", "", "inf"])
+def test_corrupt_spawn_counters_are_not_silently_counted(value):
+    assert _counters([("a", "1.0"), ("b", value)]) is None
+
+
+def test_duplicate_caller_makes_counter_unusable():
+    assert _counters([("a", 1), ("a", 2)]) is None
+
+
+@pytest.mark.parametrize(
+    "after,valid",
+    [
+        ([("a", 1), ("b", 12)], False),  # b hides a reset
+        ([("b", 12)], False),  # b hides a lost caller
+        ([("b", 4), ("a", 9), ("new", 2)], True),
+    ],
+)
+def test_spawn_counters_must_be_monotonic_for_each_caller(tmp_path, after, valid):
+    _proc(tmp_path, 1, "python3 -m backend.main", 0, 0, 1024)
+    _empty_tcp(tmp_path / "1")
+    elapsed = 0
+
+    def tick(seconds):
+        nonlocal elapsed
+        elapsed += seconds
+
+    counters = iter([_counters([("a", "8.0"), ("b", 3)]), _counters(after)])
+    measured = hb.measure(60, str(tmp_path), tick, lambda: elapsed, interval=60, spawn_count=lambda: next(counters))
+    assert measured["spawns_counted"] is valid
+    if valid:
+        assert measured["spawns"] == 4
+    else:
+        assert hb.verdicts(measured)["spawns"] is None
