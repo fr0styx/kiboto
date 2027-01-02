@@ -436,6 +436,7 @@ def _sync(actor: str, *, changed_only: bool) -> None:
                 raise
             data["people_stamp"] = stamp
             _save(data)
+        _bind_existing(data)
         done = _follow_apps(data, changed_only=changed_only)
         if _pending(data):
             raise SignInError("Pocket ID has not applied all app access changes. Kiboto will retry automatically.")
@@ -479,34 +480,153 @@ def sign_in_link(user_id: str, actor: str = "") -> dict[str, Any]:
     return {"url": f"{data.get('app_url') or app_url()}/lc/{token}", "expires_in": LINK_SECONDS}
 
 
+def _immich_proxy_port(url: str) -> int | None:
+    """Discovery can reorder servers after publication. Only trust the callback's live Serve route."""
+    from backend.services import remote_access
+
+    address = re.fullmatch(r"https://([\w.-]+:([1-9][0-9]{0,4}))/", url)
+    if not address or int(address[2]) > 65535:
+        return None
+    host_port, port = address.groups()
+    code, doc = remote_access._json(["serve", "status", "--json"])
+    tcp, web = doc.get("TCP"), doc.get("Web")
+    if code or not isinstance(tcp, dict) or not isinstance(web, dict):
+        return None
+    listener, site = tcp.get(port), web.get(host_port)
+    if not isinstance(listener, dict) or listener.get("HTTPS") is not True or not isinstance(site, dict):
+        return None
+    # A more specific route could send one of the two web callbacks elsewhere.
+    handlers = site.get("Handlers")
+    if not isinstance(handlers, dict) or set(handlers) != {"/"} or not isinstance(handlers["/"], dict):
+        return None
+    target = re.fullmatch(r"http://127\.0\.0\.1:([1-9][0-9]{0,4})/?", str(handlers["/"].get("Proxy")))
+    return int(target[1]) if target and int(target[1]) <= 65535 else None
+
+
+def _immich_owner(url: str) -> str:
+    """Resolve the dedicated address against live Docker bindings, never cached names or stack labels."""
+    from backend.services import app_access, app_access_store
+
+    port = _immich_proxy_port(url)
+    if not port:
+        return ""
+    code, rows = _docker("GET", "/containers/json")
+    if code != 200 or not isinstance(rows, list):
+        return ""
+    owners = []
+    for row in rows:
+        if row.get("State") != "running":
+            continue
+        # Remote access forwards to 127.0.0.1 on the published port, not the HTTPS port.
+        bindings = [
+            p
+            for p in row.get("Ports") or []
+            if p.get("PublicPort") == port
+            and p.get("Type", "tcp") == "tcp"
+            and p.get("IP", "") in ("", "0.0.0.0", "127.0.0.1")
+        ]
+        if not bindings:
+            continue
+        if any(p.get("PrivatePort") != 2283 for p in bindings):
+            return ""
+        image = str(row.get("Image") or "").rsplit("/", 1)[-1].split("@")[0].split(":")[0]
+        name = str((row.get("Names") or [""])[0]).lstrip("/")
+        if (
+            image != "immich-server"
+            or not app_access_store.NAME.fullmatch(name)
+            or app_access.is_kiboto({"name": name})
+        ):
+            return ""
+        owners.append(name)
+    return owners[0] if len(owners) == 1 else ""
+
+
+def _targets(remote: dict[str, Any], data: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    """Keep the callback and its container together. Never pick between installations by list order."""
+    addrs = remote.get("addresses") or {}
+    bound = data.get("app_names", {})
+    targets = {}
+    for key in APPS:
+        if key == "immich":
+            # A generic app name must never substitute for proof of the dedicated callback's owner.
+            url = str(addrs.get("immich") or "").rstrip("/") + "/"
+            owner = _immich_owner(url)
+            if not owner:
+                continue
+            choices = {(owner, url)}
+        else:
+            choices = {
+                (str(app["name"]), str(app["url"]).rstrip("/") + "/")
+                for app in addrs.get("apps") or []
+                if key in str(app.get("name") or "").lower() and app.get("url")
+            }
+        if key in bound:
+            choices = {pair for pair in choices if pair[0] == bound[key]}
+        if len(choices) == 1:
+            targets[key] = choices.pop()
+    return targets
+
+
+def _callbacks(key: str, url: str) -> list[str]:
+    return [c if "://" in c else url + c for c in APPS[key]["callbacks"]]
+
+
+def _bind_existing(data: dict[str, Any]) -> None:
+    """Migrate a shared client only when Pocket ID confirms the one available callback owner."""
+    names = data.setdefault("app_names", {})
+    missing = [k for k in data["clients"] if k not in names and data["modes"].get(k) == SHARED]
+    if not missing:
+        return
+    targets = _targets(_remote(), data)
+    for key in missing:
+        name, url = targets.get(key, ("", ""))
+        if not name or not url.startswith("https://"):
+            continue
+        try:
+            client = api("GET", f"/api/oidc/clients/{data['clients'][key]}")
+        except SignInError:
+            logger.warning("[FamilySignIn] Pocket ID has not confirmed the callback owner for %s", key)
+            continue
+        if not isinstance(client, dict) or client.get("launchURL") != url:
+            continue
+        registered = client.get("callbackURLs")
+        if (
+            isinstance(registered, list)
+            and all(isinstance(c, str) for c in registered)
+            and sorted(registered) == sorted(_callbacks(key, url))
+        ):
+            names[key] = name
+            _save(data)
+
+
 def installed_apps(remote: dict[str, Any] | None = None) -> dict[str, str]:
     """The preset apps that run here, with their address in the tailnet ({key: url ending in /})."""
-    st = remote if remote is not None else _remote()
-    addrs = st.get("addresses") or {}
-    found: dict[str, str] = {}
-    if addrs.get("immich"):
-        found["immich"] = addrs["immich"]
-    for app in addrs.get("apps") or []:
-        name = str(app.get("name") or "").lower()
-        for key in APPS:
-            if key in name and key not in found:
-                found[key] = str(app.get("url") or "")
-    return {k: v if v.endswith("/") else v + "/" for k, v in found.items() if v}
+    targets = _targets(remote if remote is not None else _remote(), config())
+    return {key: url for key, (_, url) in targets.items()}
 
 
 def connect_app(key: str, actor: str = "") -> dict[str, Any]:
     """Makes the app an OIDC client of Pocket ID for the family group; the secret is shown this once."""
     if key not in APPS:
         raise SignInError("Kiboto has no sign-in preset for that app.")
-    url = installed_apps().get(key)
+    with _lock:
+        return _connect_app(key, actor)
+
+
+def _connect_app(key: str, actor: str) -> dict[str, Any]:
+    data = config()
+    _mark(data)
+    name, url = _targets(_remote(), data).get(key, ("", ""))
+    # A client awaiting deletion can still use the preset's group.
+    for cid, pending in data.get("pending_deletes", {}).items():
+        if pending == key and data.get("pending_names", {}).get(cid) != name:
+            raise SignInError("Wait for Pocket ID to disconnect the previous app first.")
     if not url:
         raise SignInError(f"{APPS[key]['name']} isn't running here.")
     if not url.startswith("https://"):
         raise SignInError(f"{APPS[key]['name']} needs its HTTPS address first: Use from anywhere → Turn on HTTPS.")
     preset = APPS[key]
-    callbacks = [c if "://" in c else url + c for c in preset["callbacks"]]
-    mark_connected_apps()  # an app connected before this keeps letting the family in
-    data = config()
+    callbacks = _callbacks(key, url)
     old = data["clients"].get(key)
     if old:
         # Keep the existing connection tracked if its replacement cannot revoke it.
@@ -530,17 +650,15 @@ def connect_app(key: str, actor: str = "") -> dict[str, Any]:
     if not cid:
         raise SignInError("Pocket ID didn't make the client.")
     secret = str((api("POST", f"/api/oidc/clients/{cid}/secrets", {}) or {}).get("secret") or "")
-    with _lock:
-        data = config()
-        _mark(data)
-        mode = data["modes"].get(key, SHARED) if old else SHARED  # reconnecting keeps who it let in
-        data["clients"][key] = cid
-        data["modes"][key] = mode
-        if mode == FAMILY and data.get("group"):
-            api("PUT", f"/api/oidc/clients/{cid}/allowed-user-groups", {"userGroupIds": [data["group"]]})
-        elif mode == SHARED:
-            _follow(data, key, [] if data.get("people_pending") else _members(data, app_name(key)))
-        _save(data)
+    mode = data["modes"].get(key, SHARED) if old else SHARED  # reconnecting keeps who it let in
+    data["clients"][key] = cid
+    data.setdefault("app_names", {})[key] = name
+    data["modes"][key] = mode
+    if mode == FAMILY and data.get("group"):
+        api("PUT", f"/api/oidc/clients/{cid}/allowed-user-groups", {"userGroupIds": [data["group"]]})
+    elif mode == SHARED:
+        _follow(data, key, [] if data.get("people_pending") else _members(data, name))
+    _save(data)
     issuer = data.get("app_url") or app_url()
     audit("family_signin.connect", preset["name"], actor)
     return {
@@ -565,6 +683,7 @@ def _retry_deletes(data: dict[str, Any], actor: str) -> None:
             logger.warning("[FamilySignIn] Pocket ID revocation for %s is still pending", key)
             continue
         del pending[cid]
+        data.get("pending_names", {}).pop(cid, None)
         _save(data)
         audit("family_signin.disconnect", key, actor)
 
@@ -579,6 +698,7 @@ def disconnect_app(key: str, actor: str = "") -> dict[str, Any]:
         data["modes"].pop(key, None)
         data.get("synced_members", {}).pop(key, None)
         data.setdefault("pending_deletes", {})[cid] = key
+        data.setdefault("pending_names", {})[cid] = data.get("app_names", {}).pop(key, "")
         _save(data)
         _retry_deletes(data, actor)
     return status()
@@ -587,16 +707,28 @@ def disconnect_app(key: str, actor: str = "") -> dict[str, Any]:
 # --- who may sign in to an app connected after ADR 0010 ------------------------------------------------
 
 
-def app_name(key: str) -> str:
-    """The app's name in Kiboto (its container, as per-app access keeps it) for a preset key: the
-    container or Compose project of that name, else the first app whose name holds the key."""
+def _matching_names(key: str) -> set[str]:
     from backend.services import app_access
 
-    rows = app_access._containers()
-    c = app_access.resolve(key, rows)
-    if not c:
-        c = next((r for r in rows if key in str(r.get("name") or "").lower() and not app_access.is_kiboto(r)), None)
-    return str(c["name"]) if c and not app_access.is_kiboto(c) else ""
+    return {
+        str(row["name"])
+        for row in app_access._containers()
+        if (key in str(row.get("name") or "").lower() or row.get("stack") == key)
+        and not app_access.is_kiboto(row)
+        and row.get("name")
+        and (row.get("stack") != key or row.get("primary_port"))
+    }
+
+
+def app_name(key: str) -> str:
+    """Use the callback owner's exact access record even if an identically named preset appears."""
+    data = config()
+    if key in data.get("app_names", {}) or data.get("modes", {}).get(key) == SHARED:
+        return data.get("app_names", {}).get(key, "")
+    if key == "immich":
+        return _targets(_remote(), data).get(key, ("", ""))[0]
+    names = _matching_names(key)
+    return names.pop() if len(names) == 1 else ""
 
 
 def _app_group(key: str) -> str:
@@ -629,17 +761,23 @@ def _follow(data: dict[str, Any], key: str, members: list[str]) -> None:
 
 def _pending(data: dict[str, Any], name: str | None = None) -> set[str]:
     """Compare live permissions with the last completed writes, including edits before a restart."""
-    pending = set(data.get("pending_deletes", {}).values())
-    if name is not None:
-        pending = {key for key in pending if app_name(key) == name}
+    pending = {
+        key
+        for cid, key in data.get("pending_deletes", {}).items()
+        if name is None or data.get("pending_names", {}).get(cid) == name
+    }
     if data.get("enabled"):
         for key in data["clients"]:
-            current = app_name(key)
+            current = data.get("app_names", {}).get(key, "")
             if name is not None and current != name:
                 continue
             shared = data.get("modes", {}).get(key) == SHARED
             if data.get("people_pending") or (
-                shared and data.get("synced_members", {}).get(key) != _members(data, current)
+                shared
+                and (
+                    key not in data.get("app_names", {})
+                    or data.get("synced_members", {}).get(key) != _members(data, current)
+                )
             ):
                 pending.add(key)
     return pending
@@ -655,7 +793,8 @@ def _follow_apps(data: dict[str, Any], name: str | None = None, *, changed_only:
     for key in data["clients"]:
         if data["modes"].get(key) != SHARED:
             continue
-        current = app_name(key)
+        # While the callback owner is unconfirmed, allow only administrators.
+        current = data.get("app_names", {}).get(key, "")
         if name is not None and current != name:
             continue
         members = _members(data, current)
@@ -701,7 +840,7 @@ def status() -> dict[str, Any]:
     if data.get("enabled"):
         code, info = _docker("GET", f"/containers/{CONTAINER}/json")
         running = code == 200 and isinstance(info, dict) and bool((info.get("State") or {}).get("Running"))
-    apps = installed_apps(remote)
+    apps = {key: url for key, (_, url) in _targets(remote, data).items()}
     pending = _pending(data)
     revoking = set(data.get("pending_deletes", {}).values())
     return {

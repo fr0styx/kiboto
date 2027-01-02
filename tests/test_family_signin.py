@@ -64,6 +64,8 @@ class FakePocketId:
         elif path.endswith("/users") and path.startswith("/api/user-groups/"):
             self.groups[path.split("/")[3]]["members"] = body["userIds"]
             out = {}
+        elif path.startswith("/api/oidc/clients/") and method == "GET":
+            out = self.clients[path.split("/")[4]]
         elif path == "/api/oidc/clients" and method == "POST":
             cid = self._id()
             self.clients[cid] = {**body, "id": cid}
@@ -91,10 +93,18 @@ class FakePocketId:
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     pid = FakePocketId()
-    docker = {"calls": [], "containers": {}}
+    server = {
+        "Names": ["/immich-server"],
+        "Image": "ghcr.io/immich-app/immich-server:release",
+        "State": "running",
+        "Ports": [{"PrivatePort": 2283, "PublicPort": 32283, "Type": "tcp"}],
+    }
+    docker = {"calls": [], "containers": {}, "servers": [server]}
 
     def fake_docker(method, path, body=None):
         docker["calls"].append((method, path, body))
+        if method == "GET" and path == "/containers/json":
+            return 200, docker["servers"]
         name = fs.CONTAINER
         if method == "GET" and path == f"/containers/{name}/json":
             c = docker["containers"].get(name)
@@ -128,6 +138,18 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(
         container_mutator, "pull_container_image", lambda image, **k: docker["calls"].append(("PULL", image, None))
     )
+    serve = {
+        "TCP": {"8443": {"HTTPS": True}},
+        "Web": {f"{NAME}:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:32283"}}}},
+    }
+
+    def serve_status(args, timeout):
+        assert args == ["serve", "status", "--json"]
+        return 0, json.dumps(serve)
+
+    monkeypatch.setattr(remote_access.tailscale, "run_cli", serve_status)
+    monkeypatch.setattr("backend.services.docker_client.request", fake_docker)
+    monkeypatch.setattr("backend.hardware.network.read_ip", lambda: "192.0.2.1")
     published = []
     monkeypatch.setattr(remote_access, "publish", lambda *a, **k: published.append(True))
     users = [
@@ -145,7 +167,7 @@ def env(tmp_path, monkeypatch):
     from backend import users_db
 
     monkeypatch.setattr(users_db, "list_users", lambda *a, **k: users)
-    return {"pid": pid, "docker": docker, "published": published, "users": users, "tmp": tmp_path}
+    return {"serve": serve, "pid": pid, "docker": docker, "published": published, "users": users, "tmp": tmp_path}
 
 
 def test_it_needs_https_first(env, monkeypatch):
@@ -422,7 +444,7 @@ def apps(env, tmp_path, monkeypatch):
     from backend.services import app_access, app_access_store
 
     rows = [
-        {"name": "immich-server", "stack": "immich", "state": "running", "ports": [], "primary_port": 2283},
+        {"name": "immich-server", "stack": "immich", "state": "running", "ports": [], "primary_port": 32283},
         {"name": "kiboto-id", "stack": None, "state": "running", "ports": [], "kiboto_own": True},
     ]
     monkeypatch.setattr(app_access_store, "STATE_FILE", str(tmp_path / "app_access.json"))
@@ -716,3 +738,250 @@ def test_share_edit_is_pending_before_its_hook_or_scheduler_runs(apps):
     assert fs.status()["sync_pending"]
     fs.reconcile()
     assert not fs.app_pending("immich-server")
+
+
+def test_dedicated_immich_callback_uses_the_server_publishing_its_port(apps):
+    from backend.services import app_access, app_access_store
+
+    rows = app_access._containers()
+    rows[0].update(name="photos", stack="pictures")
+    rows.append({"name": "immich-test", "state": "exited"})
+    apps["docker"]["servers"][0]["Names"] = ["/photos"]
+    app_access_store.share("immich-test", "everyone", {}, False, None)
+    fs.enable()
+    assert fs.app_name("immich") == "photos"
+    fs.connect_app("immich")
+    admin = fs.config()["users"]["u2"]
+    assert _members(apps) == [admin]
+    assert fs.app_name("immich") == "photos"
+    assert fs.follow_shared_app("immich-test") == []
+    app_access_store.share("photos", "everyone", {}, False, None)
+    assert fs.follow_shared_app("photos") == ["immich"]
+    assert _members(apps) == sorted([admin, fs.config()["users"]["u1"]])
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"State": "exited"},
+        {"Image": "ghcr.io/immich-app/immich-server-backup:release"},
+        {"Ports": [{"PrivatePort": 2283, "PublicPort": 2283}]},
+        {"Ports": [{"PrivatePort": 80, "PublicPort": 32283}]},
+        {"Ports": [{"PrivatePort": 2283, "PublicPort": 32283, "Type": "udp"}]},
+        {"Ports": [{"PrivatePort": 2283, "PublicPort": 32283, "IP": "192.0.2.10"}]},
+        {"Names": []},
+    ],
+)
+def test_unconfirmed_immich_owner_cannot_connect(apps, change):
+    apps["docker"]["servers"][0].update(change)
+    fs.enable()
+    assert "immich" not in fs.installed_apps()
+    assert fs.app_name("immich") == ""
+    with pytest.raises(fs.SignInError):
+        fs.connect_app("immich")
+    assert not apps["pid"].clients
+
+
+@pytest.mark.parametrize(
+    "handlers",
+    [
+        None,
+        {"/": {}},
+        {"/": {"Proxy": "http://192.0.2.1:32283"}},
+        {"/": {"Proxy": "http://127.0.0.1:32283/other"}},
+        {"/": {"Proxy": "http://127.0.0.1:65536"}},
+        {"/": {"Proxy": "http://127.0.0.1:32283"}, "/auth": {"Proxy": "http://127.0.0.1:2284"}},
+    ],
+)
+def test_immich_needs_one_local_proxy_for_both_callbacks(apps, handlers):
+    apps["serve"]["Web"][f"{NAME}:8443"]["Handlers"] = handlers
+    fs.enable()
+    with pytest.raises(fs.SignInError):
+        fs.connect_app("immich")
+    assert not apps["pid"].clients
+
+
+def test_immich_matches_the_exact_https_listener_after_a_move(apps, monkeypatch):
+    url = f"https://{NAME}:42283/"
+    monkeypatch.setattr(fs, "_remote", lambda: {**REMOTE, "addresses": {"immich": url}})
+    serve = apps["serve"]
+    serve["TCP"]["42283"] = {"HTTPS": True}
+    serve["Web"]["another.example:42283"] = serve["Web"][f"{NAME}:8443"]
+    assert "immich" not in fs.installed_apps()
+    serve["Web"][f"{NAME}:42283"] = serve["Web"][f"{NAME}:8443"]
+    assert fs.installed_apps()["immich"] == url
+    serve["TCP"]["42283"] = {"HTTP": True}
+    assert "immich" not in fs.installed_apps()
+    generic = {"apps": [{"name": "immich-server", "url": url}]}
+    assert "immich" not in fs.installed_apps({"addresses": generic})
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_immich_callback_follows_serve_when_server_discovery_reverses(apps, legacy):
+    from backend.services import app_access, app_access_store, remote_access
+
+    servers = apps["docker"]["servers"]
+    other = {**servers[0], "Names": ["/other"], "Ports": [{"PrivatePort": 2283, "PublicPort": 2284, "Type": "tcp"}]}
+    servers.append(other)
+    app_access._containers().append({"name": "other", "state": "running", "primary_port": 2284})
+    fs.enable()
+    if legacy:
+        fs.connect_app("immich")
+        data = fs.config()
+        data.pop("app_names")
+        fs._save(data)
+    app_access_store.share("other", "everyone", {}, False, None)
+    servers.reverse()
+    # Discovery now returns the other server. The existing HTTPS listener still forwards to 32283.
+    assert remote_access.immich_port() == 2284
+    if legacy:
+        fs.reconcile()
+    else:
+        fs.connect_app("immich")
+    assert _members(apps) == [fs.config()["users"]["u2"]]
+    assert fs.app_name("immich") == "immich-server"
+    assert not fs.status()["sync_pending"]
+
+
+@pytest.mark.parametrize("callbacks", [None, [], ["https://other.example/auth/login"], [None]])
+def test_legacy_client_requires_matching_registered_callbacks(apps, callbacks):
+    from backend.services import app_access_store
+
+    fs.enable()
+    cid = fs.connect_app("immich")["client_id"]
+    data = fs.config()
+    data.pop("app_names")
+    fs._save(data)
+    client = apps["pid"].clients[cid]
+    original = client["callbackURLs"]
+    client["callbackURLs"] = callbacks
+    app_access_store.share("immich-server", "everyone", {}, False, None)
+    fs.reconcile()
+    assert fs.status()["sync_pending"] and fs.app_name("immich") == ""
+    assert _members(apps) == [data["users"]["u2"]]
+    client["callbackURLs"] = list(reversed(original))
+    fs.reconcile()
+    assert fs.app_name("immich") == "immich-server"
+    assert data["users"]["u1"] in _members(apps)
+
+
+def test_legacy_immich_client_waits_for_one_confirmed_server(apps):
+    from backend.services import app_access_store
+
+    fs.enable()
+    cid = fs.connect_app("immich")["client_id"]
+    data = fs.config()
+    data.pop("app_names")
+    fs._save(data)
+    app_access_store.share("immich-server", "everyone", {}, False, None)
+    servers = apps["docker"]["servers"]
+    servers.append({**servers[0], "Names": ["/other"]})
+    fs.reconcile()
+    assert fs.status()["sync_pending"] and fs.app_name("immich") == ""
+    assert _members(apps) == [data["users"]["u2"]]
+    with pytest.raises(fs.SignInError):
+        fs.connect_app("immich")
+    assert cid in apps["pid"].clients
+    servers[-1]["Ports"] = [{"PrivatePort": 80, "PublicPort": 32283, "Type": "tcp"}]
+    fs.reconcile()
+    assert fs.status()["sync_pending"] and _members(apps) == [data["users"]["u2"]]
+    servers.pop()
+    web = apps["serve"].pop("Web")
+    fs.reconcile()
+    assert fs.status()["sync_pending"] and _members(apps) == [data["users"]["u2"]]
+    apps["serve"]["Web"] = web
+    fs.reconcile()
+    assert fs.app_name("immich") == "immich-server"
+    assert data["users"]["u1"] in _members(apps)
+
+
+def test_shared_client_stays_with_the_install_that_owns_its_callback(apps, monkeypatch):
+    from backend.services import app_access, app_access_store
+
+    rows = app_access._containers()
+    home = {"name": "nextcloud-home", "url": f"https://{NAME}:18111/"}
+    other = {"name": "nextcloud", "url": f"https://{NAME}:18080/"}
+    addresses = [home]
+    monkeypatch.setattr(fs, "_remote", lambda: {**REMOTE, "addresses": {"apps": addresses}})
+    rows.append({"name": home["name"]})
+    fs.enable()
+    cid = fs.connect_app("nextcloud")["client_id"]
+    assert apps["pid"].clients[cid]["launchURL"] == home["url"]
+    admin = fs.config()["users"]["u2"]
+    assert _members(apps, "nextcloud") == [admin]
+
+    rows.insert(0, {"name": other["name"]})
+    addresses.insert(0, other)
+    app_access_store.share("nextcloud", {"mode": "some", "people": ["u1"]}, {}, False, None)
+    fs.reconcile()
+    assert _members(apps, "nextcloud") == [admin]
+    assert fs.follow_shared_app("nextcloud") == []
+    assert fs.installed_apps()["nextcloud"] == home["url"]
+    assert fs.app_name("nextcloud") == home["name"]
+    app_access_store.share("nextcloud-home", {"mode": "some", "people": ["u1"]}, {}, False, None)
+    assert fs.app_pending(home["name"]) and not fs.app_pending(other["name"])
+    fs.sync()
+    assert _members(apps, "nextcloud") == sorted([admin, fs.config()["users"]["u1"]])
+
+    rows.pop()
+    addresses.remove(home)
+    app_access_store.share("nextcloud-home", {"mode": "admins"}, {}, False, None)
+    fs.reconcile()
+    assert _members(apps, "nextcloud") == [admin]
+    with pytest.raises(fs.SignInError):
+        fs.connect_app("nextcloud")
+    assert cid in apps["pid"].clients
+    fs.disconnect_app("nextcloud")
+    assert fs.connect_app("nextcloud")["client_id"] != cid
+
+
+def test_no_automatic_choice_between_two_installs_of_a_preset(apps, monkeypatch):
+    from backend.services import app_access, app_access_store
+
+    installs = [{"name": f"nextcloud-{n}", "url": f"https://{NAME}:1808{n}/"} for n in (1, 2)]
+    app_access._containers().extend(installs)
+    monkeypatch.setattr(fs, "_remote", lambda: {**REMOTE, "addresses": {"apps": installs}})
+    fs.enable()
+    with pytest.raises(fs.SignInError):
+        fs.connect_app("nextcloud")
+    assert not apps["pid"].clients
+    # Older clients have no stored app name. Never import either install's grants by guessing.
+    other = installs.pop()
+    fs.connect_app("nextcloud")
+    data = fs.config()
+    data.pop("app_names", None)
+    fs._save(data)
+    installs.append(other)
+    app_access_store.share("nextcloud-1", {"mode": "some", "people": ["u1"]}, {}, False, None)
+    fs.reconcile()
+    assert data["users"]["u1"] not in _members(apps, "nextcloud")
+    assert fs.status()["sync_pending"]
+
+    # A single URL still has to agree with the client's original launch address.
+    original = installs.pop(0)
+    fs.reconcile()
+    assert fs.status()["sync_pending"] and fs.app_name("nextcloud") == ""
+    installs[:] = [original]
+    fs.reconcile()
+    assert not fs.status()["sync_pending"]
+    assert fs.config()["app_names"]["nextcloud"] == original["name"]
+    assert data["users"]["u1"] in _members(apps, "nextcloud")
+
+
+def test_pending_revocation_cannot_share_its_group_with_another_install(apps, monkeypatch):
+    fs.enable()
+    cid = fs.connect_app("nextcloud")["client_id"]
+
+    def offline(*a, **kw):
+        raise urllib.error.URLError("offline")
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "_open", offline)
+        fs.disconnect_app("nextcloud")
+    other = {"name": "nextcloud-other", "url": f"https://{NAME}:18111/"}
+    monkeypatch.setattr(fs, "_remote", lambda: {**REMOTE, "addresses": {"apps": [other]}})
+    with pytest.raises(fs.SignInError):
+        fs.connect_app("nextcloud")
+    assert set(apps["pid"].clients) == {cid}
+    fs.reconcile()
+    assert fs.connect_app("nextcloud")["client_id"] != cid
