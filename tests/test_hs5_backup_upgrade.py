@@ -445,6 +445,62 @@ def test_the_upgrade_keeps_the_old_one_until_the_new_one_answers(env):
     assert env["audits"] == [("headscale.upgraded", {"version": headscale_server.VERSION, "before": "0.29.7"})]
 
 
+@pytest.mark.parametrize(
+    "listing",
+    [
+        {"Names": ["/" + headscale_upgrade.PREVIOUS]},
+        {"Names": ["/" + C]},  # listed before the rename, still deleted by the same ID
+        {"Names": ["/moved"], "Labels": {"kiboto.part": "headscale"}},
+        {"Names": ["/alias", "/" + headscale_upgrade.PREVIOUS]},
+        {},
+    ],
+)
+def test_cleanup_cannot_take_the_old_server_during_upgrade(env, monkeypatch, listing):
+    from backend.services import docker_cleanup
+
+    _ran_before(env)
+    box = env["box"]
+    box.pinned_starts = False
+    previous = headscale_upgrade.PREVIOUS
+    cid = "a" * 64
+    pruned = []
+    start = headscale_upgrade._start_and_check
+
+    def request(method, path, **kwargs):
+        if method == "GET" and path.startswith("/containers/json?"):
+            return 200, [{"Id": cid, "State": "exited", **listing}]
+        assert method == "DELETE" and path == f"/containers/{cid}?v=false"
+        return box.request("DELETE", f"/containers/{previous}")
+
+    def start_after_cleanup():
+        assert previous in box.containers
+        pruned.append(docker_cleanup.prune_stopped_containers())
+        return start()
+
+    monkeypatch.setattr(docker_cleanup, "_docker_request", request)
+    monkeypatch.setattr(headscale_upgrade, "_start_and_check", start_after_cleanup)
+    with pytest.raises(headscale_server.HeadscaleError) as exc:
+        headscale_upgrade.upgrade()
+    assert pruned == [([], 0)]
+    assert exc.value.code == "upgrade_failed"
+    assert set(box.containers) == {C} and box.containers[C]["image"] == OLD_IMAGE and box.containers[C]["running"]
+    assert (env["home"] / "lib" / "db.sqlite").read_bytes() == b"the household's devices"
+
+
+@pytest.mark.parametrize("name", [C, headscale_upgrade.PREVIOUS, "moved"])
+def test_direct_removal_by_id_cannot_destroy_either_server(monkeypatch, name):
+    from backend.services import docker_cleanup
+
+    def inspect(method, path, **kwargs):
+        assert method == "GET"
+        labels = {"kiboto.part": "headscale"} if name == "moved" else {}
+        return 200, {"Name": "/" + name, "Config": {"Labels": labels}}
+
+    monkeypatch.setattr(docker_cleanup, "_docker_request", inspect)
+    with pytest.raises(ValueError, match="Headscale"):
+        docker_cleanup.destroy_container("a" * 64, force=True, archive_data=False)
+
+
 def test_a_new_version_that_stops_goes_back_and_says_why(env):
     _ran_before(env)
     box = env["box"]

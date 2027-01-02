@@ -79,6 +79,13 @@ def prune_stopped_containers(timeout: float = 300.0) -> tuple[list[str], int]:
     kept = kept_old_ids()
     deleted, freed = [], 0
     for c in listed:
+        # The ID survives the upgrade rename. Protect both names even in a stale listing,
+        # and the immutable label if the server was moved under another name.
+        names = c.get("Names")
+        if not isinstance(names, list) or not names:
+            continue
+        if any(not n or product.is_headscale(str(n), c.get("Labels")) for n in names):
+            continue
         cid = str(c.get("Id") or "")
         name = str((c.get("Names") or [""])[0]).lstrip("/")
         if c.get("State") in ("running", "paused", "restarting") or not cid or _kept_for_going_back(cid, kept):
@@ -167,6 +174,9 @@ def destroy_container(
 
     if product.is_part(cname):
         raise ValueError(product.PART_OF_KIBOTO)
+    labels = (inspect_data.get("Config") or {}).get("Labels")
+    if product.is_headscale(container_id) or product.is_headscale(cname, labels):
+        raise ValueError("Manage the Headscale server in remote access settings.")
 
     # 2b. Auto-archive app data & config on uninstall (Feature 21a: never delete without archive)
     archive_record = None
