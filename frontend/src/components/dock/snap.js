@@ -5,7 +5,7 @@ import { announceA11y } from '../../a11y.js';
 import { t } from '../../i18n.js';
 import { _dockAutohide, _dockPosition, _dockSize } from './dock-settings.js';
 import { DESKTOP_WINDOW_SELECTOR, INNER_WIN_SELECTOR, OVERLAY_SELECTOR } from './window-drag.js';
-import { loadSavedWindowBounds, saveOpenWindowsState, saveWindowBounds } from './window-state.js';
+import { loadSavedWindowBounds, saveOpenWindowsState, saveWindowBounds, windowSession } from './window-state.js';
 import { animateWindowRectFLIP } from './window-motion.js';
 
 export const NAVBAR_OFFSET = 48;
@@ -127,13 +127,41 @@ function readDatasetRect(el) {
   }
 }
 
+function savedBoundsFor(id) {
+  if (!id) return null;
+  const all = loadSavedWindowBounds();
+  return all[id] || all[windowSession.canonicalWindowId(id)] || null;
+}
+
+/** Releases inline max-width/max-height clamps while snapped and preserves originals for unsnap. */
+export function releaseSnapMaxBounds(el) {
+  if (!el?.style) return;
+  if (el._preSnapMaxWidth === undefined && el.style.maxWidth) el._preSnapMaxWidth = el.style.maxWidth;
+  if (el._preSnapMaxHeight === undefined && el.style.maxHeight) el._preSnapMaxHeight = el.style.maxHeight;
+  if (el._preSnapMaxWidth !== undefined) el.style.maxWidth = 'none';
+  if (el._preSnapMaxHeight !== undefined) el.style.maxHeight = 'none';
+}
+
+/** Restores any inline max-width/max-height clamps that were suspended while snapped. */
+export function restoreSnapMaxBounds(el) {
+  if (!el?.style) return;
+  if (el._preSnapMaxWidth !== undefined) {
+    el.style.maxWidth = el._preSnapMaxWidth;
+    delete el._preSnapMaxWidth;
+  }
+  if (el._preSnapMaxHeight !== undefined) {
+    el.style.maxHeight = el._preSnapMaxHeight;
+    delete el._preSnapMaxHeight;
+  }
+}
+
 /** Reads the pre-snap floating rect from dataset, legacy RAM cache, or persisted bounds. */
 export function readPreferredRect(dragEl, winId = '') {
   if (!dragEl) return null;
   const fromDs = readDatasetRect(dragEl);
   if (fromDs) return fromDs;
   const id = resolveCanonicalWindowId(dragEl, winId);
-  const savedPref = normRect(id ? loadSavedWindowBounds()[id]?.preferredRect : null);
+  const savedPref = normRect(savedBoundsFor(id)?.preferredRect);
   const preW = posOf(parseFloat(dragEl._preSnapWidth));
   const preH = posOf(parseFloat(dragEl._preSnapHeight));
   if (preW || preH) {
@@ -143,10 +171,11 @@ export function readPreferredRect(dragEl, winId = '') {
 }
 
 /** Snapshots floating geometry before entering snap/maximize without overwriting an existing snapshot. */
-function animateSnapStyle(dragEl, extra) {
+function animateSnapStyle(dragEl, extra, onMutate = null) {
   animateWindowRectFLIP(dragEl, () => {
     dragEl.classList.remove('is-maximized', 'maximized');
     dragEl.style.removeProperty('transition');
+    onMutate?.();
     Object.assign(dragEl.style, {
       position: 'fixed',
       transform: 'none',
@@ -161,7 +190,7 @@ export function capturePreferredRect(dragEl, winId = '') {
   if (existing) return existing;
 
   const id = resolveCanonicalWindowId(dragEl, winId);
-  const saved = id ? loadSavedWindowBounds()[id] : null;
+  const saved = savedBoundsFor(id);
   const sp = normRect(saved?.preferredRect);
   const { winW, winH, left: il, top: it } = getWorkspaceInsets();
   const center = (max, min, size) => Math.max(min, Math.round((max - size) / 2));
@@ -215,12 +244,16 @@ export function applyWindowSnap(dragEl, snapZone, winId) {
   const pref = capturePreferredRect(dragEl, id);
 
   dragEl.dataset.snapped = snapZone;
-  animateSnapStyle(dragEl, {
-    left: `${geom.left}px`,
-    top: `${geom.top}px`,
-    width: `${geom.width}px`,
-    height: `${geom.height}px`,
-  });
+  animateSnapStyle(
+    dragEl,
+    {
+      left: `${geom.left}px`,
+      top: `${geom.top}px`,
+      width: `${geom.width}px`,
+      height: `${geom.height}px`,
+    },
+    () => releaseSnapMaxBounds(dragEl)
+  );
 
   if (id) {
     saveWindowBounds(id, {
@@ -275,7 +308,7 @@ export function restoreWindowSnap(dragEl, winId) {
   if (pref?.top !== undefined) stylePatch.top = `${top}px`;
   if (width) stylePatch.width = `${width}px`;
   if (height) stylePatch.height = `${height}px`;
-  animateSnapStyle(dragEl, stylePatch);
+  animateSnapStyle(dragEl, stylePatch, () => restoreSnapMaxBounds(dragEl));
 
   delete dragEl.dataset.preferredRect;
   dragEl._preSnapWidth = null;

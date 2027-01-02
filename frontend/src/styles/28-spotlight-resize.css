@@ -77,4 +77,9 @@
   .kb-resize-edge[data-edge="bottom"] { inset: auto 24px 0 12px; height: 4px; cursor: ns-resize; }
   .kb-resize-edge[data-edge="left"] { inset: 12px auto 12px 0; width: 5px; cursor: ew-resize; }
   .kb-resize-edge[data-edge="right"] { inset: 12px 0 24px auto; width: 4px; cursor: ew-resize; }
+  /* Snapped or maximized modal windows fill their desktop snap geometry instead of floating clamps. */
+  body:not(.mobile-mode, .phone-shell) .smart-modal-window:not(#copy-toast)[data-snapped]:not([data-snapped=""]) {
+    max-width: none;
+    max-height: none;
+  }
 }

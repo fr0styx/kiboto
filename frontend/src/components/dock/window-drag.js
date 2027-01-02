@@ -9,6 +9,7 @@ import {
   getWorkspaceInsets,
   readPreferredRect,
   resolveCanonicalWindowId,
+  restoreSnapMaxBounds,
   toggleWindowMaximize,
 } from './snap.js';
 import { applySavedBounds, saveOpenWindowsState, saveWindowBounds } from './window-state.js';
@@ -72,7 +73,33 @@ let _dragCount = 0;
 let _resizeCount = 0;
 // Pointer gestures commit explicitly. The native corner relies on ResizeObserver.
 const pointerResizes = new WeakSet();
+const POST_RESIZE_CLICK_EVENTS = new Set(['pointerup', 'lostpointercapture', 'pointercancel']);
+let _disarmPostResizeClick = null;
 let _focusSaveQueued = false;
+
+// When an edge resize ends on capture loss or outside the frame, browsers can fire
+// a trailing click on the shared modal backdrop; swallow that one pointer click.
+function suppressPostResizeClick() {
+  _disarmPostResizeClick?.();
+  let timer = 0;
+  const disarm = () => {
+    if (_disarmPostResizeClick === disarm) _disarmPostResizeClick = null;
+    clearTimeout(timer);
+    window.removeEventListener('click', onClick, true);
+    window.removeEventListener('pointerdown', disarm, true);
+  };
+  const onClick = (e) => {
+    if (e.detail === 0) return;
+    disarm();
+    e.stopImmediatePropagation();
+    e.preventDefault();
+  };
+  _disarmPostResizeClick = disarm;
+  window.addEventListener('click', onClick, true);
+  window.addEventListener('pointerdown', disarm, true);
+  timer = setTimeout(disarm, 0);
+  return disarm;
+}
 
 // Dock restore caches the floating rectangle. A later maximize must capture the user's new bounds.
 function clearFloatingCache(dragEl) {
@@ -609,6 +636,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
           const pref = readPreferredRect(dragEl, winId);
           dragEl.dataset.snapped = '';
           dragEl.classList.remove('is-maximized', 'maximized');
+          restoreSnapMaxBounds(dragEl);
           delete dragEl.dataset.preferredRect;
           const targetW = pref?.width || parseFloat(dragEl._preSnapWidth) || dragEl.offsetWidth || 500;
           const targetH = pref?.height || parseFloat(dragEl._preSnapHeight) || 0;
@@ -762,7 +790,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
 function installResizeEdges(win, id) {
   if (
     !win.matches(
-      '.os-window, .management-window, .file-manager-window, .container-inspector-window, .cloud-remote-window, .mgmt-app-window, .vm-modal-window, .fbm-size, .event-detail-window, #stack-inspector-window, #stack-picker-window, #app-deploy-modal-window'
+      '.os-window, .management-window, .file-manager-window, .container-inspector-window, .cloud-remote-window, .mgmt-app-window, .vm-modal-window, .fbm-size, .event-detail-window, #smart-modal-overlay > .smart-modal-window, #stack-inspector-window, #stack-picker-window, #app-deploy-modal-window'
     ) ||
     win.matches('.kb-window-shell, #console-window, #copy-toast, #notif-center-panel')
   )
@@ -791,6 +819,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
   const horizontal = !edge || left || edge === 'right';
   const vertical = !edge || top || edge === 'bottom';
   let stop = null;
+  let disarmClickGuard = null;
 
   resizerEl.style.touchAction = 'none';
   resizerEl.dataset.resizeGrip = '';
@@ -925,6 +954,9 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       window.removeEventListener('keydown', cancelOnEscape, true);
       resizerEl.removeEventListener('lostpointercapture', onPointerUp);
       relCap(resizerEl, pointerId);
+      if (edge && POST_RESIZE_CLICK_EVENTS.has(event?.type)) {
+        disarmClickGuard = suppressPostResizeClick();
+      }
 
       if (finalRect) clearFloatingCache(dragEl);
       if (winId && finalRect) {
@@ -953,5 +985,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
     resizerEl.removeEventListener('pointerdown', start);
     delete resizerEl.dataset.resizeGrip;
     stop?.();
+    disarmClickGuard?.();
+    disarmClickGuard = null;
   };
 }
