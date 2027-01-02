@@ -213,6 +213,16 @@ def tell_rolled_back(app: str, reason: str, log: str) -> None:
 # --- one container on its own ---------------------------------------------------------------------
 
 
+def _check_not_headscale(name: str, info: dict[str, Any]) -> None:
+    from backend import product
+
+    orig_name = str(info.get("Name") or "")
+    cfg = info.get("Config")
+    labels = cfg.get("Labels") if isinstance(cfg, dict) else None
+    if product.is_headscale(name) or product.is_headscale(orig_name, labels):
+        raise ValueError("Manage the Headscale server in remote access settings.")
+
+
 class RolledBack(RuntimeError):
     """The update did not hold up and was taken back; `outcome` says how."""
 
@@ -234,6 +244,7 @@ def update_container_safely(
 
     steps = AppSteps(bar)
     info = inspect(name)
+    _check_not_headscale(name, info)
     if not info.get("Id") or not info.get("Name"):
         raise ValueError(f"Could not inspect container '{name}'. Check for updates again.")
     check_database_jump(info, database_ok)

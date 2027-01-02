@@ -166,7 +166,8 @@ def test_the_list_carries_the_condition_and_says_when_it_is_old(fresh):
 
 def test_a_stop_from_kiboto_is_not_a_crash_and_a_changed_state_is_asked_again(fresh):
     running = [{**LISTING[1], "State": "running", "Status": "Up 1 hour"}]
-    inspect_running = {"b" * 12: {"State": {"Status": "running"}, "RestartCount": 0}}
+    sonarr_running = {"Name": "/sonarr", "State": {"Status": "running"}, "RestartCount": 0}
+    inspect_running = {"b" * 12: sonarr_running, "sonarr": sonarr_running}
     with (
         patch.object(ds.os.path, "exists", return_value=True),
         patch.object(ds, "UnixHTTPConnection", _docker(running, inspect_running)),

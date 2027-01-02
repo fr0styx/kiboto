@@ -501,6 +501,19 @@ def test_direct_removal_by_id_cannot_destroy_either_server(monkeypatch, name):
         docker_cleanup.destroy_container("a" * 64, force=True, archive_data=False)
 
 
+@pytest.mark.parametrize("bad_inspect", [{}, {"Name": ""}, {"Name": "/"}, {"Name": None}, None, []])
+def test_direct_removal_requires_verified_container_name(monkeypatch, bad_inspect):
+    from backend.services import docker_cleanup
+
+    def inspect(method, path, **kwargs):
+        assert method == "GET"
+        return 200, bad_inspect
+
+    monkeypatch.setattr(docker_cleanup, "_docker_request", inspect)
+    with pytest.raises(ValueError, match="container name"):
+        docker_cleanup.destroy_container("a" * 64, force=True, archive_data=False)
+
+
 def test_a_new_version_that_stops_goes_back_and_says_why(env):
     _ran_before(env)
     box = env["box"]
@@ -672,7 +685,7 @@ def test_upgrade_excludes_competing_starts_even_when_container_is_absent(env, mo
     assert (env["home"] / "lib/db.sqlite").read_bytes() == b"the household's devices"
 
 
-@pytest.mark.parametrize("action", ["start", "restart", "pause", "unpause"])
+@pytest.mark.parametrize("action", ["start", "stop", "restart", "pause", "unpause"])
 def test_generic_actions_cannot_restart_either_server_during_rollback(env, monkeypatch, action):
     from backend.hardware import docker_stats
 
@@ -702,6 +715,151 @@ def test_generic_actions_cannot_restart_either_server_during_rollback(env, monke
     with pytest.raises(headscale_server.HeadscaleError) as exc:
         headscale_upgrade.upgrade()
     assert exc.value.code == "upgrade_failed" and seen == [True]
+
+
+@pytest.mark.parametrize(
+    ("ref", "name", "labels"),
+    [
+        (C, C, {}),
+        ("a" * 12, C, {}),
+        (headscale_upgrade.PREVIOUS, headscale_upgrade.PREVIOUS, {}),
+        ("a" * 12, headscale_upgrade.PREVIOUS, {}),
+        ("moved", "moved", {"kiboto.part": "headscale"}),
+        ("a" * 12, "moved", {"kiboto.part": "headscale"}),
+    ],
+)
+def test_generic_update_paths_refuse_headscale_before_backup_or_pull(monkeypatch, ref, name, labels):
+    from backend.services import app_backup, compose_synthesizer, docker_updates, safe_update
+
+    info = {
+        "Id": "a" * 64,
+        "Name": "/" + name,
+        "State": {"Running": True, "StartedAt": "2027-01-01T00:00:00Z"},
+        "Config": {"Image": OLD_IMAGE, "Labels": labels},
+    }
+    monkeypatch.setattr(compose_synthesizer, "fetch_container_raw_inspect", lambda cid: info)
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: pytest.fail("guarded Headscale"))
+    monkeypatch.setattr(safe_update, "restore_data", lambda *a, **kw: pytest.fail("restored Headscale"))
+    monkeypatch.setattr(app_backup, "create_app_backup", lambda *a, **kw: pytest.fail("backed up Headscale"))
+    monkeypatch.setattr(docker_updates, "pull_container_image", lambda *a, **kw: pytest.fail("pulled Headscale"))
+    monkeypatch.setattr(docker_updates, "recreate_container", lambda *a, **kw: pytest.fail("recreated Headscale"))
+
+    with pytest.raises(ValueError, match="Headscale"):
+        safe_update.update_container_safely(ref)
+    with pytest.raises(ValueError, match="Headscale"):
+        docker_updates.update_single_container(ref)
+    other = {"Id": "b" * 64, "Name": "/other", "Config": {"Image": "nginx:latest", "Labels": {}}}
+    with pytest.raises(ValueError, match="Headscale"):
+        docker_updates.pull_app_images(["other", name], [other, info], False, lambda *a: None)
+
+
+@pytest.mark.parametrize("ref", [C, headscale_upgrade.PREVIOUS])
+def test_safe_update_refuses_absent_headscale_by_name(monkeypatch, ref):
+    from backend.services import app_backup, compose_synthesizer, docker_updates, safe_update
+
+    monkeypatch.setattr(compose_synthesizer, "fetch_container_raw_inspect", lambda cid: {})
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: pytest.fail("guarded Headscale"))
+    monkeypatch.setattr(app_backup, "_docker_request", lambda *a, **kw: pytest.fail("touched Docker"))
+    with pytest.raises(ValueError, match="Headscale"):
+        safe_update.update_container_safely(ref)
+    with pytest.raises(ValueError, match="Headscale"):
+        docker_updates.update_single_container(ref)
+    with pytest.raises(ValueError, match="Headscale"):
+        app_backup._hold_app(ref)
+
+
+def _write_test_backup(tmp_path, backup_id, manifest, inspect_doc=None):
+    archive = tmp_path / f"{backup_id}.tar.gz"
+    entries = [("manifest.json", manifest)]
+    if inspect_doc is not None:
+        entries.append(("container_inspect.json", inspect_doc))
+    with tarfile.open(archive, "w:gz") as tar:
+        for fname, doc in entries:
+            raw = json.dumps(doc).encode("utf-8")
+            ti = tarfile.TarInfo(name=fname)
+            ti.size = len(raw)
+            tar.addfile(ti, io.BytesIO(raw))
+    return str(archive)
+
+
+@pytest.mark.parametrize(
+    ("ref", "name", "labels"),
+    [
+        (C, C, {}),
+        ("a" * 12, C, {}),
+        (headscale_upgrade.PREVIOUS, headscale_upgrade.PREVIOUS, {}),
+        ("a" * 12, headscale_upgrade.PREVIOUS, {}),
+        ("moved", "moved", {"kiboto.part": "headscale"}),
+        ("a" * 12, "moved", {"kiboto.part": "headscale"}),
+    ],
+)
+def test_app_backup_refuses_headscale_without_pausing_or_archiving(monkeypatch, tmp_path, ref, name, labels):
+    from backend.services import app_backup, docker_stacks
+
+    info = {
+        "Id": "a" * 64,
+        "Name": "/" + name,
+        "State": {"Running": True},
+        "Config": {"Image": OLD_IMAGE, "Labels": labels},
+        "Mounts": [],
+    }
+    monkeypatch.setattr(app_backup, "APP_BACKUPS_REGISTRY_FILE", str(tmp_path / "app_backups.json"))
+    monkeypatch.setattr(app_backup, "get_app_backup_base_dir", lambda: pytest.fail("touched backup dir"))
+
+    def request(method, path, **kw):
+        assert method == "GET", f"unexpected Docker write: {method} {path}"
+        return 200, info
+
+    monkeypatch.setattr(app_backup, "_docker_request", request)
+    with pytest.raises(ValueError, match="Headscale"):
+        app_backup.create_app_backup(ref)
+
+    monkeypatch.setattr(docker_stacks, "app_details", lambda stack: {"containers": [{"id": "a" * 64}]})
+    with pytest.raises(ValueError, match="Headscale"):
+        app_backup.create_stack_backup("mesh-stack")
+
+
+@pytest.mark.parametrize(
+    ("manifest", "inspect_doc", "docker_info"),
+    [
+        ({"app_name": C, "container_name": C, "mounts": []}, None, None),
+        (
+            {"app_name": headscale_upgrade.PREVIOUS, "containers": [headscale_upgrade.PREVIOUS], "mounts": []},
+            None,
+            None,
+        ),
+        (
+            {"app_name": "moved", "container_name": "moved", "mounts": []},
+            {"Name": "/moved", "Config": {"Labels": {"kiboto.part": "headscale"}}},
+            None,
+        ),
+        (
+            {"app_name": "moved", "container_name": "moved", "mounts": []},
+            None,
+            {"Name": "/moved", "State": {"Running": True}, "Config": {"Labels": {"kiboto.part": "headscale"}}},
+        ),
+    ],
+)
+def test_app_restore_refuses_headscale_without_stopping_or_starting(
+    monkeypatch, tmp_path, manifest, inspect_doc, docker_info
+):
+    from backend.services import app_backup
+
+    bid = "abk_headscale_test"
+    archive = _write_test_backup(tmp_path, bid, manifest, inspect_doc)
+    reg = tmp_path / "app_backups.json"
+    reg.write_text(json.dumps([{"id": bid, "filepath": archive, "app_name": manifest["app_name"]}]), encoding="utf-8")
+    monkeypatch.setattr(app_backup, "APP_BACKUPS_REGISTRY_FILE", str(reg))
+    monkeypatch.setattr(app_backup, "_put_back", lambda *a, **kw: pytest.fail("unpacked Headscale backup"))
+    monkeypatch.setattr(app_backup, "_bring_back", lambda *a, **kw: pytest.fail("recreated Headscale"))
+
+    def request(method, path, **kw):
+        assert method == "GET", f"unexpected Docker write: {method} {path}"
+        return (200, docker_info) if docker_info is not None else (404, {})
+
+    monkeypatch.setattr(app_backup, "_docker_request", request)
+    with pytest.raises(ValueError, match="Headscale"):
+        app_backup.restore_app_backup(bid, recreate_container=True)
 
 
 @pytest.mark.parametrize("name", [C, headscale_upgrade.PREVIOUS])

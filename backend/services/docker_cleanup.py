@@ -159,13 +159,20 @@ def destroy_container(
     # 1. Inspect container to get its name, state, and image reference
     status, inspect_data = _docker_request("GET", f"/containers/{container_id}/json", timeout=timeout)
     if status != 200:
-        err_msg = inspect_data.get("message") or f"Container '{container_id}' not found (HTTP {status})"
+        err_msg = (
+            inspect_data.get("message") if isinstance(inspect_data, dict) else None
+        ) or f"Container '{container_id}' not found (HTTP {status})"
         raise ValueError(err_msg)
+    if not isinstance(inspect_data, dict):
+        raise ValueError(f"Could not determine container name for '{container_id}'.")
 
-    cname = inspect_data.get("Name", "").lstrip("/") or container_id[:12]
+    raw_name = inspect_data.get("Name")
+    cname = raw_name.lstrip("/") if isinstance(raw_name, str) else ""
+    if not cname:
+        raise ValueError(f"Could not determine container name for '{container_id}'.")
     full_id = inspect_data.get("Id", container_id)
     image_id = inspect_data.get("Image", "")
-    image_tag = inspect_data.get("Config", {}).get("Image", "")
+    image_tag = (inspect_data.get("Config") or {}).get("Image", "")
 
     # 2. Check self-protection
     if is_self_container(full_id, cname):

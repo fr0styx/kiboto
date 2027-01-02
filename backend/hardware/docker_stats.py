@@ -858,7 +858,7 @@ def _fresh_inspect(ref: str) -> dict[str, Any]:
 
 
 def _action_refusal(ref: str, action: str) -> dict[str, Any] | None:
-    """Only the Headscale lifecycle may resume either server on their shared database."""
+    """Only the Headscale lifecycle may change either server on their shared database."""
     from backend import product
 
     info = _fresh_inspect(ref)
@@ -896,7 +896,7 @@ def container_action(container_id: str, action: str) -> dict[str, Any]:
     if not os.path.exists(sock_path):
         return {"success": False, "error": "Docker socket not available"}
 
-    refused = _action_refusal(container_id, action) if action != "stop" else None
+    refused = _action_refusal(container_id, action)
     if refused:
         return refused
 
