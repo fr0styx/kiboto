@@ -186,7 +186,7 @@ def _settle_app(app: str, notes: dict[str, dict[str, Any]]) -> dict[str, str]:
             guard
             and saved is None
             and all(result in ("started", "renamed_back") for result in results.values())
-            and not any(n.get("new_id") for n in notes.values())
+            and not any(n.get("new_id") or n.get("keep_data") or n.get("restoring") for n in notes.values())
         ):
             # No replacement used these folders, and no previously recorded sibling needs the copy.
             drop_guard(guard)

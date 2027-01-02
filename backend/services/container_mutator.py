@@ -570,7 +570,13 @@ def _build_recreate_create_body(
 
 
 def _rollback_recreate_container(
-    new_id: str | None, backup_id: str, backup_name: str, orig_name: str, exc: Exception, was_running: bool = True
+    new_id: str | None,
+    backup_id: str,
+    backup_name: str,
+    orig_name: str,
+    exc: Exception,
+    was_running: bool = True,
+    rename_attempted: bool = True,
 ) -> None:
     """Delete a failed replacement container, restore the original name, and restart the backup."""
     logger.error("[Container Recreate] Error occurred during recreation: %s. Initiating automatic rollback!", exc)
@@ -579,14 +585,22 @@ def _rollback_recreate_container(
             status, _ = _docker_request("DELETE", f"/containers/{new_id}?v=false&force=true")
             if status not in (204, 404):
                 raise RuntimeError(f"Removing the failed container returned {status}")
-        status, _ = _docker_request("POST", f"/containers/{backup_id}/rename?name={orig_name}")
-        if status != 204:
-            raise RuntimeError(f"Restoring the original name returned {status}")
+        if rename_attempted:
+            status, _ = _docker_request("POST", f"/containers/{backup_id}/rename?name={orig_name}")
+            if status != 204:
+                insp_status, insp = _docker_request("GET", f"/containers/{backup_id}/json")
+                if not (
+                    insp_status == 200
+                    and isinstance(insp, dict)
+                    and str(insp.get("Name") or "").lstrip("/") == orig_name
+                ):
+                    raise RuntimeError(f"Restoring the original name returned {status}")
         if was_running:
             status, _ = _docker_request("POST", f"/containers/{backup_id}/start")
             if status not in (204, 304):
                 raise RuntimeError(f"Restarting the original returned {status}")
     except Exception as error:
+        update_journal.mark_recovery(orig_name)
         raise update_journal.RecoveryPending(
             f"The update of {orig_name} failed and still needs recovery. {error}"
         ) from error
@@ -704,6 +718,7 @@ def recreate_container(
         if current.get("Id") != backup_id or str(current.get("Name") or "").lstrip("/") != orig_name:
             raise RuntimeError("The container changed while preparing this edit. Try again.")
         _note_stop(orig_name, target_name, backup_id, backup_name, was_running)
+        rename_attempted = False
         try:
             # Step 6: Stop old container gracefully
             logger.info("[Container Recreate] Stopping old container '%s'...", orig_name)
@@ -711,6 +726,7 @@ def recreate_container(
 
             # Step 7: Temporarily rename old container to free the original name
             logger.info("[Container Recreate] Renaming '%s' -> '%s'...", orig_name, backup_name)
+            rename_attempted = True
             status, rename_resp = _docker_request("POST", f"/containers/{backup_id}/rename?name={backup_name}")
             if status != 204:
                 raise RuntimeError(f"Failed to rename old container: {rename_resp}")
@@ -744,7 +760,7 @@ def recreate_container(
             }
 
         except Exception as exc:
-            _rollback_recreate_container(new_id, backup_id, backup_name, orig_name, exc, was_running)
+            _rollback_recreate_container(new_id, backup_id, backup_name, orig_name, exc, was_running, rename_attempted)
             raise RuntimeError(
                 f"Container mutation aborted. Automatic rollback restored original state. Reason: {exc}"
             ) from exc

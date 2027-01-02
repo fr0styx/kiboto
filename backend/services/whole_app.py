@@ -219,7 +219,13 @@ def run_app_update(
                 steps.restoring()
                 log = safe_update.log_tail(running[name])
                 return _failed(job_id, stack, name, why, done, {"guard": guard, "log": log}, "rolled_back")
-        app_way_back.remember_way_back(stack, done, str(guard.get("backup_id") or ""), guard=guard, update_id=update_id)
+        try:
+            app_way_back.remember_way_back(
+                stack, done, str(guard.get("backup_id") or ""), guard=guard, update_id=update_id
+            )
+        except _FAILS:
+            app_update_journal.mark_recovery(*parts, keep_data=True)
+            raise
         add_event(
             "success",
             "App updated",
@@ -250,7 +256,7 @@ def _update_parts(
         steps.updating(i, len(parts), name)
         before = safe_update.started_mark(name)
         try:
-            app_update_journal.note(name, guard=guard, app=stack, update_id=update_id)
+            app_update_journal.note(name, guard=guard, app=stack, update_id=update_id, keep_data=bool(done))
             options: dict[str, Any] = dict(confirmed)
             if name in prepared:
                 options["prepared"] = prepared[name]
@@ -287,7 +293,9 @@ def _failed(
     from backend.services import app_update_journal
 
     # put_back acknowledges each applied part only after its original is back.
-    if not data.get("pending") and all(part.get("target_name") != name for part in done):
+    if data.get("pending"):
+        app_update_journal.mark_recovery(name, keep_data=bool(data.get("retain")))
+    elif all(part.get("target_name") != name for part in done):
         app_update_journal.end(name)
     error, key, params = _tell_not_updated(job_id, stack, name, reason, done, data)
     went_back = outcome or ("rolled_back" if done or data.get("touched") else "failed")

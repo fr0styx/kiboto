@@ -10,15 +10,14 @@ a whole-app update that fails half way (whole_app).
 from __future__ import annotations
 
 import logging
-import os
 import time
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from typing import Any
 
-from backend.fsutil import atomic_write_json, json_locked, locked_json, read_json
+from backend.fsutil import atomic_write_json, json_locked, locked_json
 from backend.services.app_center_prefs import keep_days
-from backend.services.app_update_journal import WAY_BACK_FILE, saved_ids
+from backend.services.app_update_journal import WAY_BACK_FILE, saved_ids, saved_records
 from backend.services.way_back_names import KEPT
 
 logger = logging.getLogger(__name__)
@@ -62,6 +61,8 @@ def put_back(done: list[dict[str, Any]]) -> list[str]:
 
     # A failed part still needs its recovery note.
     app_update_journal.end(*[str(r.get("target_name") or "") for r in done if r.get("target_name") not in stuck])
+    if stuck:
+        app_update_journal.mark_recovery(*stuck, keep_data=True)
     return stuck
 
 
@@ -149,9 +150,7 @@ def recovery(
 ) -> Iterator[dict[str, Any] | None]:
     """Keep the saved record stable from preflight through Docker changes and publication."""
     with locked_json(WAY_BACK_FILE):
-        records = read_json(WAY_BACK_FILE) if os.path.exists(WAY_BACK_FILE) else {}
-        if not isinstance(records, dict):
-            raise RuntimeError("Could not check the saved ways back.")
+        records = saved_records(WAY_BACK_FILE)
         # Earlier single-container updates could publish under the supplied ID.
         # Only attach a record whose target and both container IDs match this note.
         aliases = [
@@ -208,8 +207,8 @@ def recovery(
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
 def forget_restored(app: str, saved: dict[str, Any], restored: set[str], *, keep_data: bool = False) -> None:
     """Under recovery's lock, detach live originals without deleting containers or shared data."""
-    records = read_json(WAY_BACK_FILE)
-    if not isinstance(records, dict) or records.get(app) != saved:
+    records = saved_records(WAY_BACK_FILE)
+    if records.get(app) != saved:
         raise RuntimeError("The saved way back changed during recovery.")
     parts = [p for p in saved["parts"] if p["target_name"] not in restored]
     if parts:
@@ -243,7 +242,7 @@ def _check_retirement(app: str, old: dict[str, Any], records: dict[str, Any]) ->
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
 def check_successor(app: str) -> None:
     """Reject a chained update while its existing rollback is still required elsewhere."""
-    records = read_json(WAY_BACK_FILE, {}) or {}
+    records = saved_records(WAY_BACK_FILE)
     if app in records:
         _check_retirement(app, records[app], records)
 
@@ -264,7 +263,7 @@ def remember_way_back(
     if not parts:
         return
     at = time.time() if now is None else now
-    records = read_json(WAY_BACK_FILE, {}) or {}
+    records = saved_records(WAY_BACK_FILE)
     old = records.get(app)
     shared = _shared_update(records, app, guard, update_id, recovered_at, backup_id)
     if isinstance(old, dict) and not shared:
@@ -359,23 +358,31 @@ def _pending(app: str, record: dict[str, Any]) -> bool:
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
 def _forget(apps: dict[str, dict[str, Any]]) -> None:
     """Ways back whose old containers are gone: nothing is left to go back to."""
-    records = read_json(WAY_BACK_FILE, {}) or {}
+    records = saved_records(WAY_BACK_FILE)
+    changed = False
     for app, inspected in apps.items():
         if records.get(app) != inspected or _pending(app, inspected):
             continue
         record = records.pop(app, None)
         if isinstance(record, dict):
+            changed = True
             logger.warning("[Apps] %s can no longer go back: its old containers are gone", app)
             drop_old(record.get("parts") or [])
             _release_copy(record)
-    atomic_write_json(WAY_BACK_FILE, records)
+    if changed:
+        atomic_write_json(WAY_BACK_FILE, records)
 
 
 def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
     """The apps that can go back to the version before, with until when and the copy made first.
     One whose old containers are gone is left out and forgotten (OS10-APPSVM-3)."""
     at = time.time() if now is None else now
-    records = read_json(WAY_BACK_FILE, {}) or {}
+    try:
+        with locked_json(WAY_BACK_FILE):
+            records = saved_records(WAY_BACK_FILE)
+    except RuntimeError as e:
+        logger.warning("[Apps] Could not read the saved ways back: %s", e)
+        return {}
     live = {a: r for a, r in records.items() if isinstance(r, dict) and r.get("until", 0) > at}
     ids = _containers_here() if live else None
     if ids is not None:
@@ -383,7 +390,10 @@ def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
             a for a, r in live.items() if any(not _here(str(p.get("old_id") or ""), ids) for p in r.get("parts") or [])
         ]
         if gone:
-            _forget({app: live[app] for app in gone})
+            try:
+                _forget({app: live[app] for app in gone})
+            except RuntimeError as e:
+                logger.warning("[Apps] Could not update the saved ways back: %s", e)
             live = {a: r for a, r in live.items() if a not in gone}
     return {
         app: {
@@ -409,7 +419,7 @@ def go_back(app: str, now: float | None = None, with_data: bool = False) -> dict
     from backend.services.docker_updates import set_container_update_policy
 
     at = time.time() if now is None else now
-    records = read_json(WAY_BACK_FILE, {}) or {}
+    records = saved_records(WAY_BACK_FILE)
     record = records.get(app)
     if not isinstance(record, dict) or record.get("until", 0) <= at:
         raise ValueError(f"{app} has no version before its last update to go back to.")
@@ -476,7 +486,7 @@ def go_back(app: str, now: float | None = None, with_data: bool = False) -> dict
 def expire(now: float | None = None) -> list[str]:
     """The ways back past their days: their old containers go. Returns the apps."""
     at = time.time() if now is None else now
-    records = read_json(WAY_BACK_FILE, {}) or {}
+    records = saved_records(WAY_BACK_FILE)
     gone = [
         app
         for app, r in records.items()

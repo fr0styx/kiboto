@@ -253,6 +253,7 @@ def update_container_safely(
             app_update_journal.note(key, guard=guard, app=key, update_id=update_id)
             got = update_single_container(name, True, reauth, *confirmed) or {}
         except app_update_journal.RecoveryPending:
+            app_update_journal.mark_recovery(key, keep_data=True)
             settle(key, guard, False)
             raise
         except _FAILS + admin_needed_errors():
@@ -269,7 +270,11 @@ def update_container_safely(
             if not ok:
                 steps.restoring()
                 raise RolledBack(_take_back(key, [res], guard, why, str(res.get("new_id") or "")))
-        remember_way_back(key, [res], str(guard.get("backup_id") or ""), guard=guard, update_id=update_id)
+        try:
+            remember_way_back(key, [res], str(guard.get("backup_id") or ""), guard=guard, update_id=update_id)
+        except _FAILS:
+            app_update_journal.mark_recovery(key, keep_data=True)
+            raise
         app_update_journal.end(key)
         return {**res, "outcome": "updated", "data_kept": guard.get("kind"), "skipped": guard.get("skipped") or []}
 

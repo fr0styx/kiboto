@@ -24,7 +24,7 @@ from typing import Any
 
 from backend import config
 from backend.config import logger
-from backend.fsutil import READ_JSON_MAX, atomic_write_json, locked_json, read_json, read_small_file
+from backend.fsutil import READ_JSON_MAX, atomic_write_json, locked_json, read_small_file
 
 # this run of Kiboto: a note of an earlier run is an update cut off (one of this run may still be going)
 RUN = secrets.token_hex(6)
@@ -42,10 +42,17 @@ def _file() -> str:
 
 
 def _notes() -> dict[str, Any]:
-    data = read_json(_file()) if os.path.exists(_file()) else {}
-    if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
-        raise RuntimeError("Could not check the app updates in progress.")
-    return data
+    path = _file()
+    try:
+        os.lstat(path)
+        data = json.loads(read_small_file(path, READ_JSON_MAX) or b"")
+        if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
+            raise ValueError
+        return data
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, TypeError) as exc:
+        raise RuntimeError("Could not check the app updates in progress.") from exc
 
 
 def pending() -> dict[str, dict[str, Any]]:
@@ -54,17 +61,29 @@ def pending() -> dict[str, dict[str, Any]]:
         return _notes()
 
 
+def _is_hex_id(value: str) -> bool:
+    return len(value) in (12, 64) and all(ch in "0123456789abcdef" for ch in value)
+
+
+def _same_hex_id(a: str, b: str) -> bool:
+    return _is_hex_id(a) and _is_hex_id(b) and min(len(a), len(b)) == 12 and a[:12] == b[:12]
+
+
 def _matches_container(names: set[str], cid: str) -> bool:
     return bool(cid) and any(
         name == cid or (min(len(name), len(cid)) == 12 and name[:12] == cid[:12]) for name in names
     )
 
 
+def _matches_active(names: set[str], key: str) -> bool:
+    return bool(key) and (key in names or any(_same_hex_id(name, key) for name in names))
+
+
 def new_update_id(app: str, parts: list[str]) -> str:
     """One identity for the entire update, even when there is no data to copy."""
-    names = {app, *parts}
+    names = {k for k in (app, *parts) if k}
     with locked_json(_file()):
-        if names.intersection(_active) or any(
+        if any(_matches_active(names, key) for key in _active) or any(
             names.intersection((name, n.get("app"), n.get("target_name"), n.get("backup_name")))
             or any(_matches_container(names, str(n.get(key) or "")) for key in ("backup_id", "new_id"))
             for name, n in _notes().items()
@@ -76,7 +95,7 @@ def new_update_id(app: str, parts: list[str]) -> str:
 @contextmanager
 def transaction(app: str, parts: list[str]) -> Iterator[str]:
     """Claim the app and all parts before copying data. Never hold the file lock across Docker calls."""
-    names = {app, *parts}
+    names = {k for k in (app, *parts) if k}
     with locked_json(_file()):
         uid = new_update_id(app, parts)
         _active.update(dict.fromkeys(names, uid))
@@ -90,14 +109,13 @@ def transaction(app: str, parts: list[str]) -> Iterator[str]:
                 del _active[name]
 
 
-def saved_ids(path: str) -> set[str]:
+def saved_records(path: str) -> dict[str, Any]:
     """A missing file is empty. A damaged or unreadable one cannot authorize deletion."""
     try:
         os.lstat(path)
         records = json.loads(read_small_file(path, READ_JSON_MAX) or b"")
         if not isinstance(records, dict):
             raise ValueError
-        ids: set[str] = set()
         for record in records.values():
             parts = record["parts"]
             if not isinstance(parts, list) or not parts:
@@ -106,12 +124,16 @@ def saved_ids(path: str) -> set[str]:
                 cid = part["old_id"]
                 if not isinstance(cid, str) or not cid.strip():
                     raise ValueError
-                ids.add(cid)
-        return ids
+        return records
     except FileNotFoundError:
-        return set()
+        return {}
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise RuntimeError("Could not verify the saved ways back.") from exc
+
+
+def saved_ids(path: str) -> set[str]:
+    """A missing file is empty. A damaged or unreadable one cannot authorize deletion."""
+    return {part["old_id"] for record in saved_records(path).values() for part in record["parts"]}
 
 
 @contextmanager
@@ -151,7 +173,12 @@ def note(name: str, **fields: Any) -> None:
                 fields.setdefault("update_id", owner)
             if _active.get(name, owner) != owner or (owner and fields["update_id"] != owner):
                 raise RuntimeError(f"Another update owns {name}.")
-            if old is not None and (old.get("run") != RUN or old.get("update_id", "") != owner):
+            if old is not None and (
+                old.get("run") != RUN
+                or old.get("update_id", "") != owner
+                or old.get("restoring")
+                or old.get("needs_recovery")
+            ):
                 raise RuntimeError(f"The previous update of {name} still needs recovery.")
             notes[name] = {**(old if isinstance(old, dict) else {}), **fields, "run": RUN, "at": time.time()}
             atomic_write_json(_file(), notes)
@@ -190,6 +217,34 @@ def begin_restore(
         return restoring
 
 
+def mark_recovery(*names: str, keep_data: bool = False) -> None:
+    """Flag existing in-flight notes from this run for same-process retry once their owner exits."""
+    try:
+        with locked_json(_file()):
+            notes = _notes()
+            owner = _owner.get()
+            changed = False
+            for name in names:
+                current = notes.get(name)
+                if (
+                    not isinstance(current, dict)
+                    or current.get("run") != RUN
+                    or current.get("restoring")
+                    or current.get("update_id", "") != owner
+                ):
+                    continue
+                updated = {**current, "needs_recovery": True}
+                if keep_data:
+                    updated["keep_data"] = True
+                if updated != current:
+                    notes[name] = updated
+                    changed = True
+            if changed:
+                atomic_write_json(_file(), notes)
+    except (OSError, RuntimeError):
+        logger.warning("[Apps] recovery for %s could not be noted", ", ".join(names), exc_info=True)
+
+
 def end(*names: str, recovered: dict[str, dict[str, Any]] | None = None) -> None:
     """The updates of these containers are over, settled either way."""
     try:
@@ -207,6 +262,7 @@ def end(*names: str, recovered: dict[str, dict[str, Any]] | None = None) -> None
                     if recovered is not None
                     else (
                         not current.get("restoring")
+                        and not current.get("needs_recovery")
                         and current.get("run") == RUN
                         and current.get("update_id", "") == _owner.get()
                     )
@@ -216,15 +272,15 @@ def end(*names: str, recovered: dict[str, dict[str, Any]] | None = None) -> None
                     changed = True
             if changed:
                 atomic_write_json(_file(), notes)
-    except OSError:
+    except (OSError, RuntimeError):
         logger.warning("[Apps] the end of the update of %s could not be noted", ", ".join(names), exc_info=True)
 
 
 def left() -> dict[str, dict[str, Any]]:
-    """Replay interrupted runs and unfinished Go Back requests once their owner exits."""
+    """Replay interrupted runs and unfinished recovery once their owner exits."""
     with locked_json(_file()):
         return {
             name: note
             for name, note in _notes().items()
-            if note.get("run") != RUN or (note.get("restoring") and name not in _active)
+            if note.get("run") != RUN or ((note.get("restoring") or note.get("needs_recovery")) and name not in _active)
         }
