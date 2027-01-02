@@ -406,22 +406,34 @@ def _number(fd: int) -> str:
 
 
 def _answers(fd: int, size: int, secs: float | None = None) -> bool:
-    """Whether the disk gives its first and last blocks in time: past the kernel's memory of them, and
-    in a thread of its own, since a disk that hangs holds whoever asks it."""
+    """Probe the end blocks on a separate thread. After a timeout taken() releases its handle
+    immediately, so a late probe must never use that descriptor number again."""
+    try:
+        probe = os.dup(fd)
+    except OSError as e:
+        logger.warning("[System disk] could not hold the disk for a read: %s", e)
+        return False
     ok: list[bool] = []
 
     def ask() -> None:
         try:
             with contextlib.suppress(OSError):
-                fcntl.ioctl(fd, _BLKFLSBUF)
-            ok.append(len(os.pread(fd, 4096, 0)) == 4096 and len(os.pread(fd, 4096, size - 4096)) == 4096)
+                fcntl.ioctl(probe, _BLKFLSBUF)
+            ok.append(len(os.pread(probe, 4096, 0)) == 4096 and len(os.pread(probe, 4096, size - 4096)) == 4096)
         except OSError as e:
             logger.warning("[System disk] the disk did not answer: %s", e)
+        finally:
+            os.close(probe)
 
-    t = threading.Thread(target=ask, daemon=True, name="system-disk-answer")
-    t.start()
+    try:
+        t = threading.Thread(target=ask, daemon=True, name="system-disk-answer")
+        t.start()
+    except (OSError, RuntimeError) as e:
+        os.close(probe)
+        logger.warning("[System disk] could not start the read: %s", e)
+        return False
     t.join(ANSWER_SECS if secs is None else secs)
-    return ok == [True]
+    return not t.is_alive() and ok == [True]
 
 
 def _btrfs_disks(path: str) -> int:
