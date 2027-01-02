@@ -116,9 +116,43 @@ def _wait(cond, secs=10.0):  # returns as soon as cond holds; generous for a loa
     return False
 
 
+@pytest.mark.parametrize("vm_id", ["", "..", "a/b", "a b", "x" * 65, "vm1\n"])
+def test_invalid_id_never_reaches_socket_resolver(vm_id):
+    resolved = []
+
+    def resolve(name):
+        resolved.append(name)
+        return "unused.sock"
+
+    engine = QmpEngine(resolve)
+    for deadline in (None, time.monotonic() + 5):
+        assert "Invalid virtual machine id" in engine.execute(vm_id, "query-status", deadline=deadline)["error"]
+    engine.watch(vm_id)
+    assert not resolved
+    assert engine._thread is None
+
+
 def test_missing_socket_returns_legacy_error(env):
     engine, _, _ = env
-    assert "not found" in engine.execute("nope", "query-status")["error"]
+    for deadline in (None, time.monotonic() + 5):
+        assert engine.execute("nope", "query-status", deadline=deadline) == {"error": "QMP monitor socket not found."}
+        assert "nope" not in engine._clients
+
+
+def test_command_resolves_the_socket_once(env, monkeypatch):
+    engine, start, _ = env
+    name = "VM_1-" + "a" * 59
+    start(name)
+    resolved = []
+    resolve = engine._sock_path_fn
+
+    def record(vm_id):
+        resolved.append(vm_id)
+        return resolve(vm_id)
+
+    monkeypatch.setattr(engine, "_sock_path_fn", record)
+    assert engine.execute(name, "query-status")["return"]["running"]
+    assert resolved == [name]
 
 
 def test_commands_reuse_one_connection(env):
@@ -187,7 +221,9 @@ def test_reconnects_after_qemu_drops_connection(env):
 def test_watch_connects_once_socket_appears(env):
     engine, start, events = env
     engine.watch("vm2", attempts=200, interval=0.05)  # stops once connected; 10 s for a loaded CI box
-    time.sleep(0.2)
+    assert _wait(lambda: "vm2" in engine._clients)
+    # A command that misses during startup must not evict the waiting watcher.
+    assert "not found" in engine.execute("vm2", "query-status")["error"]
     qemu = start("vm2")
     assert _wait(lambda: engine.is_connected("vm2"))
     qemu.emit("SHUTDOWN", {"guest": True, "reason": "guest-shutdown"})
@@ -257,5 +293,32 @@ def test_monitor_that_connects_after_the_deadline_does_not_send_powerdown(env, m
     monkeypatch.setattr(client, "connect", delay)
     response = asyncio.run(client.execute("system_powerdown", deadline=time.monotonic() + 0.001))
     assert "error" in response
+    assert engine.execute("vm1", "query-status")["return"]["running"]
+    assert not any(cmd == "system_powerdown" for cmd, _ in qemu.commands)
+
+
+def test_timed_out_submission_cannot_send_powerdown_after_resolution(env, monkeypatch):
+    engine, start, _ = env
+    qemu = start()
+    assert engine.execute("vm1", "query-status")["return"]["running"]
+    resolve = engine._sock_path_fn
+    entered = threading.Event()
+    release = threading.Event()
+
+    def delayed(vm_id):
+        entered.set()
+        release.wait(10)
+        return resolve(vm_id)
+
+    # Cancellation cannot run while the resolver blocks the monitor loop. Even
+    # with a longer UPS budget the shorter command timeout must stop the write.
+    monkeypatch.setattr(engine, "_sock_path_fn", delayed)
+    try:
+        before = time.monotonic()
+        result = engine.execute("vm1", "system_powerdown", timeout=0.1, deadline=before + 45)
+        assert time.monotonic() - before < 5
+        assert entered.is_set() and "error" in result
+    finally:
+        release.set()
     assert engine.execute("vm1", "query-status")["return"]["running"]
     assert not any(cmd == "system_powerdown" for cmd, _ in qemu.commands)

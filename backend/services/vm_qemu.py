@@ -87,12 +87,35 @@ def _pid_is_machine(pid: int, vm_id: str) -> bool | None:
     try:
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             raw = f.read()
-            return _qmp_socket_path(vm_id).encode() in raw or f"/tmp/{vm_id}-qmp.sock".encode() in raw
     except (FileNotFoundError, ProcessLookupError):
         return False
     except OSError as e:
         logger.warning("[VM-%s] could not verify process identity: %s", vm_id, e)
         return None
+
+    # The socket directory can change after launch (for example, a permissions
+    # fallback). A matching name alone cannot authorize a signal or prove exit.
+    if f"/{vm_id}-qmp.sock".encode() not in raw:
+        return False
+    try:
+        path = _qmp_socket_path(vm_id)
+    except (OSError, ValueError) as e:
+        logger.warning("[VM-%s] could not verify monitor path: %s", vm_id, e)
+        return None
+    # Only Kiboto's monitor option (or the older -qmp form) identifies the
+    # machine. Another argument could name the same socket as ordinary data.
+    argv = raw.split(b"\0")
+    if os.path.basename(argv[0]) not in (b"qemu-system-x86_64", b"qemu-system-aarch64"):
+        return None
+    options = set(zip(argv, argv[1:], strict=False))
+    for socket_path in (path.encode(), f"/tmp/{vm_id}-qmp.sock".encode()):
+        device = b"socket,id=qmp0,path=" + socket_path + b",server=on,wait=off"
+        if (b"-chardev", device) in options and (b"-mon", b"chardev=qmp0,mode=control") in options:
+            return True
+        for mode in (b",server,nowait", b",server=on,wait=off"):
+            if (b"-qmp", b"unix:" + socket_path + mode) in options:
+                return True
+    return None
 
 
 def _read_machine_pid(path: str) -> int:

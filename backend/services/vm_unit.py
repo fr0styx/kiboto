@@ -80,10 +80,15 @@ class StillStopping(ValueError):
     """The machine's unit from its last run did not go within UNIT_GONE_SECS."""
 
 
+def valid_vm_id(vm_id: str) -> bool:
+    """Only a single VM identifier may be used to name a monitor socket."""
+    return isinstance(vm_id, str) and _ID.fullmatch(vm_id) is not None
+
+
 def vm_socket_dir(vm_id: str) -> str:
     """Returns a per-VM runtime directory for QMP, VNC, serial, and QGA sockets (2770 group-shared
     under /run/kiboto-vms when kiboto-vm and kiboto collaborate, or private 0700 in /tmp)."""
-    if not _ID.fullmatch(str(vm_id or "")):
+    if not valid_vm_id(vm_id):
         raise ValueError("Invalid virtual machine id.")
     use_shared = os.path.isdir(VM_RUN_DIR) and os.access(VM_RUN_DIR, os.W_OK | os.X_OK)
     base = VM_RUN_DIR if use_shared else _tmp_base()

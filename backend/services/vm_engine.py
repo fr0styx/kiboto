@@ -17,14 +17,15 @@ via asyncio.to_thread) and async code can both use it.
 
 import asyncio
 import json
-import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any, Optional
 
 from backend.config import logger
 from backend.ignored_errors import ignored
+from backend.services.vm_unit import valid_vm_id
 
 EventCallback = Callable[[str, str, dict[str, Any]], None]
 
@@ -40,6 +41,7 @@ class PersistentQmpClient:
         self._pending: dict[int, asyncio.Future] = {}
         self._seq = 0
         self._connect_lock = asyncio.Lock()
+        self.users = 0
 
     @property
     def connected(self) -> bool:
@@ -134,11 +136,10 @@ class PersistentQmpClient:
         """Runs a QMP command. Returns QEMU's reply ({"return": ...} or {"error": ...})."""
         try:
             await self.connect(timeout)
+        except FileNotFoundError:
+            return {"error": "QMP monitor socket not found."}
         except (TimeoutError, OSError, ConnectionError, ValueError) as e:
             return {"error": f"QMP connect failed: {e or e.__class__.__name__}"}
-        # A delayed handshake must never turn into a power action after the caller gave up.
-        if deadline is not None and time.monotonic() >= deadline:
-            return {"error": "QMP command deadline expired"}
         self._seq += 1
         seq = self._seq
         payload: dict[str, Any] = {"execute": command, "id": seq}
@@ -151,7 +152,11 @@ class PersistentQmpClient:
             self._pending.pop(seq, None)
             return {"error": "QMP not connected"}
         try:
-            writer.write(json.dumps(payload).encode("utf-8") + b"\n")
+            data = json.dumps(payload).encode("utf-8") + b"\n"
+            # A stalled resolver or handshake can delay cancellation on this loop.
+            if deadline is not None and time.monotonic() >= deadline:
+                return {"error": "QMP command deadline expired"}
+            writer.write(data)
             await writer.drain()
             return await asyncio.wait_for(fut, timeout)
         except TimeoutError:
@@ -206,25 +211,34 @@ class QmpEngine:
         finally:
             self._lock.release()
 
-    def _client(self, vm_id: str) -> PersistentQmpClient:
+    @contextmanager
+    def _client(self, vm_id: str) -> Iterator[PersistentQmpClient]:
         client = self._clients.get(vm_id)
         path = self._sock_path_fn(vm_id)
         if client is None or client.sock_path != path:
             client = PersistentQmpClient(vm_id, path, lambda v, e, d: self.on_event and self.on_event(v, e, d))
             self._clients[vm_id] = client
-        return client
+        # Commands and a startup watcher may be waiting on the same connection.
+        # Keep it until the last user leaves, but never cache a missing monitor.
+        client.users += 1
+        try:
+            yield client
+        finally:
+            client.users -= 1
+            if not client.users and not client.connected and self._clients.get(vm_id) is client:
+                self._clients.pop(vm_id, None)
 
-    def _submit(self, coro_fn, timeout: float, deadline: float | None = None):
+    def _submit(self, coro_fn, deadline: float):
         loop = self._ensure_loop(deadline)
 
         async def runner():
-            if deadline is not None and time.monotonic() >= deadline:
+            if time.monotonic() >= deadline:
                 raise TimeoutError("QMP command deadline expired")
             return await coro_fn()
 
         future = asyncio.run_coroutine_threadsafe(runner(), loop)
         try:
-            return future.result(timeout if deadline is None else max(0, min(timeout, deadline - time.monotonic())))
+            return future.result(max(0, deadline - time.monotonic()))
         except TimeoutError:
             future.cancel()
             raise
@@ -239,36 +253,44 @@ class QmpEngine:
         deadline: float | None = None,
     ) -> dict[str, Any]:
         """Blocking QMP call (use from threads, e.g. via asyncio.to_thread)."""
-        # With a deadline, resolve the socket only inside the timed submission below.
-        if deadline is None:
-            path = self._sock_path_fn(vm_id)
-            if not os.path.exists(path):
-                return {"error": f"QMP monitor socket '{path}' not found."}
+        if not valid_vm_id(vm_id):
+            return {"error": "Invalid virtual machine id."}
+
+        # Both the caller and the writer must honor the shorter of the command
+        # budget and any overall emergency shutdown deadline.
+        until = time.monotonic() + timeout * 2 + 2
+        if deadline is not None:
+            until = min(until, deadline)
+
+        async def run_command():
+            # Resolve once, inside the deadline. The connection itself determines readiness.
+            with self._client(vm_id) as client:
+                return await client.execute(command, arguments, timeout, deadline=until)
+
         try:
-            if deadline is not None and time.monotonic() >= deadline:
+            if time.monotonic() >= until:
                 return {"error": "QMP command deadline expired"}
-            return self._submit(
-                lambda: self._client(vm_id).execute(command, arguments, timeout, deadline=deadline),
-                timeout * 2 + 2,
-                deadline,
-            )
+            return self._submit(run_command, until)
         except Exception as e:
             return {"error": f"QMP engine error: {e or e.__class__.__name__}"}
 
     def watch(self, vm_id: str, attempts: int = 20, interval: float = 0.25) -> None:
         """Connects in the background once QEMU has created its socket, so events flow."""
+        if not valid_vm_id(vm_id):
+            return
         loop = self._ensure_loop()
 
         async def connect_when_ready():
-            client = self._client(vm_id)
-            for _ in range(attempts):
-                if os.path.exists(client.sock_path):
+            with self._client(vm_id) as client:
+                for _ in range(attempts):
                     try:
                         await client.connect()
                         return
+                    except FileNotFoundError:
+                        await asyncio.sleep(interval)
                     except Exception:
                         ignored("backend.services.vm_engine.QmpEngine.watch.connect_when_ready")
-                await asyncio.sleep(interval)
+                        await asyncio.sleep(interval)
             logger.debug(f"[QMP-{vm_id}] monitor socket did not become ready for event watching")
 
         asyncio.run_coroutine_threadsafe(connect_when_ready(), loop)

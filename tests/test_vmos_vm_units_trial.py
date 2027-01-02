@@ -859,3 +859,75 @@ def test_emergency_shutdown_bounds_each_vm_lock_acquisition(shutdown, unit_machi
     else:
         assert result["still_running"] == (["vm1"] if blocked_at == "inventory" else ["Den"])
         assert unit_machine["pid_file"].exists() and machine["state"] == "running"
+
+
+def test_monitor_directory_change_after_shutdown_request_is_not_an_exit(tmp_path, monkeypatch):
+    import io
+
+    machine = {"id": "vm1", "state": "running"}
+    pid_file = tmp_path / "qemu.pid"
+    pid_file.write_text("4242")
+    entries = {"vm1": {"pid": 4242}}
+    original = "/run/kiboto-vms/vm1"
+    real_open = open
+
+    def inspect(path, *args, **kwargs):
+        if path == "/proc/4242/cmdline":
+            return io.BytesIO(
+                b"qemu-system-x86_64\x00-chardev\x00socket,id=qmp0,path=/run/kiboto-vms/vm1/vm1-qmp.sock,server=on,wait=off"
+                b"\x00-mon\x00chardev=qmp0,mode=control\x00"
+            )
+        return real_open(path, *args, **kwargs)
+
+    def request(*args, **kwargs):
+        monkeypatch.setattr(vm_unit, "vm_socket_dir", lambda vm_id: "/tmp")
+        return {"return": {}}
+
+    monkeypatch.setattr(vm_qemu, "open", inspect, raising=False)
+    monkeypatch.setattr(vm_unit, "vm_socket_dir", lambda vm_id: original)
+    monkeypatch.setattr(vm_store, "_RUNNING_QEMU_PROCS", entries)
+    monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: str(tmp_path / name))
+    monkeypatch.setattr(vm_qemu, "_signal", lambda *args: pytest.fail("identity uncertain"))
+    monkeypatch.setattr(vm_qemu, "_forget_process", lambda *args, **kw: None)
+    monkeypatch.setattr(vm_qemu, "_qmp_command", request)
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda **kw: [machine])
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, *args: machine.update(fields))
+    assert vm_qemu._pid_is_machine(4242, "vm1") is True
+    result = vm_qemu.shut_down_all(wait_secs=0.5, come_back=False)
+    assert result == {"shut_down": [], "turned_off": [], "still_running": ["vm1"]}
+    assert vm_qemu._pid_is_machine(4242, "vm1") is None
+    assert machine["state"] == "shutting_down" and pid_file.exists() and "vm1" in entries
+
+
+@pytest.mark.parametrize(
+    ("command", "identity"),
+    [
+        (b"/usr/bin/qemu-system-x86_64\0-qmp\0unix:/tmp/vm1-qmp.sock,server,nowait\0", True),
+        (
+            b"qemu-system-aarch64\0-chardev\0socket,id=qmp0,path=/tmp/vm1-qmp.sock,server=on,wait=off"
+            b"\0-mon\0chardev=qmp0,mode=control\0",
+            True,
+        ),
+        (
+            b"qemu-system-x86_64\0-chardev\0socket,id=qmp0,path=/tmp/vm1-qmp.sock,server=on,wait=off"
+            b"\0-serial\0chardev:qmp0\0",
+            None,
+        ),
+        (
+            b"qemu-system-x86_64\0-chardev\0socket,id=qmp0,path=/tmp/vm1-qmp.sock,server=off"
+            b"\0-mon\0chardev=qmp0,mode=control\0",
+            None,
+        ),
+        (b"qemu-system-x86_64\0-qmp\0unix:/tmp/vm1-qmp.sock,server=off\0", None),
+        (b"qemu-system-x86_64\0-drive\0/tmp/vm1-qmp.sock\0", None),
+        (b"other\0-qmp\0unix:/tmp/vm1-qmp.sock,server,nowait\0", None),
+        (b"other\0/tmp/vm1-qmp.sock\0", None),
+        (b"qemu-system-x86_64\0-qmp\0unix:/tmp/vm2-qmp.sock,server,nowait\0", False),
+    ],
+)
+def test_only_qemu_monitor_arguments_confirm_identity(monkeypatch, command, identity):
+    import io
+
+    monkeypatch.setattr(vm_qemu, "open", lambda *args: io.BytesIO(command), raising=False)
+    monkeypatch.setattr(vm_unit, "vm_socket_dir", lambda vm_id: "/run/kiboto-vms/vm1")
+    assert vm_qemu._pid_is_machine(4242, "vm1") is identity
