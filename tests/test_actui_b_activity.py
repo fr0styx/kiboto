@@ -192,13 +192,29 @@ def test_the_household_list_and_who_list_use_the_households_names(client):
     assert activity_api._display_names(set()) == {}
 
 
-def test_my_activity_names_the_people_of_each_reading_role(client):
+def test_my_activity_names_the_people_of_each_reading_role(client, monkeypatch):
+    # The endpoint lists at most six names. Other tests can leave earlier-sorting
+    # administrators in the session database, so scope the roster to this household.
+    from backend import users_db
+
+    list_users = users_db.list_users
+    monkeypatch.setattr(users_db, "list_users", lambda: [u for u in list_users() if u["username"] == "ab_den"])
     _signed_in("ab_den", role="superadmin", display="Den")
     headers, _u = _signed_in("ab_reader2")
     readers = {r["id"]: r for r in client.get("/api/activity/mine", headers=headers).json()["readers"]}
-    assert "Den" in readers["superadmin"]["people"]
+    assert readers["superadmin"]["people"] == ["Den"]
     options = client.get("/api/activity/options", headers=_signed_in("ab_view2", role="auditor")[0]).json()
     assert all("people" in r for r in options["readers"])
+
+
+def test_activity_reader_names_are_sorted_and_limited_to_six_active_members(monkeypatch):
+    from backend import users_db
+
+    members = [{"role_id": "superadmin", "display_name": name} for name in "GFEDCBA"]
+    members.append({"role_id": "superadmin", "display_name": "0", "status": "disabled"})
+    monkeypatch.setattr(users_db, "list_users", lambda: members)
+    readers = {r["id"]: r for r in activity_api.readers(with_people=True)}
+    assert readers["superadmin"]["people"] == list("ABCDEF")
 
 
 # ---- signed in now, the syslog copy
