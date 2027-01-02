@@ -985,3 +985,206 @@ def test_pending_revocation_cannot_share_its_group_with_another_install(apps, mo
     assert set(apps["pid"].clients) == {cid}
     fs.reconcile()
     assert fs.connect_app("nextcloud")["client_id"] != cid
+
+
+def _stub_access_routes(monkeypatch):
+    from backend.services import app_access, app_access_store
+
+    monkeypatch.setattr(app_access, "view", lambda target, *a: {"name": target, "problems": []})
+
+    def change(target, mode, who, *args):
+        app_access_store.share(target, who, {}, False, None)
+        return app_access.view(target)
+
+    monkeypatch.setattr(app_access, "change", change)
+
+
+def test_legacy_shared_client_binds_and_revokes_on_access_put_before_reconcile(client, auth_headers, apps, monkeypatch):
+    from backend.services import app_access_store
+
+    fs.enable()
+    app_access_store.share("immich-server", "everyone", {}, False, None)
+    fs.connect_app("immich")
+    pids = fs.config()["users"]
+    assert _members(apps) == sorted(pids.values())
+    data = fs.config()
+    data.pop("app_names", None)
+    data.pop("synced_members", None)
+    fs._save(data)
+    _stub_access_routes(monkeypatch)
+
+    before = client.get("/api/docker/apps/immich-server/access", headers=auth_headers)
+    assert before.status_code == 200 and before.json()["pocket_id_pending"]
+    assert [p["code"] for p in before.json()["problems"]] == ["pocket_id_pending"]
+    unrelated = client.get("/api/docker/apps/other/access", headers=auth_headers)
+    assert unrelated.status_code == 200 and not unrelated.json()["pocket_id_pending"]
+    assert unrelated.json()["problems"] == []
+
+    put = client.put(
+        "/api/docker/apps/immich-server/access", headers=auth_headers, json={"mode": "home", "who": "admins"}
+    )
+    assert put.status_code == 200
+    assert not put.json()["pocket_id_pending"] and put.json()["problems"] == []
+    assert fs.config()["app_names"]["immich"] == "immich-server"
+    assert _members(apps) == [pids["u2"]]
+
+
+def test_legacy_shared_client_reports_pending_while_pocket_id_offline(client, auth_headers, apps, monkeypatch):
+    from backend.services import app_access_store
+
+    fs.enable()
+    app_access_store.share("immich-server", "everyone", {}, False, None)
+    fs.connect_app("immich")
+    pids = fs.config()["users"]
+    data = fs.config()
+    data.pop("app_names", None)
+    data.pop("synced_members", None)
+    fs._save(data)
+    _stub_access_routes(monkeypatch)
+
+    def offline(*a, **kw):
+        raise urllib.error.URLError("offline")
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "_open", offline)
+        for reply in (
+            client.get("/api/docker/apps/immich-server/access", headers=auth_headers),
+            client.put(
+                "/api/docker/apps/immich-server/access", headers=auth_headers, json={"mode": "home", "who": "admins"}
+            ),
+        ):
+            assert reply.status_code == 200 and reply.json()["pocket_id_pending"]
+            assert [p["code"] for p in reply.json()["problems"]] == ["pocket_id_pending"]
+        assert not client.get("/api/docker/apps/other/access", headers=auth_headers).json()["pocket_id_pending"]
+
+        fs.reconcile()
+        fs.reconcile()
+        assert "immich" not in fs.config().get("app_names", {})
+        for reply in (
+            client.get("/api/docker/apps/immich-server/access", headers=auth_headers),
+            client.put(
+                "/api/docker/apps/immich-server/access", headers=auth_headers, json={"mode": "home", "who": "admins"}
+            ),
+        ):
+            assert reply.status_code == 200 and reply.json()["pocket_id_pending"]
+            assert [p["code"] for p in reply.json()["problems"]] == ["pocket_id_pending"]
+
+    fs.reconcile()
+    assert _members(apps) == [pids["u2"]]
+    after = client.get("/api/docker/apps/immich-server/access", headers=auth_headers)
+    assert after.status_code == 200 and not after.json()["pocket_id_pending"] and after.json()["problems"] == []
+
+
+def test_unconfirmed_legacy_shared_client_fails_closed_on_access_put_before_reconcile(
+    client, auth_headers, apps, monkeypatch
+):
+    from backend.services import app_access, app_access_store
+
+    fs.enable()
+    app_access_store.share("immich-server", "everyone", {}, False, None)
+    cid = fs.connect_app("immich")["client_id"]
+    pids = fs.config()["users"]
+    assert _members(apps) == sorted(pids.values())
+    data = fs.config()
+    data.pop("app_names", None)
+    data.pop("synced_members", None)
+    fs._save(data)
+    apps["pid"].clients[cid]["callbackURLs"] = ["https://other.example/auth/login"]
+    _stub_access_routes(monkeypatch)
+
+    put = client.put(
+        "/api/docker/apps/immich-server/access", headers=auth_headers, json={"mode": "home", "who": "everyone"}
+    )
+    assert put.status_code == 200
+    assert _members(apps) == [pids["u2"]]
+    assert "immich" not in fs.config().get("app_names", {})
+    for reply in (put, client.get("/api/docker/apps/immich-server/access", headers=auth_headers)):
+        assert reply.json()["pocket_id_pending"]
+        assert [p["code"] for p in reply.json()["problems"]] == ["pocket_id_pending"]
+
+    installs = [{"name": f"nextcloud-{n}", "url": f"https://{NAME}:1808{n}/"} for n in (1, 2)]
+    app_access._containers().extend(installs)
+    monkeypatch.setattr(fs, "_remote", lambda: {**REMOTE, "addresses": {"apps": installs}})
+    second = installs.pop()
+    app_access_store.share("nextcloud-1", {"mode": "some", "people": ["u1"]}, {}, False, None)
+    fs.connect_app("nextcloud")
+    assert _members(apps, "nextcloud") == sorted(pids.values())
+    data = fs.config()
+    data.get("app_names", {}).pop("nextcloud", None)
+    data.get("synced_members", {}).pop("nextcloud", None)
+    fs._save(data)
+    installs.append(second)
+
+    put_nc = client.put(
+        "/api/docker/apps/nextcloud-1/access",
+        headers=auth_headers,
+        json={"mode": "home", "who": {"mode": "some", "people": ["u1"]}},
+    )
+    assert put_nc.status_code == 200
+    assert _members(apps, "nextcloud") == [pids["u2"]]
+    assert "nextcloud" not in fs.config().get("app_names", {})
+    for reply in (
+        put_nc,
+        client.get("/api/docker/apps/nextcloud-1/access", headers=auth_headers),
+        client.get("/api/docker/apps/nextcloud-2/access", headers=auth_headers),
+    ):
+        assert reply.json()["pocket_id_pending"]
+        assert [p["code"] for p in reply.json()["problems"]] == ["pocket_id_pending"]
+    assert not client.get("/api/docker/apps/other/access", headers=auth_headers).json()["pocket_id_pending"]
+
+
+@pytest.mark.parametrize("legacy_mode", [fs.SHARED, fs.FAMILY])
+def test_unnamed_pending_delete_flags_candidate_without_bleeding(client, auth_headers, apps, monkeypatch, legacy_mode):
+    from backend.services import app_access
+
+    fs.enable()
+    cid = fs.connect_app("immich")["client_id"]
+    data = fs.config()
+    data.pop("app_names", None)
+    data["modes"]["immich"] = legacy_mode
+    fs._save(data)
+    _stub_access_routes(monkeypatch)
+
+    def offline(*a, **kw):
+        raise urllib.error.URLError("offline")
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "_open", offline)
+        fs.disconnect_app("immich")
+        assert fs.config()["pending_names"][cid] == ""
+        assert fs.app_pending("immich-server")
+        reply = client.get("/api/docker/apps/immich-server/access", headers=auth_headers)
+        assert reply.status_code == 200 and reply.json()["pocket_id_pending"]
+        assert [p["code"] for p in reply.json()["problems"]] == ["pocket_id_pending"]
+        for unrelated in ("nextcloud", "other", "kiboto-id", ""):
+            assert not fs.app_pending(unrelated)
+
+        apps["docker"]["servers"][0]["Names"] = ["/photos"]
+        assert fs.app_pending("photos")
+        apps["docker"]["servers"].clear()
+        app_access._containers().append(
+            {"name": "photos-stopped", "stack": "pictures", "image": "ghcr.io/immich-app/immich-server:release"}
+        )
+        app_access._containers().append({"name": "web", "stack": "immich", "primary_port": 32283})
+        assert fs.app_pending("photos-stopped") and fs.app_pending("web")
+
+    fs.reconcile()
+    assert not fs.app_pending("immich-server")
+    assert not client.get("/api/docker/apps/immich-server/access", headers=auth_headers).json()["pocket_id_pending"]
+
+
+def test_bound_pending_delete_stays_isolated_to_its_container(apps, monkeypatch):
+    home = {"name": "nextcloud-home", "url": f"https://{NAME}:18111/"}
+    monkeypatch.setattr(fs, "_remote", lambda: {**REMOTE, "addresses": {"apps": [home]}})
+    fs.enable()
+    fs.connect_app("nextcloud")
+
+    def offline(*a, **kw):
+        raise urllib.error.URLError("offline")
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "_open", offline)
+        fs.disconnect_app("nextcloud")
+        assert fs.app_pending("nextcloud-home")
+        assert not fs.app_pending("nextcloud-other")
+        assert not fs.app_pending("immich-server")

@@ -503,6 +503,10 @@ def _immich_proxy_port(url: str) -> int | None:
     return int(target[1]) if target and int(target[1]) <= 65535 else None
 
 
+def _image_name(raw: Any) -> str:
+    return str(raw or "").rsplit("/", 1)[-1].split("@")[0].split(":")[0]
+
+
 def _immich_owner(url: str) -> str:
     """Resolve the dedicated address against live Docker bindings, never cached names or stack labels."""
     from backend.services import app_access, app_access_store
@@ -529,7 +533,7 @@ def _immich_owner(url: str) -> str:
             continue
         if any(p.get("PrivatePort") != 2283 for p in bindings):
             return ""
-        image = str(row.get("Image") or "").rsplit("/", 1)[-1].split("@")[0].split(":")[0]
+        image = _image_name(row.get("Image"))
         name = str((row.get("Names") or [""])[0]).lstrip("/")
         if (
             image != "immich-server"
@@ -560,7 +564,7 @@ def _targets(remote: dict[str, Any], data: dict[str, Any]) -> dict[str, tuple[st
                 for app in addrs.get("apps") or []
                 if key in str(app.get("name") or "").lower() and app.get("url")
             }
-        if key in bound:
+        if bound.get(key):
             choices = {pair for pair in choices if pair[0] == bound[key]}
         if len(choices) == 1:
             targets[key] = choices.pop()
@@ -571,16 +575,18 @@ def _callbacks(key: str, url: str) -> list[str]:
     return [c if "://" in c else url + c for c in APPS[key]["callbacks"]]
 
 
-def _bind_existing(data: dict[str, Any]) -> None:
+def _bind_existing(data: dict[str, Any], name: str | None = None) -> None:
     """Migrate a shared client only when Pocket ID confirms the one available callback owner."""
     names = data.setdefault("app_names", {})
-    missing = [k for k in data["clients"] if k not in names and data["modes"].get(k) == SHARED]
+    missing = [
+        k for k in data["clients"] if not names.get(k) and data["modes"].get(k) == SHARED and _matches_app(k, "", name)
+    ]
     if not missing:
         return
     targets = _targets(_remote(), data)
     for key in missing:
-        name, url = targets.get(key, ("", ""))
-        if not name or not url.startswith("https://"):
+        target_name, url = targets.get(key, ("", ""))
+        if not target_name or not url.startswith("https://"):
             continue
         try:
             client = api("GET", f"/api/oidc/clients/{data['clients'][key]}")
@@ -595,7 +601,7 @@ def _bind_existing(data: dict[str, Any]) -> None:
             and all(isinstance(c, str) for c in registered)
             and sorted(registered) == sorted(_callbacks(key, url))
         ):
-            names[key] = name
+            names[key] = target_name
             _save(data)
 
 
@@ -759,25 +765,57 @@ def _follow(data: dict[str, Any], key: str, members: list[str]) -> None:
     data.setdefault("synced_members", {})[key] = members
 
 
+def _is_immich_live(name: str) -> bool:
+    code, live = _docker("GET", "/containers/json")
+    return (
+        code == 200
+        and isinstance(live, list)
+        and any(
+            _image_name(c.get("Image")) == "immich-server" and str((c.get("Names") or [""])[0]).lstrip("/") == name
+            for c in live
+        )
+    )
+
+
+def _is_candidate(key: str, name: str) -> bool:
+    from backend.services import app_access
+
+    if not name:
+        return False
+    row = next((r for r in app_access._containers() if r.get("name") == name), None)
+    if app_access.is_kiboto(row or {"name": name}):
+        return False
+    if key in name.lower():
+        return True
+    if row is not None and (
+        (row.get("stack") == key and row.get("primary_port"))
+        or (key == "immich" and _image_name(row.get("image")) == "immich-server")
+    ):
+        return True
+    return key == "immich" and _is_immich_live(name)
+
+
+def _matches_app(key: str, bound: str, name: str | None) -> bool:
+    return name is None or (bound == name if bound else _is_candidate(key, name))
+
+
 def _pending(data: dict[str, Any], name: str | None = None) -> set[str]:
     """Compare live permissions with the last completed writes, including edits before a restart."""
+    pending_names = data.get("pending_names", {})
     pending = {
         key
         for cid, key in data.get("pending_deletes", {}).items()
-        if name is None or data.get("pending_names", {}).get(cid) == name
+        if _matches_app(key, str(pending_names.get(cid) or ""), name)
     }
     if data.get("enabled"):
+        app_names = data.get("app_names", {})
         for key in data["clients"]:
-            current = data.get("app_names", {}).get(key, "")
-            if name is not None and current != name:
+            current = str(app_names.get(key) or "")
+            if not _matches_app(key, current, name):
                 continue
             shared = data.get("modes", {}).get(key) == SHARED
             if data.get("people_pending") or (
-                shared
-                and (
-                    key not in data.get("app_names", {})
-                    or data.get("synced_members", {}).get(key) != _members(data, current)
-                )
+                shared and (not current or data.get("synced_members", {}).get(key) != _members(data, current))
             ):
                 pending.add(key)
     return pending
@@ -790,12 +828,13 @@ def app_pending(name: str) -> bool:
 def _follow_apps(data: dict[str, Any], name: str | None = None, *, changed_only: bool = False) -> list[str]:
     done = []
     confirmed = data.setdefault("synced_members", {})
+    app_names = data.get("app_names", {})
     for key in data["clients"]:
         if data["modes"].get(key) != SHARED:
             continue
         # While the callback owner is unconfirmed, allow only administrators.
-        current = data.get("app_names", {}).get(key, "")
-        if name is not None and current != name:
+        current = str(app_names.get(key) or "")
+        if not _matches_app(key, current, name):
             continue
         members = _members(data, current)
         if data.get("people_pending"):
@@ -818,7 +857,7 @@ def _follow_apps(data: dict[str, Any], name: str | None = None, *, changed_only:
             logger.warning("[FamilySignIn] Pocket ID access for %s is still pending", key)
             continue
         _save(data)
-        if not data.get("people_pending"):
+        if current and not data.get("people_pending"):
             done.append(key)
     return done
 
@@ -830,6 +869,7 @@ def follow_shared_app(name: str) -> list[str]:
         if not data.get("enabled") or not data.get("api_key"):
             return []
         _mark(data)
+        _bind_existing(data, name)
         return _follow_apps(data, name)
 
 
