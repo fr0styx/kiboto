@@ -275,10 +275,26 @@ def test_a_kept_old_container_is_ended_with_its_way_back(monkeypatch):
     app_way_back.remember_way_back("jellyfin", [part])
     assert journal._notes() == {}
     journal.note("immich", backup_id="o")
-    monkeypatch.setattr(container_mutator, "docker_request", lambda *a, **k: (204, {}))
+    monkeypatch.setattr(container_mutator, "docker_request", lambda method, path: (200 if method == "GET" else 204, {}))
     monkeypatch.setattr("backend.services.docker_updates.mark_update_pending", lambda name: None, raising=False)
-    app_way_back.put_back([{"target_name": "immich", "old_id": "o", "new_id": "n", "backup_name": "immich.backup.1"}])
+    part = {"target_name": "immich", "old_id": "o", "new_id": "n", "backup_name": "immich.backup.1"}
+    assert app_way_back.put_back([part]) == []
     assert journal._notes() == {}
+
+
+@pytest.mark.parametrize("failed", ["GET", "DELETE", "POST"])
+def test_a_failed_put_back_keeps_its_recovery_note(monkeypatch, failed):
+    journal.note("immich", backup_id="old", new_id="new")
+    part = {"target_name": "immich", "old_id": "old", "new_id": "new"}
+
+    def request(method, path):
+        if method == failed:
+            return 503, {}
+        return (200 if method == "GET" else 204), {}
+
+    monkeypatch.setattr(container_mutator, "docker_request", request)
+    assert app_way_back.put_back([part]) == ["immich"]
+    assert journal.pending()["immich"]["backup_id"] == "old"
 
 
 def test_a_failed_safe_update_ends_its_note(monkeypatch):
@@ -762,3 +778,467 @@ def test_pending_apps_cannot_release_each_others_snapshot(monkeypatch, no_drops)
     _other_run(monkeypatch)
     assert settle.settle() == {} and set(journal.left()) == {"db", "web"}
     assert not docker.calls and not no_drops
+
+
+def test_same_run_cannot_overwrite_or_end_another_update():
+    journal.note("web", app="shop", update_id="first", backup_id="old-web")
+    with pytest.raises(RuntimeError):
+        journal.new_update_id("shop", ["db"])
+    with pytest.raises(RuntimeError):
+        journal.note("web", app="shop", update_id="second", guard={"kind": "none"})
+    journal.end("web")
+    assert journal._notes()["web"]["backup_id"] == "old-web"
+
+
+def test_same_run_conflict_before_copy_is_rejected(monkeypatch):
+    from backend.services import docker_updates, safe_update
+
+    monkeypatch.setattr(safe_update, "inspect", lambda name: _old(renamed=False))
+    monkeypatch.setattr(docker_updates, "check_database_jump", lambda *args: None)
+    copies = []
+
+    def copy(*args, **kwargs):
+        copies.append(1)
+        if len(copies) == 1:
+            with pytest.raises(RuntimeError, match="recovery"):
+                safe_update.update_container_safely("jellyfin")
+        return {"kind": "none"}
+
+    monkeypatch.setattr(safe_update, "guard_data", copy)
+    monkeypatch.setattr(docker_updates, "update_single_container", lambda *args: {})
+    safe_update.update_container_safely("old123456789abc")
+    assert copies == [1] and not journal._notes()
+    journal.new_update_id("jellyfin", ["jellyfin"])
+
+
+@pytest.mark.parametrize("sibling", [True, False])
+def test_restored_original_cannot_expire_after_publication(monkeypatch, no_drops, sibling):
+    old = _old()
+    docker = Docker(old)
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    parts = [{"target_name": "jellyfin", "old_id": old["Id"], "new_id": "missing"}]
+    if sibling:
+        parts.append({"target_name": "db", "old_id": "old-db", "new_id": "new-db"})
+    guard = {"kind": "backup", "backup_id": "archive"}
+    app_way_back.remember_way_back("stack", parts, guard=guard, update_id="one")
+    journal.note(
+        "jellyfin", app="stack", update_id="one", guard=guard, backup_id=old["Id"], new_id="missing", was_running=True
+    )
+    _other_run(monkeypatch)
+    assert settle.settle() == {"jellyfin": "renamed_back"}
+    assert not journal.left() and old["State"]["Running"] and not no_drops
+    assert app_way_back.kept_old_ids() == ({"old-db"} if sibling else set())
+    app_way_back.expire(now=2_000_000_000)
+    assert old["Id"] in docker.c
+
+
+@pytest.mark.parametrize("published", [True, False])
+def test_pending_original_survives_scheduled_cleanup(monkeypatch, no_drops, published):
+    old = _old()
+    docker = Docker(old, {"Id": "other", "Name": "/jellyfin"})
+
+    def request(method, path):
+        if path == f"/containers/{old['Id'][:12]}/json":
+            return docker(method, f"/containers/{old['Id']}/json")
+        if path == "/containers/json?all=1":
+            return 200, [{"Id": c["Id"], "Names": [c["Name"]], "State": "exited"} for c in docker.c.values()]
+        return docker(method, path)
+
+    monkeypatch.setattr(container_mutator, "docker_request", request)
+    if published:
+        app_way_back.remember_way_back(
+            "stack", [{"target_name": "jellyfin", "old_id": old["Id"], "new_id": "missing"}], update_id="one"
+        )
+    journal.note("jellyfin", app="stack", update_id="one", backup_id=old["Id"][:12], new_id="missing")
+    _other_run(monkeypatch)
+    assert settle.settle() == {}
+    assert app_way_back.expire(now=2_000_000_000) == []
+    assert old["Id"] in docker.c and not no_drops
+    assert settle.settle() == {} and "jellyfin" in journal.left()
+
+
+def test_id_update_publishes_under_the_replay_name(monkeypatch, no_drops):
+    from backend.services import docker_updates, safe_update
+
+    old = _old()
+    docker = Docker(old, {"Id": "new-id", "Name": "/jellyfin"})
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    monkeypatch.setattr(safe_update, "inspect", lambda name: _old(renamed=False))
+    monkeypatch.setattr(docker_updates, "check_database_jump", lambda *args: None)
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: {"kind": "backup", "backup_id": "archive"})
+
+    def apply(*args):
+        journal.note("jellyfin", backup_id=old["Id"], new_id="new-id")
+        return {"target_name": "jellyfin", "old_id": old["Id"], "new_id": "new-id"}
+
+    monkeypatch.setattr(docker_updates, "update_single_container", apply)
+    with monkeypatch.context() as patch:
+        patch.setattr(journal, "end", lambda *a: None)
+        safe_update.update_container_safely(old["Id"])
+    _other_run(monkeypatch)
+    assert settle.settle() == {"jellyfin": "way_back"}
+    assert not journal.left() and not no_drops
+    assert set(app_way_back.read_json(app_way_back.WAY_BACK_FILE)) == {"jellyfin"}
+
+
+@pytest.mark.parametrize(
+    "uid,guard", [("", None), ("one", {"kind": "none"}), ("one", {"kind": "backup", "backup_id": "archive"})]
+)
+def test_replay_detaches_legacy_id_keyed_record(monkeypatch, no_drops, uid, guard):
+    old = _old()
+    docker = Docker(old)
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    part = {"target_name": "jellyfin", "old_id": old["Id"][:12], "new_id": "missing"}
+    journal.note(
+        "jellyfin", app="jellyfin", update_id=uid, guard=guard, backup_id=old["Id"], new_id="missing", was_running=True
+    )
+    _other_run(monkeypatch)
+    app_way_back.remember_way_back(old["Id"], [part], guard=guard, update_id=uid)
+    assert settle.settle() == {"jellyfin": "renamed_back"}
+    assert not journal.left() and not app_way_back.kept_old_ids() and not no_drops
+    assert app_way_back.expire(now=2_000_000_000) == []
+
+
+def test_prune_protects_stopped_original_before_rename(monkeypatch):
+    listed = [{"Id": "a" * 64, "Names": ["/jellyfin"], "State": "exited"}]
+    journal.note("jellyfin", backup_id="a" * 12)
+    _other_run(monkeypatch)
+
+    def docker(method, path, **kw):
+        assert method == "GET"
+        return 200, listed
+
+    monkeypatch.setattr(docker_cleanup, "_docker_request", docker)
+    monkeypatch.setattr(docker_cleanup, "is_self_container", lambda cid, name: False)
+    assert docker_cleanup.prune_stopped_containers() == ([], 0)
+
+
+def test_go_back_and_initial_copy_are_mutually_exclusive(monkeypatch):
+    part = {"target_name": "jellyfin", "old_id": "a" * 12, "new_id": "b" * 12}
+    app_way_back.remember_way_back("stack", [part])
+
+    def go(parts):
+        with pytest.raises(RuntimeError, match="recovery"):
+            journal.new_update_id("jellyfin", ["jellyfin"])
+        return ["jellyfin"]
+
+    monkeypatch.setattr(app_way_back, "put_back", go)
+    with journal.transaction("jellyfin", ["jellyfin"]):
+        with pytest.raises(ValueError, match="recovery"):
+            app_way_back.go_back("stack")
+    assert app_way_back.go_back("stack")["stuck"] == ["jellyfin"]
+
+
+def test_standalone_edit_with_kept_backup_has_a_private_owner_and_finishes(monkeypatch):
+    from tests.test_container_mutator import MOCK_INSPECT_DATA
+
+    seen = []
+    answers = iter([(204, {}), (204, {}), (201, {"Id": "newid999fullid"}), (204, {})])
+
+    def docker(method, path, **kw):
+        seen.append(journal._notes()["jellyfin"]["update_id"])
+        with pytest.raises(RuntimeError, match="recovery"):
+            journal.new_update_id("jellyfin", ["jellyfin"])
+        return next(answers)
+
+    monkeypatch.setattr(container_mutator, "fetch_container_raw_inspect", lambda cid: MOCK_INSPECT_DATA)
+    monkeypatch.setattr(container_mutator, "check_port_available", lambda *a, **k: True)
+    monkeypatch.setattr(container_mutator, "_docker_request", docker)
+    result = container_mutator.recreate_container("jellyfin", keep_backup=True)
+    assert result["retained_backup"] and seen[0] and len(set(seen)) == 1
+    assert not journal.pending()
+    journal.new_update_id("jellyfin", ["jellyfin"])
+
+
+def test_legacy_retry_after_unreachable_docker(monkeypatch, no_drops):
+    old = _old()
+    docker = Docker(old, answer=503)
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    journal.note("jellyfin", backup_id=old["Id"], new_id="missing", was_running=True)
+    _other_run(monkeypatch)
+    part = {"target_name": "jellyfin", "old_id": old["Id"][:12], "new_id": "missing"}
+    app_way_back.remember_way_back(old["Id"], [part])
+    assert settle.settle() == {} and journal.left()
+    docker.answer = 200
+    assert settle.settle() == {"jellyfin": "renamed_back"}
+    assert not journal.left() and not app_way_back.kept_old_ids()
+
+
+def test_cleanup_compares_the_inspected_record_before_forgetting(monkeypatch, no_drops):
+    part = {"target_name": "jellyfin", "old_id": "a" * 12, "new_id": "b" * 12}
+    app_way_back.remember_way_back("jellyfin", [part])
+
+    def changed():
+        app_way_back.remember_way_back("jellyfin", [{**part, "old_id": "b" * 12, "new_id": "c" * 12}])
+        return set()
+
+    monkeypatch.setattr(app_way_back, "_containers_here", changed)
+    monkeypatch.setattr(container_mutator, "docker_request", Docker())
+    app_way_back.way_back()
+    assert app_way_back.kept_old_ids() == {"b" * 12}
+
+
+def test_prune_rechecks_after_publication(monkeypatch):
+    def docker(method, path, **kw):
+        assert method == "GET"
+        return 200, [{"Id": "a" * 64, "Names": ["/jellyfin"], "State": "exited"}]
+
+    def publish(cid, name):
+        app_way_back.remember_way_back(
+            "jellyfin", [{"target_name": "jellyfin", "old_id": "a" * 12, "new_id": "b" * 12}]
+        )
+        return False
+
+    monkeypatch.setattr(docker_cleanup, "_docker_request", docker)
+    monkeypatch.setattr(docker_cleanup, "is_self_container", publish)
+    assert docker_cleanup.prune_stopped_containers() == ([], 0)
+
+
+@pytest.mark.parametrize("name", ["jellyfin.backup.1800000000", "moved"])
+def test_renamed_original_cannot_be_recreated_by_id_or_backup_name(monkeypatch, name):
+    from tests.test_container_mutator import MOCK_INSPECT_DATA
+
+    info = {**MOCK_INSPECT_DATA, "Name": "/" + name}
+    journal.note("jellyfin", backup_name="jellyfin.backup.1800000000", backup_id=info["Id"][:12])
+    monkeypatch.setattr(container_mutator, "fetch_container_raw_inspect", lambda cid: info)
+    monkeypatch.setattr(container_mutator, "check_port_available", lambda *a, **k: True)
+    monkeypatch.setattr(container_mutator, "_docker_request", lambda *a, **k: pytest.fail("touched original"))
+    with pytest.raises(RuntimeError, match="recovery"):
+        container_mutator.recreate_container(info["Id"])
+
+
+def test_update_by_id_cannot_take_a_pending_renamed_original(monkeypatch):
+    from backend.services import docker_updates, safe_update
+
+    old = _old("moved", renamed=False)
+    journal.note("jellyfin", backup_id=old["Id"][:12])
+    monkeypatch.setattr(safe_update, "inspect", lambda name: old)
+    monkeypatch.setattr(docker_updates, "check_database_jump", lambda *args: None)
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: pytest.fail("started another copy"))
+    with pytest.raises(RuntimeError, match="recovery"):
+        safe_update.update_container_safely(old["Id"])
+
+
+@pytest.mark.parametrize("change", ["published", "name", "id"])
+def test_edit_rechecks_after_preparation(monkeypatch, change):
+    from tests.test_container_mutator import MOCK_INSPECT_DATA
+
+    first = dict(MOCK_INSPECT_DATA)
+    latest = dict(first)
+    monkeypatch.setattr(container_mutator, "fetch_container_raw_inspect", lambda cid: dict(latest))
+    monkeypatch.setattr(container_mutator, "check_port_available", lambda *a, **k: True)
+    monkeypatch.setattr(container_mutator, "_docker_request", lambda *a, **k: pytest.fail("touched stale container"))
+
+    def prepare(bodies):
+        if change == "published":
+            app_way_back.remember_way_back(
+                "app", [{"target_name": "app", "old_id": first["Id"][:12], "new_id": "other"}]
+            )
+        elif change == "name":
+            latest["Name"] = "/moved"
+        else:
+            latest["Id"] = "b" * 64
+
+    with pytest.raises(RuntimeError):
+        container_mutator.recreate_container(first["Id"], mounts_check=prepare)
+    assert not journal.pending()
+
+
+@pytest.mark.parametrize("stack", [False, True])
+def test_changed_id_does_not_restore_data_over_another_container(monkeypatch, stack):
+    from backend.services import docker_updates, safe_update, whole_app
+
+    info = _old(renamed=False)
+
+    def changed(*a, **kw):
+        info["Id"] = "different"
+        raise RuntimeError("changed during preparation")
+
+    def forbidden(*a, **kw):
+        pytest.fail("changed another container")
+
+    monkeypatch.setattr(safe_update, "inspect", lambda name: dict(info))
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: {"kind": "none"})
+    monkeypatch.setattr(safe_update, "restore_data", forbidden)
+    monkeypatch.setattr(container_mutator, "_docker_request", forbidden)
+    monkeypatch.setattr(container_mutator, "docker_request", forbidden)
+    monkeypatch.setattr(docker_updates, "check_database_jump", lambda *a: None)
+    monkeypatch.setattr(docker_updates, "pull_app_images", lambda *a: {})
+    monkeypatch.setattr(docker_updates, "update_single_container", changed)
+    if stack:
+        result = whole_app.run_app_update("job", "stack", ["jellyfin"])
+        assert result["outcome"] == "failed" and "changed during preparation" in result["error"]
+    else:
+        with pytest.raises(RuntimeError, match="changed during preparation"):
+            safe_update.update_container_safely("jellyfin")
+
+
+@pytest.mark.parametrize("operation", ["edit", "prune"])
+@pytest.mark.parametrize("content", [b"not json", b'{"app":{"parts":[{}]}}'])
+def test_invalid_saved_record_prevents_deletion(monkeypatch, operation, content):
+    from pathlib import Path
+
+    from tests.test_container_mutator import MOCK_INSPECT_DATA
+
+    path = Path(app_way_back.WAY_BACK_FILE)
+    path.write_bytes(content)
+
+    def docker(method, path, **kw):
+        assert method == "GET"
+        return 200, [{"Id": MOCK_INSPECT_DATA["Id"], "Names": ["/jellyfin"], "State": "exited"}]
+
+    monkeypatch.setattr(container_mutator, "fetch_container_raw_inspect", lambda cid: MOCK_INSPECT_DATA)
+    monkeypatch.setattr(container_mutator, "check_port_available", lambda *a, **kw: True)
+    monkeypatch.setattr(container_mutator, "_docker_request", docker)
+    monkeypatch.setattr(docker_cleanup, "_docker_request", docker)
+    monkeypatch.setattr(docker_cleanup, "is_self_container", lambda *a: False)
+    with pytest.raises(RuntimeError, match="saved"):
+        if operation == "edit":
+            container_mutator.recreate_container("jellyfin")
+        else:
+            docker_cleanup.prune_stopped_containers()
+    assert path.read_bytes() == content
+
+
+@pytest.mark.parametrize("failure", ["remove", "rename", "restart"])
+def test_unconfirmed_automatic_rollback_keeps_note_and_snapshot(monkeypatch, no_drops, failure):
+    from backend.services import docker_updates, safe_update
+    from tests.test_container_mutator import MOCK_INSPECT_DATA
+
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    responses = iter(
+        [
+            (204, {}),
+            (204, {}),
+            (201, {"Id": "new-id"}),
+            (204, {}),
+            (409 if failure == "remove" else 204, {}),
+            (409 if failure == "rename" else 204, {}),
+            (500, {}),
+        ]
+    )
+    calls = []
+
+    def request(method, path, **kw):
+        calls.append(path)
+        return next(responses)
+
+    monkeypatch.setattr(container_mutator, "_docker_request", request)
+    monkeypatch.setattr(
+        container_mutator, "_verify_live", lambda *a: (_ for _ in ()).throw(RuntimeError("health check failed"))
+    )
+    monkeypatch.setattr(container_mutator, "fetch_container_raw_inspect", lambda cid: MOCK_INSPECT_DATA)
+    monkeypatch.setattr(container_mutator, "check_port_available", lambda *a, **kw: True)
+    monkeypatch.setattr(safe_update, "inspect", lambda name: MOCK_INSPECT_DATA)
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: guard)
+    monkeypatch.setattr(safe_update, "restore_data", lambda *a: pytest.fail("restored live data"))
+    monkeypatch.setattr(safe_update, "drop_guard", lambda *a: pytest.fail("lost recovery copy"))
+    monkeypatch.setattr(
+        safe_update, "settle", lambda app, g, back: pytest.fail("lost recovery copy") if back else "before"
+    )
+    monkeypatch.setattr(docker_updates, "check_database_jump", lambda *a: None)
+    monkeypatch.setattr(
+        docker_updates,
+        "update_single_container",
+        lambda name, *a: container_mutator.recreate_container(name, keep_backup=True, grace_period_seconds=1),
+    )
+    with pytest.raises(RuntimeError, match="recovery"):
+        safe_update.update_container_safely("jellyfin")
+    assert len(calls) == {"remove": 5, "rename": 6, "restart": 7}[failure]
+    assert journal.pending()["jellyfin"]["guard"] == guard and not no_drops
+
+
+@pytest.mark.parametrize("admin", [False, True])
+def test_later_part_changes_identity_keeps_shared_copy(monkeypatch, admin):
+    from backend.services import docker_updates, safe_update, whole_app
+
+    live = {"db": "original-db", "web": "original-web"}
+    retained = []
+
+    def update(name, **kw):
+        if name == "db":
+            return {"target_name": name, "old_id": "original-db", "new_id": "new-db"}
+        live[name] = "unrelated"
+        if admin:
+            raise container_mutator.ElevationNeeded(["mount"])
+        raise RuntimeError("identity changed")
+
+    monkeypatch.setattr(safe_update, "inspect", lambda name: {"Id": live[name], "Name": "/" + name})
+    monkeypatch.setattr(docker_updates, "pull_app_images", lambda *a: {})
+    monkeypatch.setattr(docker_updates, "update_single_container", update)
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: {"kind": "backup", "backup_id": "shared"})
+    monkeypatch.setattr(safe_update, "settle", lambda app, g, back: retained.append(not back) or "shared")
+    monkeypatch.setattr(safe_update, "restore_data", lambda *a: pytest.fail("overwrote the unrelated app"))
+    monkeypatch.setattr(whole_app, "put_back", lambda done: [])
+    out = whole_app.run_app_update("job", "stack", ["db", "web"])
+    assert retained == [True]
+    assert ("administrator" if admin else "identity changed") in out["error"]
+
+
+@pytest.mark.parametrize("refused", ["delete", "rename", "start"])
+def test_failed_stack_health_rollback_keeps_failing_part(monkeypatch, refused):
+    from backend.services import docker_updates, safe_update, whole_app
+
+    guard = {"kind": "backup", "backup_id": "archive"}
+    retained = []
+
+    def update(name, **kw):
+        journal.note(name, backup_id="original-db", new_id="new-db", was_running=True)
+        return {"target_name": name, "old_id": "original-db", "new_id": "new-db", "was_running": True}
+
+    def docker(method, path):
+        if method == "GET":
+            return 200, {"Id": "original-db"}
+        operation = "delete" if method == "DELETE" else "start" if path.endswith("/start") else "rename"
+        return (409 if operation == refused else 204), {}
+
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    monkeypatch.setattr(safe_update, "inspect", lambda name: {"Id": "original-db", "Name": "/db"})
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: guard)
+    monkeypatch.setattr(safe_update, "settle", lambda app, g, back: retained.append(not back) or "archive")
+    monkeypatch.setattr(safe_update, "restore_data", lambda *a: pytest.fail("unsafe data restore"))
+    monkeypatch.setattr(safe_update, "wait_for_parts", lambda *a: ("db", "unhealthy"))
+    monkeypatch.setattr(safe_update, "log_tail", lambda *a: "")
+    monkeypatch.setattr(docker_updates, "pull_app_images", lambda *a: {})
+    monkeypatch.setattr(docker_updates, "update_single_container", update)
+    out = whole_app.run_app_update("job", "stack", ["db"])
+    assert out["error_id"] == "jobs.e.app_update_stuck"
+    assert journal.pending()["db"]["guard"] == guard and retained == [True]
+
+
+@pytest.mark.parametrize("interrupt", [KeyboardInterrupt, SystemExit])
+def test_interruption_after_rename_preserves_note_and_snapshot(monkeypatch, interrupt):
+    from backend.services import docker_updates, safe_update
+    from tests.test_container_mutator import MOCK_INSPECT_DATA
+
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    dropped = []
+    renamed = False
+
+    def request(method, path, **kw):
+        nonlocal renamed
+        if "/rename?" in path:
+            renamed = True
+        if "/create?" in path:
+            assert renamed
+            raise interrupt()
+        return 204, {}
+
+    monkeypatch.setattr(container_mutator, "_docker_request", request)
+    monkeypatch.setattr(container_mutator, "fetch_container_raw_inspect", lambda cid: MOCK_INSPECT_DATA)
+    monkeypatch.setattr(container_mutator, "check_port_available", lambda *a, **kw: True)
+    monkeypatch.setattr(safe_update, "inspect", lambda name: {} if renamed else MOCK_INSPECT_DATA)
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **kw: guard)
+    monkeypatch.setattr(safe_update, "drop_guard", dropped.append)
+    monkeypatch.setattr(docker_updates, "check_database_jump", lambda *a: None)
+    monkeypatch.setattr(
+        docker_updates,
+        "update_single_container",
+        lambda name, *a: container_mutator.recreate_container(name, keep_backup=True),
+    )
+    with pytest.raises(interrupt):
+        safe_update.update_container_safely("jellyfin")
+    _other_run(monkeypatch)
+    assert renamed and not dropped
+    assert journal.left()["jellyfin"]["guard"] == guard
+    assert journal.left()["jellyfin"]["backup_id"] == MOCK_INSPECT_DATA["Id"]

@@ -138,13 +138,16 @@ def _update_identity(notes: dict[str, dict[str, Any]]) -> tuple[str, dict[str, A
 def _settle_app(app: str, notes: dict[str, dict[str, Any]]) -> dict[str, str]:
     """Decide once for all siblings. A failed inspection leaves every note for the retry."""
     from backend.services.app_data_guard import drop_guard
-    from backend.services.app_way_back import recovery, remember_way_back
+    from backend.services.app_way_back import forget_restored, recovery, remember_way_back
 
     update_id, guard = _update_identity(notes)
     recovered_at = min(float(note.get("at") or 0) for note in notes.values())
-    with recovery(app, guard, update_id, recovered_at) as saved:
+    with recovery(app, guard, update_id, recovered_at, notes) as saved:
+        targets = {str(n.get("target_name") or name): n for name, n in notes.items()}
+        if len(targets) != len(notes):
+            raise NoAnswer("Several parts claim the same container")
         for part in (saved or {}).get("parts") or []:
-            sibling = notes.get(part["target_name"])
+            sibling = targets.get(part["target_name"])
             if sibling is not None:
                 _confirmed_id(sibling.get("backup_id"), part.get("old_id"))
                 _confirmed_id(sibling.get("new_id"), part.get("new_id"))
@@ -153,6 +156,13 @@ def _settle_app(app: str, notes: dict[str, dict[str, Any]]) -> dict[str, str]:
         parts = [part for part in results.values() if isinstance(part, dict)]
         for action in actions:
             action()
+        restored = {
+            str(notes[name].get("target_name") or name)
+            for name, result in results.items()
+            if result in ("started", "renamed_back")
+        }
+        if saved and restored:
+            forget_restored(app, saved, restored)
         if parts:
             remember_way_back(
                 app,

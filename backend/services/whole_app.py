@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+from contextlib import ExitStack
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -135,6 +136,7 @@ def _tell_not_updated(
             detail_id="jobs.d.app_going_back",
             detail_params={"update_app": stack},
         )
+    stuck: list[str] = []
     if done:
         stuck = put_back(done)
         if stuck:
@@ -144,8 +146,9 @@ def _tell_not_updated(
             error += " The parts already updated went back to their old versions."
             key = "app_update_back"
     guard = data.get("guard") or {}
-    back = True  # nothing of the new version ran: the copy made before is not needed
-    if done or data.get("touched"):
+    # The data copy covers the whole stack, even if only one part ran.
+    back = not stuck and not data.get("retain")
+    if back and (done or data.get("touched")):
         names = [str(r.get("target_name") or "") for r in done if r.get("target_name")] or [name]
         back = safe_update.restore_data(guard, names)
         if back:
@@ -177,50 +180,52 @@ def run_app_update(
 
     steps = AppSteps(bar or Bar(job_id).part(0))
     steps.copying()
-    try:
-        update_id = app_update_journal.new_update_id(stack, parts)
-        inspects = _inspects(parts)
-        guard = safe_update.guard_data(stack, inspects, stack=stack, progress=steps.meter)
-    except _FAILS as e:
-        # There is no journal for this update until the first part is applied.
-        return _before_apply_failed(job_id, stack, f"a copy of it could not be made first ({e})", {})
-    done: list[dict[str, Any]] = []
-    steps.begin(parts)
-    try:
-        prepared = pull_app_images(parts, inspects, database_ok, steps.download)
-    except _FAILS as e:
-        return _before_apply_failed(job_id, stack, str(e), guard)
-    confirmed = {"database_ok": True} if database_ok else {}  # a database's major jump, confirmed
-    said = STEP.set(steps.step)  # each part's own steps on the job's bar
-    try:
-        failed = _update_parts(job_id, stack, parts, steps, guard, done, confirmed, prepared, update_id)
-    finally:
-        STEP.reset(said)
-    if failed:
-        return failed
-    running = {
-        name: str(res.get("new_id") or res.get("target_name"))
-        for name, res in zip(parts, done, strict=True)
-        if res.get("was_running")
-    }
-    if running:
-        for name in running:
-            steps.verifying(name)
-        steps.checking()
-        failed_part = safe_update.wait_for_parts(running, steps.checks)
-        if failed_part:
-            name, why = failed_part
-            steps.restoring()
-            log = safe_update.log_tail(running[name])
-            return _failed(job_id, stack, name, why, done, {"guard": guard, "log": log}, "rolled_back")
-    app_way_back.remember_way_back(stack, done, str(guard.get("backup_id") or ""), guard=guard, update_id=update_id)
-    add_event(
-        "success",
-        "App updated",
-        f"{stack}: {', '.join(parts)}.",
-        event_text("app_updated", app=stack, parts=", ".join(parts)),
-    )
-    return {"outcome": "updated", "parts": parts, "data_kept": guard.get("kind")}
+    with ExitStack() as scope:
+        try:
+            inspects = _inspects(parts)
+            identities = [*parts, *(str(info["Id"]) for info in inspects)]
+            update_id = scope.enter_context(app_update_journal.transaction(stack, identities))
+            guard = safe_update.guard_data(stack, inspects, stack=stack, progress=steps.meter)
+        except _FAILS as e:
+            # There is no journal for this update until the first part is applied.
+            return _before_apply_failed(job_id, stack, f"a copy of it could not be made first ({e})", {})
+        done: list[dict[str, Any]] = []
+        steps.begin(parts)
+        try:
+            prepared = pull_app_images(parts, inspects, database_ok, steps.download)
+        except _FAILS as e:
+            return _before_apply_failed(job_id, stack, str(e), guard)
+        confirmed = {"database_ok": True} if database_ok else {}  # a database's major jump, confirmed
+        said = STEP.set(steps.step)  # each part's own steps on the job's bar
+        try:
+            failed = _update_parts(job_id, stack, parts, steps, guard, done, confirmed, prepared, update_id, inspects)
+        finally:
+            STEP.reset(said)
+        if failed:
+            return failed
+        running = {
+            name: str(res.get("new_id") or res.get("target_name"))
+            for name, res in zip(parts, done, strict=True)
+            if res.get("was_running")
+        }
+        if running:
+            for name in running:
+                steps.verifying(name)
+            steps.checking()
+            failed_part = safe_update.wait_for_parts(running, steps.checks)
+            if failed_part:
+                name, why = failed_part
+                steps.restoring()
+                log = safe_update.log_tail(running[name])
+                return _failed(job_id, stack, name, why, done, {"guard": guard, "log": log}, "rolled_back")
+        app_way_back.remember_way_back(stack, done, str(guard.get("backup_id") or ""), guard=guard, update_id=update_id)
+        add_event(
+            "success",
+            "App updated",
+            f"{stack}: {', '.join(parts)}.",
+            event_text("app_updated", app=stack, parts=", ".join(parts)),
+        )
+        return {"outcome": "updated", "parts": parts, "data_kept": guard.get("kind")}
 
 
 def _update_parts(
@@ -233,6 +238,7 @@ def _update_parts(
     confirmed: dict[str, bool],
     prepared: dict[str, tuple[str, str, str]],
     update_id: str,
+    inspects: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
     """Each part's new version, one after the other (into `done`); what _failed says when one fails."""
     from backend.services import app_update_journal, safe_update
@@ -249,14 +255,22 @@ def _update_parts(
                 options["prepared"] = prepared[name]
             done.append(update_single_container(name, keep_backup=True, **options) or {})
             steps.applied(name, bool(done[-1].get("was_running")))
-        except admin_needed_errors():
-            # the thread used to die here: the job stayed "running" and the parts already
-            # updated stayed on their new versions
-            why = "it has full control of the machine, so an administrator must update it"
-            return _failed(job_id, stack, name, why, done, {"guard": guard})
-        except _FAILS as e:
-            data = {"guard": guard, "touched": safe_update.touched(name, before)}
-            return _failed(job_id, stack, name, str(e).rstrip("."), done, data)
+        except _FAILS + admin_needed_errors() as e:
+            admin = isinstance(e, admin_needed_errors())
+            why = (
+                "it has full control of the machine, so an administrator must update it"
+                if admin
+                else str(e).rstrip(".")
+            )
+            pending = isinstance(e, app_update_journal.RecoveryPending)
+            changed = safe_update.started_mark(name)[0] != inspects[i]["Id"]
+            data = {
+                "guard": guard,
+                "pending": pending,
+                "retain": pending or (bool(done) and changed),
+                "touched": not (admin or pending or changed) and safe_update.touched(name, before),
+            }
+            return _failed(job_id, stack, name, why, done, data)
     return None
 
 
@@ -271,7 +285,9 @@ def _failed(
 ) -> dict[str, Any]:
     from backend.services import app_update_journal
 
-    app_update_journal.end(name)  # the parts done are put back (put_back), this one never ran
+    # put_back acknowledges each applied part only after its original is back.
+    if not data.get("pending") and all(part.get("target_name") != name for part in done):
+        app_update_journal.end(name)
     error, key, params = _tell_not_updated(job_id, stack, name, reason, done, data)
     went_back = outcome or ("rolled_back" if done or data.get("touched") else "failed")
     return {"outcome": went_back, "error": error, "error_id": f"jobs.e.{key}", "error_params": params}

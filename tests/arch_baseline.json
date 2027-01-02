@@ -252,7 +252,7 @@
   "backend.services.chat_web_tools": 1,
   "backend.services.compose_synthesizer": 1,
   "backend.services.console_proxy": 1,
-  "backend.services.container_mutator": 7,
+  "backend.services.container_mutator": 4,
   "backend.services.copy_engine": 9,
   "backend.services.data_permissions": 1,
   "backend.services.docker_cleanup": 14,

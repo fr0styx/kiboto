@@ -13,12 +13,12 @@ import logging
 import os
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from typing import Any
 
-from backend.config import DATA_DIR
 from backend.fsutil import atomic_write_json, json_locked, locked_json, read_json
 from backend.services.app_center_prefs import keep_days
+from backend.services.app_update_journal import WAY_BACK_FILE, saved_ids
 from backend.services.way_back_names import KEPT
 
 logger = logging.getLogger(__name__)
@@ -27,7 +27,6 @@ WAY_BACK_DAYS = 7
 _KEPT = KEPT  # the kept copy's name (way_back_names)
 
 
-WAY_BACK_FILE = os.path.join(DATA_DIR, "app_way_back.json")
 _FAILS = (ValueError, OSError, RuntimeError, KeyError, TypeError)
 
 
@@ -46,7 +45,9 @@ def put_back(done: list[dict[str, Any]]) -> list[str]:
             st, _ = docker_request("GET", f"/containers/{res['old_id']}/json")
             if st != 200:
                 raise RuntimeError("its old container is gone" if st == 404 else f"its old container answered {st}")
-            docker_request("DELETE", f"/containers/{res['new_id']}?v=false&force=true")
+            st, _ = docker_request("DELETE", f"/containers/{res['new_id']}?v=false&force=true")
+            if st not in (204, 404):
+                raise RuntimeError(f"removing the replacement answered {st}")
             st, _ = docker_request("POST", f"/containers/{res['old_id']}/rename?name={name}")
             if st != 204:
                 raise RuntimeError(f"rename answered {st}")
@@ -59,8 +60,8 @@ def put_back(done: list[dict[str, Any]]) -> list[str]:
             stuck.append(name)
     from backend.services import app_update_journal
 
-    # put back, or left as it is with the reason logged: either way not an update cut off
-    app_update_journal.end(*[str(r.get("target_name") or "") for r in done])
+    # A failed part still needs its recovery note.
+    app_update_journal.end(*[str(r.get("target_name") or "") for r in done if r.get("target_name") not in stuck])
     return stuck
 
 
@@ -144,15 +145,77 @@ def _shared_update(
 
 @contextmanager
 def recovery(
-    app: str, guard: dict[str, Any] | None, update_id: str, recovered_at: float
+    app: str, guard: dict[str, Any] | None, update_id: str, recovered_at: float, notes: dict[str, dict[str, Any]]
 ) -> Iterator[dict[str, Any] | None]:
     """Keep the saved record stable from preflight through Docker changes and publication."""
     with locked_json(WAY_BACK_FILE):
         records = read_json(WAY_BACK_FILE) if os.path.exists(WAY_BACK_FILE) else {}
         if not isinstance(records, dict):
             raise RuntimeError("Could not check the saved ways back.")
+        # Earlier single-container updates could publish under the supplied ID.
+        # Only attach a record whose target and both container IDs match this note.
+        aliases = [
+            key
+            for key, record in records.items()
+            if key != app
+            and isinstance(record, dict)
+            and any(
+                _here(str(part.get("old_id") or ""), {str(n.get("backup_id") or "")})
+                for part in record.get("parts") or []
+                for n in notes.values()
+            )
+        ]
+        # A legacy publication without a transaction ID or copy can also be
+        # encountered after a previous recovery migrated its key and then stopped.
+        current = records.get(app)
+        if not update_id and not copy_ids(guard) and isinstance(current, dict) and list(notes) == [app]:
+            if any(
+                _here(str(p.get("old_id") or ""), {str(notes[app].get("backup_id") or "")})
+                for p in current.get("parts") or []
+            ):
+                aliases.append(app)
+        if aliases:
+            if len(aliases) != 1 or (app in records and aliases[0] != app) or list(notes) != [app]:
+                raise RuntimeError("Conflicting saved originals.")
+            alias = aliases[0]
+            old = records[alias]
+            note = notes[app]
+            parts = old.get("parts") or []
+            old_id = str(note.get("backup_id") or "")
+            if (
+                len(parts) != 1
+                or (alias != app and not _here(alias, {old_id}))
+                or parts[0].get("target_name") != app
+                or (old.get("update_id") or "") != update_id
+                or copy_ids(old.get("data_guard"), old.get("backup_id") or "") != copy_ids(guard)
+            ):
+                raise RuntimeError("Could not verify the saved original.")
+            # Validate the replacement before migrating, even when it no longer exists.
+            replacement = str(note.get("new_id") or "")
+            saved_id = str(parts[0].get("new_id") or "")
+            if not replacement or (replacement != saved_id and not _here(replacement, {saved_id})):
+                raise RuntimeError("Conflicting saved replacement.")
+            records[app] = records.pop(alias)
+            _shared_update(records, app, guard, update_id, None)
+            if alias != app:
+                atomic_write_json(WAY_BACK_FILE, records)
+            yield old
+            return
         old = records.get(app)
         yield old if _shared_update(records, app, guard, update_id, recovered_at) else None
+
+
+def forget_restored(app: str, saved: dict[str, Any], restored: set[str]) -> None:
+    """Under recovery's lock, detach live originals without deleting containers or shared data."""
+    records = read_json(WAY_BACK_FILE)
+    if not isinstance(records, dict) or records.get(app) != saved:
+        raise RuntimeError("The saved way back changed during recovery.")
+    parts = [p for p in saved["parts"] if p["target_name"] not in restored]
+    if parts:
+        records[app]["parts"] = parts
+    else:
+        del records[app]
+    atomic_write_json(WAY_BACK_FILE, records)
 
 
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
@@ -202,14 +265,23 @@ def _drop_guard(guard: Any) -> None:
 
 def kept_old_ids() -> set[str]:
     """The ids of the old containers kept for going back: Docker cleanup leaves them (OS10-APPSVM-3)."""
-    records = read_json(WAY_BACK_FILE, {}) or {}
-    return {
-        str(p["old_id"])
-        for r in records.values()
-        if isinstance(r, dict)
-        for p in r.get("parts") or []
-        if isinstance(p, dict) and p.get("old_id")
-    }
+    return saved_ids(WAY_BACK_FILE)
+
+
+@contextmanager
+def prune_candidate(name: str, cid: str) -> Iterator[bool]:
+    """Recheck a possibly stale Docker listing against publication and reserve until deletion."""
+    from backend.services import app_update_journal
+
+    with ExitStack() as scope:
+        with locked_json(WAY_BACK_FILE):
+            allowed = not _here(cid, kept_old_ids())
+            if allowed:
+                try:
+                    scope.enter_context(app_update_journal.transaction(name, [cid]))
+                except RuntimeError:
+                    allowed = False
+        yield allowed
 
 
 def _containers_here() -> set[str] | None:
@@ -230,11 +302,30 @@ def _here(old_id: str, ids: set[str]) -> bool:
     return len(old_id) >= 12 and any(i.startswith(old_id) or old_id.startswith(i) for i in ids if len(i) >= 12)
 
 
+def _pending(app: str, record: dict[str, Any]) -> bool:
+    """A stopped original or its data copy may still be needed to finish recovery."""
+    from backend.services import app_update_journal
+
+    parts = record.get("parts") or []
+    names = {app, *(p.get("target_name") for p in parts)}
+    old_ids = {str(p.get("old_id") or "") for p in parts}
+    for name, note in app_update_journal.pending().items():
+        if names.intersection((name, note.get("app"), note.get("target_name"))):
+            return True
+        if _here(str(note.get("backup_id") or ""), old_ids):
+            return True
+        if copy_ids(note.get("guard")) & copy_ids(record.get("data_guard"), record.get("backup_id") or ""):
+            return True
+    return False
+
+
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
-def _forget(apps: list[str]) -> None:
+def _forget(apps: dict[str, dict[str, Any]]) -> None:
     """Ways back whose old containers are gone: nothing is left to go back to."""
     records = read_json(WAY_BACK_FILE, {}) or {}
-    for app in apps:
+    for app, inspected in apps.items():
+        if records.get(app) != inspected or _pending(app, inspected):
+            continue
         record = records.pop(app, None)
         if isinstance(record, dict):
             logger.warning("[Apps] %s can no longer go back: its old containers are gone", app)
@@ -255,7 +346,7 @@ def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
             a for a, r in live.items() if any(not _here(str(p.get("old_id") or ""), ids) for p in r.get("parts") or [])
         ]
         if gone:
-            _forget(gone)
+            _forget({app: live[app] for app in gone})
             live = {a: r for a, r in live.items() if a not in gone}
     return {
         app: {
@@ -286,27 +377,36 @@ def go_back(app: str, now: float | None = None, with_data: bool = False) -> dict
     if not isinstance(record, dict) or record.get("until", 0) <= at:
         raise ValueError(f"{app} has no version before its last update to go back to.")
     parts = record.get("parts") or []
-    stuck = put_back(parts)
-    for p in parts:
-        if p["target_name"] not in stuck:
-            set_container_update_policy(p["target_name"], "notify")
-    data_back = None
-    guard = record.get("data_guard") or (
-        {"kind": "backup", "backup_id": record["backup_id"]} if record.get("backup_id") else None
-    )
-    if with_data and guard:
-        from backend.services.app_data_guard import restore_data, settle
+    if _pending(app, record):
+        raise ValueError(f"An update of {app} is running or needs recovery.")
+    from backend.services import app_update_journal
 
-        data_back = restore_data(guard, [p["target_name"] for p in parts if p["target_name"] not in stuck])
-        settle(app, record.get("data_guard"), data_back)  # kept, and said where, when they did not go back
-    else:
-        _drop_guard(record.get("data_guard"))
-    records.pop(app, None)
-    atomic_write_json(WAY_BACK_FILE, records)
-    out: dict[str, Any] = {"app": app, "stuck": stuck, "backup_id": record.get("backup_id", "")}
-    if with_data:
-        out["data_back"] = bool(data_back)
-    return out
+    with ExitStack() as scope:
+        try:
+            scope.enter_context(app_update_journal.transaction(app, [p["target_name"] for p in parts]))
+        except RuntimeError as exc:
+            raise ValueError(str(exc)) from exc
+        stuck = put_back(parts)
+        for p in parts:
+            if p["target_name"] not in stuck:
+                set_container_update_policy(p["target_name"], "notify")
+        data_back = None
+        guard = record.get("data_guard") or (
+            {"kind": "backup", "backup_id": record["backup_id"]} if record.get("backup_id") else None
+        )
+        if with_data and guard:
+            from backend.services.app_data_guard import restore_data, settle
+
+            data_back = restore_data(guard, [p["target_name"] for p in parts if p["target_name"] not in stuck])
+            settle(app, record.get("data_guard"), data_back)  # kept, and said where, when they did not go back
+        else:
+            _drop_guard(record.get("data_guard"))
+        records.pop(app, None)
+        atomic_write_json(WAY_BACK_FILE, records)
+        out: dict[str, Any] = {"app": app, "stuck": stuck, "backup_id": record.get("backup_id", "")}
+        if with_data:
+            out["data_back"] = bool(data_back)
+        return out
 
 
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
@@ -314,7 +414,11 @@ def expire(now: float | None = None) -> list[str]:
     """The ways back past their days: their old containers go. Returns the apps."""
     at = time.time() if now is None else now
     records = read_json(WAY_BACK_FILE, {}) or {}
-    gone = [app for app, r in records.items() if not isinstance(r, dict) or r.get("until", 0) <= at]
+    gone = [
+        app
+        for app, r in records.items()
+        if not isinstance(r, dict) or (r.get("until", 0) <= at and not _pending(app, r))
+    ]
     for app in gone:
         record = records.pop(app)
         if isinstance(record, dict):
@@ -345,6 +449,10 @@ def _drop_stray_copies(records: dict[str, Any], at: float) -> list[str]:
         return []
     if st != 200 or not isinstance(rows, list):
         return []
+    from backend.services import app_update_journal
+
+    for note in app_update_journal.pending().values():
+        kept.update(str(note.get(k) or "") for k in ("backup_id", "backup_name"))
     names = {str((r.get("Names") or [""])[0]).lstrip("/") for r in rows if isinstance(r, dict)}
     days = keep_days()
     dropped: list[str] = []
