@@ -1,6 +1,7 @@
 """Revert to the previous version (OPS-01/02/04 follow-up)."""
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -27,17 +28,30 @@ class FakeDocker:
         self.calls = []
         self.health = health
         self.image_present = image_present
+        self.original_running = False
 
     def __call__(self, method, path, body=None, timeout=30.0):
         self.calls.append((method, path, body))
+        if method == "GET" and path.endswith("-self-updater/json"):
+            return 404, {}
         if method == "GET" and path == "/containers/kiboto-toolkit/json":
             return 200, {
                 "Id": "cur123",
                 "Image": "sha256:new",
                 "Config": {"Env": [], "Image": "ghcr.io/x:latest"},
                 "HostConfig": {},
-                "Mounts": [{"Destination": "/app/data", "Source": "/host/data"}],
+                "Mounts": [{"Destination": "/app/data", "Source": "/host/data", "RW": True, "Type": "bind"}],
             }
+        if method == "POST" and path == "/containers/cur123/start":
+            self.original_running = True
+        if method == "GET" and path == "/containers/cur123/json":
+            return 200, {"Id": "cur123", "Name": "/kiboto-toolkit", "State": {"Running": self.original_running}}
+        if path == "/containers/cur123/exec" and body["Cmd"] == ["python3", "-c", self_updater._HEALTH_PROBE]:
+            return 201, {"Id": "check-original"}
+        if path == "/exec/check-original/start":
+            return 200, {"status": "ok" if self.original_running else "starting"}
+        if path.startswith("/containers/cur123/top?"):
+            return 200, {"Processes": [["1", "python3"]]}
         if method == "GET" and path.startswith("/images/"):
             if "sha256:old" in path and not self.image_present:
                 return 404, {}
@@ -75,16 +89,94 @@ def test_revert_restores_old_data_and_keeps_a_safety_snapshot(tmp_path, monkeypa
     assert "revert" in kinds  # the 1.9.3 data was saved before restoring
 
 
-def test_failed_revert_puts_the_current_data_back(tmp_path, monkeypatch):
-    _db(tmp_path / "users.db", ["v1.9.2 data"])
+@pytest.mark.parametrize(
+    "fault, result",
+    [
+        ("partial_restore", "not_applied"),
+        ("rename", "not_applied"),
+        ("create", "rolled_back"),
+        ("create_exception", "rolled_back"),
+        ("network", "rolled_back"),
+        ("start", "rolled_back"),
+        ("health", "rolled_back"),
+        ("undo", "not_applied"),
+        ("restart", "not_applied"),
+        ("rename_back", "not_applied"),
+    ],
+)
+def test_failed_revert_puts_the_current_data_back(tmp_path, monkeypatch, fault, result):
+    db = tmp_path / "users.db"
+    _db(db, ["earlier"])
+    retired = tmp_path / "retired.json"
+    retired.write_text("previous settings")
     old = data_snapshot.take_snapshot(str(tmp_path), "from-1.9.2", extra={"from_image": "sha256:old"})
-    _db(tmp_path / "users.db", ["v1.9.3 data"])
-    monkeypatch.setattr(self_updater, "_docker_request", FakeDocker(health="unhealthy"))
+    retired.unlink()
+    _db(db, ["current"])
+    fake = FakeDocker(health="unhealthy")
+    starts = []
+    restore = data_snapshot.restore_snapshot
+
+    def put_back(source, folder):
+        if source != old and fault == "undo":
+            raise OSError("cannot write")
+        items = restore(source, folder)
+        if source == old and fault == "partial_restore":
+            raise OSError("restore interrupted")
+        return items
+
+    def docker(method, path, body=None, timeout=30.0):
+        if path == "/containers/cur123/rename?name=kiboto-toolkit-rollback":
+            assert _rows(db) == ["earlier"]
+            if fault == "rename":
+                return 409, {}
+        if path == "/containers/create?name=kiboto-toolkit":
+            if fault == "create_exception":
+                raise RuntimeError("Docker is unavailable")
+            if fault in ("create", "undo", "restart", "rename_back"):
+                return 500, {}
+        if path == "/containers/cur123/json" and fault == "rename_back":
+            return 200, {"Id": "cur123", "Name": "/kiboto-toolkit-rollback", "State": {"Running": False}}
+        if path == "/containers/cur123/rename?name=kiboto-toolkit" and fault == "rename_back":
+            return 409, {}
+        if path == "/containers/new123456789/start":
+            _db(db, ["trial migration"])
+            if fault == "start":
+                return 500, {}
+        if path == "/containers/cur123/start":
+            starts.append(_rows(db))
+            if fault == "restart":
+                return 500, {}
+        if path == "/networks/extra/connect" and fault == "network":
+            return 500, {}
+        status, info = fake(method, path, body, timeout)
+        if path == "/containers/kiboto-toolkit/json":
+            info["NetworkSettings"] = {"Networks": {"bridge": {}, "extra": {}}}
+        return status, info
+
+    monkeypatch.setattr(data_snapshot, "restore_snapshot", put_back)
+    monkeypatch.setattr(self_updater, "_docker_request", docker)
     with pytest.raises(SystemExit):
         self_updater.apply_update_from_helper(
             "kiboto-toolkit", "sha256:old", 0.0, data_dir=str(tmp_path), restore_from=old
         )
-    assert _rows(tmp_path / "users.db") == ["v1.9.3 data"]
+    assert starts == ([] if fault in ("undo", "rename_back") else [["current"]])
+    assert _rows(db) == (["earlier"] if fault == "undo" else ["current"])
+    copies = data_snapshot.list_snapshots(str(tmp_path))
+    safety = next(s["path"] for s in copies if s.get("kind") == "revert")
+    assert _rows(Path(safety) / db.name) == ["current"]
+    assert _rows(Path(old) / db.name) == ["earlier"]
+    assert not retired.exists()
+    assert (Path(old) / retired.name).read_text() == "previous settings"
+    outcome = self_updater.last_update_result(str(tmp_path))
+    assert outcome["result"] == result
+    if fault in ("undo", "restart", "rename_back"):
+        assert outcome["rollback_failed"] and "rollback" in outcome["reason"]
+        events = []
+        monkeypatch.setattr("backend.state.add_event", lambda *args: events.append(args))
+        monkeypatch.setattr("backend.services.notifications.send_notification", lambda *a, **kw: None)
+        self_updater.report_last_update_result(str(tmp_path))
+        assert "previous version is running" not in events[0][2]
+        assert events[0][3]["msg_key"] == "ev.update_not_applied_short.msg"
 
 
 def test_snapshot_being_restored_is_never_pruned(tmp_path):
@@ -175,7 +267,7 @@ def test_companion_keeps_guest_data_through_updates_and_rollback(tmp_path, monke
 
     def docker(method, path, body=None, timeout=30.0):
         status, info = fake(method, path, body, timeout)
-        if path == "/containers/kiboto-toolkit/exec":
+        if path == "/containers/cur123/exec" and body["Cmd"] != ["python3", "-c", self_updater._HEALTH_PROBE]:
             assert body["Cmd"] == ["python3", "-c", self_updater._LXC_PROBE]
             return 201, {"Id": "check-machines"}
         if path == "/exec/check-machines/start":
@@ -204,7 +296,7 @@ def test_companion_keeps_guest_data_through_updates_and_rollback(tmp_path, monke
     if kind in ("unhealthy", "wrong_mount"):
         with pytest.raises(SystemExit):
             apply()
-        assert any(path == "/containers/kiboto-toolkit/start" for _, path, _ in fake.calls)
+        assert any(path == "/containers/cur123/start" for _, path, _ in fake.calls)
     else:
         apply()
     if kind == "wrong_mount":
@@ -313,7 +405,7 @@ def test_docker_must_confirm_stop_before_snapshot_or_replacing_companion(tmp_pat
     fake = FakeDocker()
 
     def refuse(method, path, body=None, timeout=30.0):
-        if path == "/containers/kiboto-toolkit/stop?t=15":
+        if path == "/containers/cur123/stop?t=-1&signal=SIGTERM":
             return 500, {}
         return fake(method, path, body, timeout)
 

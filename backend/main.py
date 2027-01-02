@@ -509,10 +509,13 @@ def start_vm_now(vm: dict, vms: list) -> str:
     # the checks the VM page's Start makes: devices in use, real free memory, disk space, a copy
     problem = vm_start_checks.start_problem(vm, vms_api._load_vms(), vms_api._is_qemu_process_alive)
     why = problem["text"] if problem else ""
-    ok, err = (False, why) if why else vms_api._start_qemu(vm, vms_api._get_qemu_vnc_port(vms, vm_id))
-    if ok:
-        vm_qemu.save_fields(vm_id, {"state": "running"}, ("start_again", "shutdown_asked_at"))
-        return ""
+    with vms_api.VM_START_LOCK:
+        if Z_STATE.shutting_down:
+            return "Kiboto is shutting down."
+        ok, err = (False, why) if why else vms_api._start_qemu(vm, vms_api._get_qemu_vnc_port(vms, vm_id))
+        if ok:
+            vm_qemu.save_fields(vm_id, {"state": "running"}, ("start_again", "shutdown_asked_at"))
+            return ""
     # a failed automatic start was in the server log only (SET-14)
     name = str(vm.get("name") or vm_id)
     logger.warning("[VM Autostart] %s did not start: %s", name, err)
@@ -565,9 +568,9 @@ def _autostart_one(vm: dict, vms: list) -> None:
     again = bool(vm.get("start_again"))
     if vm.get("state") != "running" and not vms_api._is_qemu_process_alive(vm_id):
         time.sleep(min(600, max(0, int(vm.get("autostart_delay_s") or 0))))
-        if not start_vm_now(vm, vms):
+        if Z_STATE.shutting_down or not start_vm_now(vm, vms):
             return
-    if again:
+    if again and not Z_STATE.shutting_down:
         vm_qemu.save_fields(vm_id, {}, ("start_again",))  # asked once, not at every start
 
 
@@ -1658,9 +1661,11 @@ def machines_on_exit() -> None:
 
     def work() -> None:
         try:
-            from backend.services import vm_qemu
+            from backend.api import vms as vms_api
+            from backend.services import self_updater, vm_qemu
 
-            vm_qemu.shut_down_all(turn_off=False, keep_own_units=True)
+            if not self_updater.handle_trial_shutdown(DATA_DIR, vms_api.VM_START_LOCK):
+                vm_qemu.shut_down_all(turn_off=False, keep_own_units=True)
         except (OSError, RuntimeError, ValueError) as e:
             logger.warning("[VMs] could not shut the virtual machines down: %s", e)
 

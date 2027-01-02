@@ -53,6 +53,12 @@ def test_a_reason_it_does_not_know_stays_as_written():
 
 def test_every_reason_the_updater_writes_is_known():
     written = re.findall(r'write_update_result\(\s*data_dir,\s*"(?:not_applied|rolled_back)",\s*f?"([^"]+)"', SRC)
+    written += re.findall(r'raise _UpdateFailed\(f?"([^"]+)"', SRC.split("def _replace(")[1])
+    restore = SRC.split("def _restore_for_revert(")[1].split("def _rollback_container(")[0]
+    written += re.findall(r'raise _UpdateFailed\(f?"([^"]+)"', restore)
+    proxy = SRC.split("def _swap_docker_box(")[1].split("def _restore_docker_box(")[0]
+    written += re.findall(r'raise _UpdateFailed\(f?"([^"]+)"', proxy)
+    written += re.findall(r'_restart_unchanged\(app, image, data_dir, f?"([^"]+)"', SRC)
     assert len(written) >= 6
     for text in written:
         sample = re.sub(r"\{[^}]+\}", "x", text)

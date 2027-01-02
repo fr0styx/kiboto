@@ -299,6 +299,7 @@ _ABORT_DOWNLOAD_TASKS: set = set()
 from backend.services.vm_catalog import CATALOG as OFFICIAL_ISO_CATALOG  # noqa: E402
 from backend.tickets import CONSOLE_TICKETS as _CONSOLE_TICKETS  # noqa: E402  (shared with the auth middleware)
 
+VM_START_LOCK = threading.Lock()  # manual launches, delayed starts and Companion update handoff
 _RUNNING_QEMU_PROCS: dict[str, dict[str, Any]] = {}
 
 
