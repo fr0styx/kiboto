@@ -1762,7 +1762,7 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
     tag = variant_tag(CHANNEL_IMAGE_TAG[_channel(result.get("channel"))])
     try:
         remote = await _registry_digest(tag)
-        if remote and result.get("channel") in ("stable", "preview") and not result.get("error"):
+        if remote and result.get("channel") in ("stable", "preview") and result.get("error") is None:
             # During publication a moving tag may already serve the next build. Never
             # describe it with another version's release notes or rollout deadline. Preview:
             # the build CI published for the very commit its branch names (sha-<7 characters>).
@@ -1771,6 +1771,7 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
             version_digest = await _registry_digest(variant_tag(named))
             if remote != version_digest:
                 result["error"] = "release_unavailable"
+                _last_update_check[_channel(result.get("channel"))] = {"ts": 0.0, "data": None}
     except Exception as e:
         logger.debug(f"[System Update] Registry digest lookup failed: {e}")
         remote = None
@@ -1782,7 +1783,8 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
     result["registry_digest"] = remote
     result["running_digests"] = local
     result["digest_checked"] = True
-    if remote and local:
+    # A changed digest cannot identify a build when the release or commit lookup failed.
+    if remote and local and result.get("error") is None:
         newer_by_version = bool(result.get("update_available"))
         # a build newer than Preview's (from Edge) is not offered Preview's older one
         result["update_available"] = remote not in local and not result.get("running_newer")
@@ -1915,8 +1917,8 @@ async def _check_commit_channel(
             status = resp.status_code if resp is not None else status
             missing = channel == "preview" and status in (404, 422)
             error_msg = "release_unavailable" if missing else f"GitHub API HTTP {status}"
-    except Exception as e:
-        error_msg = str(e)
+    except Exception:
+        error_msg = "GitHub API unavailable"
 
     fallback = {
         "channel": channel,
@@ -1946,6 +1948,8 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
     if not force and cache_entry.get("data") and (now - cache_entry.get("ts", 0) < 300):
         return cache_entry["data"]
 
+    # A failed refresh must not let the next read replay an earlier success on the machine's screens.
+    _last_update_check[channel_key] = {"ts": 0.0, "data": None}
     binfo = _get_current_build_info()
     current_commit = binfo["commit"]
 
@@ -1991,8 +1995,8 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
                 _last_update_check[channel_key] = {"ts": now, "data": result}
                 return result
             error_msg = "release_unavailable" if resp.status_code == 200 else f"GitHub API HTTP {resp.status_code}"
-    except Exception as e:
-        error_msg = str(e)
+    except Exception:
+        error_msg = "GitHub API unavailable"
 
     fallback = {
         "channel": channel_key,

@@ -56,6 +56,28 @@ def test_check_once_announces_and_survives_a_failed_check(monkeypatch):
     assert sent == ["2.0.9"]
 
 
+def test_check_once_preserves_state_and_marks_screens_on_empty_error(monkeypatch, tmp_path):
+    import time
+
+    from backend import config
+    from backend.api import system
+    from backend.services import console_screen, machine_screen
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(api_watch, "_announce", lambda v: None)
+    update_watch.record({"update_available": True, "latest_version": "2.0.9"}, 10.0)
+    console_screen.note_update_check({"update_available": False, "error": None}, data_dir=str(tmp_path))
+
+    async def timed_out(force=False, channel="stable"):
+        raise TimeoutError()
+
+    monkeypatch.setattr(system, "check_system_updates", timed_out)
+    assert asyncio.run(api_watch.check_once(20.0)) == ""
+    assert update_watch.state()["available"] is True and update_watch.state()["latest"] == "2.0.9"
+    assert "check failed" in console_screen.updates_line(str(tmp_path))
+    assert machine_screen.update_words(time.time()) == ""
+
+
 def test_the_routes_read_and_switch():
     assert api_watch.get_update_watch()["daily"] is True
     assert api_watch.put_update_watch(api_watch.UpdateWatchIn(daily=False))["daily"] is False

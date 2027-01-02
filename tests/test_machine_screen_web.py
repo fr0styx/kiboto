@@ -71,6 +71,23 @@ def test_everything_is_fine(parts, tmp_path):
     assert machine_screen.state(NOW + 4 * 86400)["sub"] == "Running for 12 days."  # an old check says nothing
 
 
+@pytest.mark.parametrize("error", ["", "   ", "private upstream details", "release_unavailable"])
+def test_failed_update_note_is_private_and_both_screens_recover(parts, tmp_path, error):
+    from backend.services import console_screen
+
+    path = tmp_path / console_screen.UPDATES_NOTE
+    console_screen.note_update_check({"update_available": False, "error": error})
+    assert "check failed" in console_screen.updates_line(str(tmp_path))
+    assert machine_screen.state(time.time())["sub"] == "Running for 12 days."
+    assert json.loads(path.read_text())["failed"] is True
+    assert "private upstream details" not in path.read_text()
+
+    console_screen.note_update_check({"update_available": False, "error": None})
+    assert "up to date" in console_screen.updates_line(str(tmp_path))
+    assert machine_screen.state(time.time())["sub"] == "Running for 12 days, up to date."
+    assert not json.loads(path.read_text()).get("failed")
+
+
 def test_what_needs_attention_is_a_number_and_general_words(parts):
     parts["summary"] = {
         "items": [
