@@ -81,8 +81,26 @@ describe('Settings → Hardware → Host integration', () => {
     expect(text()).toContain('Receiving readings');
     expect(text()).toContain('Not verified');
     expect(root().querySelector('img')).toBeNull();
-    await show({ ups: 'off' });
-    expect(text()).not.toContain('Unraid · Verified');
+    for (const change of [{ ups: 'off' }, { stale: true }, { platform: 'truenas' }]) {
+      await show(change);
+      expect(text()).not.toContain('Unraid · Verified');
+    }
+  });
+
+  it.each(['unraid', 'truenas', 'unknown'])('does not verify Kiboto shutdown on %s', async (platform) => {
+    await show({ platform, shutdown: 'kiboto' });
+    expect(text()).toContain('Receiving readings');
+    expect(text()).toContain('Not verified');
+    expect(text()).not.toContain('Kiboto · Verified');
+  });
+
+  it('distinguishes fresh and stale readings on a Kiboto-managed host', async () => {
+    const linux = { platform: 'generic_linux', shutdown: 'kiboto' };
+    await show(linux);
+    expect(text()).toContain('Kiboto · Verified');
+    await show({ ...linux, stale: true });
+    expect(text()).not.toContain('Receiving readings');
+    expect(text()).toContain('Not verified');
   });
 
   it('shows stale, empty and uncertain evidence without promising a safe shutdown', async () => {

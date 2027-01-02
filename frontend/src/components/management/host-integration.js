@@ -37,13 +37,14 @@ function connection(label, status, guidance, detected = false) {
 function powerRows(data) {
   const monitoring = t('hostint.monitoring', 'UPS monitoring');
   const shutdown = t('hostint.shutdown', 'Automatic shutdown');
-  const reading = data.ups === 'reading';
+  const reading = !data.stale && data.ups === 'reading';
   const owner = new Map([
     ['unraid', 'Unraid'],
     ['truenas', 'TrueNAS'],
     ['kiboto', 'Kiboto'],
   ]).get(data.shutdown);
-  const verified = reading && owner;
+  const expected = ['unraid', 'truenas'].includes(data.platform) ? data.platform : 'kiboto';
+  const verified = reading && hosts.has(data.platform) && data.shutdown === expected;
   const guidance = t('hostint.power_help', 'Open Power to check the UPS connection and who can shut down the server.');
   const ups = reading
     ? row(monitoring, t('hostint.reading', 'Receiving readings'), '', 'kb-state--ok')
@@ -110,6 +111,11 @@ export async function loadHostIntegration() {
   const refresh = /** @type {HTMLButtonElement} */ (root.querySelector('button'));
   root.hidden = edition !== 'companion';
   async function read() {
+    if (!mayUse(['system:config'])) {
+      root.hidden = true;
+      root.replaceChildren();
+      return;
+    }
     if (refresh.getAttribute('aria-disabled') === 'true') return;
     refresh.setAttribute('aria-disabled', 'true');
     body.textContent = t('ui.checking', 'Checking…');
