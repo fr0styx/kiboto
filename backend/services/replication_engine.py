@@ -77,6 +77,7 @@ class ReplicationJob:
     created_at: float = field(default_factory=time.time)
     last_run: float | None = None
     last_status: str = "idle"  # "idle", "running", "success", "error"
+    last_completed_status: str | None = None  # the last success or error, even during a retry
     last_error: str | None = None
     last_error_key: str | None = None  # host_key_changed: the page offers to forget the old key
     last_success: float | None = None
@@ -1324,6 +1325,11 @@ class ReplicationEngine:
             for j in jobs:
                 if j.get("id") == job_id:
                     changed = bool(error) and "Host key verification failed" in str(error)
+                    # Keep the outcome on the job. Other jobs can evict its run from history.
+                    if status in ("success", "error"):
+                        j["last_completed_status"] = status
+                    elif status == "running" and j.get("last_status") in ("success", "error"):
+                        j["last_completed_status"] = j["last_status"]  # also upgrades older jobs
                     j["last_status"] = status
                     j["last_run"] = time.time()
                     j["last_error"] = HOST_KEY_SAID if changed else error
@@ -1560,12 +1566,27 @@ def overdue(now: float | None = None) -> list[dict[str, Any]]:
     """Scheduled jobs that failed or have no success within twice their interval (backup_watch)."""
     now = now or time.time()
     out = []
-    for job in get_replication_engine().list_jobs():
+    engine = get_replication_engine()
+    history = None
+    for job in engine.list_jobs():
         interval = INTERVALS.get(str(job.get("schedule") or ""))
         if not interval:
             continue
         base = {"id": job.get("id"), "name": job.get("name"), "kind": "replication"}
-        if job.get("last_status") == "error":
+        status = job.get("last_status")
+        if status == "running":
+            status = job.get("last_completed_status")
+            if "last_completed_status" not in job:  # already running at upgrade
+                if history is None:
+                    history = {
+                        run.get("job_id"): run
+                        for run in engine.get_history(limit=100)
+                        if run.get("status") in ("success", "error")
+                    }
+                previous = history.get(job.get("id"))
+                if previous and float(previous.get("timestamp") or 0) >= float(job.get("last_success") or 0):
+                    status = previous["status"]
+        if status == "error":
             out.append({**base, "why": "its last run failed"})
         elif now - max(float(job.get("last_success") or 0), float(job.get("created_at") or now)) > 2 * interval:
             out.append({**base, "why": "it hasn't run lately"})

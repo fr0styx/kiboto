@@ -14,6 +14,7 @@ const CARD_ID = 'protection-jobs-card';
 
 const KIND = {
   backup: () => t('prot.kind_backup', 'Backup'),
+  replication: () => t('jobs.kind_replication', 'Replication'),
   offsite: () => t('prot.kind_offsite', 'Off-site backup'),
   snapshot: () => t('prot.kind_snapshot', 'Snapshots'),
   scrub: () => t('prot.kind_scrub', 'Monthly check'),
@@ -38,6 +39,12 @@ function toggleHtml(j) {
 /** The reason under a state, said once and in the page's language: the server's English reason for a
  *  monthly check that is off repeated the word ("Off off: a scrub spins up…", Backup B12). */
 export function whyText(j) {
+  if (j.kind === 'replication') {
+    if (j.status === 'failed') return t('bk.i_failed', '{name}: the last backup failed.', { name: j.name });
+    if (j.status === 'overdue')
+      return t('overview.backup_overdue', 'Backup "{subject}" has not finished lately.', { subject: j.name });
+    return '';
+  }
   if (j.kind === 'scrub' && j.status === 'off') {
     return j.why && j.why !== 'off' ? t('prot.scrub_off_why', 'Turning it on wakes the disks once a month.') : '';
   }
@@ -100,7 +107,7 @@ export async function renderProtectionJobs(card) {
   const jobs = data.jobs || [];
   const hasActiveProtection = jobs.some(
     (j) =>
-      j.kind === 'offsite' || j.kind === 'backup' || j.kind === 'snapshot' || (j.kind === 'scrub' && j.status !== 'off')
+      ['offsite', 'backup', 'replication', 'snapshot'].includes(j.kind) || (j.kind === 'scrub' && j.status !== 'off')
   );
   if (!hasActiveProtection) {
     card.innerHTML = html`<h4 class="prot-title" aria-level="3">${t('prot.title', 'What protects your data')}</h4>

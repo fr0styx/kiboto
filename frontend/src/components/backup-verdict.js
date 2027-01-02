@@ -112,7 +112,12 @@ export function issueAction(i) {
 }
 
 /** Where "Open" goes for a line: the section that holds what it names. */
-export const OPENS = { offsite: 'offsite-title', snapshot: 'snapshot-schedules-mount', check: 'protection-jobs-mount' };
+export const OPENS = {
+  offsite: 'offsite-title',
+  replication: 'bk-replication',
+  snapshot: 'snapshot-schedules-mount',
+  check: 'protection-jobs-mount',
+};
 
 export function verdictHtml(v) {
   const [icon, word] = verdictWord(v.level);

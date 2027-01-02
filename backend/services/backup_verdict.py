@@ -83,8 +83,11 @@ def _row_issues(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for row in rows:
         who = {"name": row.get("name") or row.get("id"), "id": row.get("id")}
         kind, status = row.get("kind"), row.get("status")
-        if kind == "backup" and status == "failed":
-            out.append({**who, "engine": "copy", "kind": "failed", "detail": str(row.get("why") or "")[:200]})
+        if kind in ("backup", "replication") and status == "failed":
+            engine = "replication" if kind == "replication" else "copy"
+            out.append({**who, "engine": engine, "kind": "failed", "detail": str(row.get("why") or "")[:200]})
+        elif kind == "replication" and status == "overdue":
+            out.append({**who, "engine": "replication", "kind": "late", "since": row.get("last_ok")})
         elif kind == "snapshot" and status in ("failed", "overdue"):
             out.append({**who, "engine": "snapshot", "kind": "snap_failed" if status == "failed" else "snap_late"})
         elif kind == "scrub":
@@ -106,15 +109,24 @@ def verdict(now: float | None = None) -> dict[str, Any]:
     issues.extend(_apps_issues(repos))
     table = _protection_rows(now)
     rows = _row_issues(table)
-    failed_jobs = {i["name"] for i in rows if i["kind"] == "failed"}
+    failed_jobs = {i["name"] for i in rows if i["kind"] == "failed" and i["engine"] == "copy"}
+    reported_replicas = {i["id"] for i in rows if i["engine"] == "replication"}
     issues.extend(rows)
-    set_up = repos or found or any(r.get("kind") in ("backup", "snapshot", "offsite") for r in table)
+    set_up = repos or found or any(r.get("kind") in ("backup", "snapshot", "offsite", "replication") for r in table)
     for c in found:
-        if c.get("engine") == "offsite" or c.get("name") in failed_jobs:
+        engine = c.get("engine")
+        if engine == "offsite" or (engine != "replication" and c.get("name") in failed_jobs):
             continue  # its own lines above
+        who = {"name": c.get("name"), "id": c.get("id"), "engine": engine}
+        if engine == "replication":
+            if c.get("id") in reported_replicas:
+                continue
+            if c.get("failed"):  # the protection table may have been unavailable
+                issues.append({**who, "kind": "failed", "detail": "its last run failed"})
+                continue
         last = c.get("last_ok")
         if not last or now - float(last) > allowance(str(c.get("kind"))):
-            issues.append({"name": c.get("name"), "id": None, "engine": c.get("engine"), "kind": "late", "since": last})
+            issues.append({**who, "kind": "late", "since": last})
     good = [c for c in found if c.get("last_ok")]
     fresh = [c for c in good if now - float(c["last_ok"]) <= allowance(str(c.get("kind")))]
     newest = max(good, key=lambda c: float(c["last_ok"]), default=None)
