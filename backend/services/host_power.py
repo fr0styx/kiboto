@@ -55,7 +55,7 @@ def commands(action: str) -> list[str]:
     """The commands that restart ("reboot") or switch off ("shutdown") the host, best first."""
     if action not in HOST_COMMANDS:
         raise ValueError("action is reboot or shutdown")
-    found = [p for p in HOST_COMMANDS[action] if os.path.exists(p) and os.access(p, os.X_OK)]
+    found = [p for p in HOST_COMMANDS[action] if os.path.isfile(p) and os.access(p, os.X_OK)]
     if not in_container():
         found += [w for w in (shutil.which(n) for n in OWN_COMMANDS[action]) if w]
     return found

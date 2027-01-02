@@ -40,6 +40,20 @@ def test_in_a_container_without_a_host_command_nothing_can_and_says_why(host):
     assert r["started"] is False and "/host/reboot" in r["error"]
 
 
+@pytest.mark.parametrize(("action", "name"), [("shutdown", "powerdown"), ("reboot", "reboot")])
+def test_host_command_must_be_an_executable_file(host, action, name):
+    path = host / name
+    path.mkdir()
+    assert os.access(path, os.X_OK)
+    assert hp.commands(action) == []
+    assert not hp.can(action)["ok"]
+    path.rmdir()
+    path.touch(mode=0o644)
+    assert hp.commands(action) == []
+    path.chmod(0o755)
+    assert hp.commands(action) == [str(path)]
+
+
 def test_the_host_command_runs_and_its_answer_is_read(host):
     _script(host / "powerdown", "exit 0")
     assert hp.can("shutdown") == {"ok": True, "how": str(host / "powerdown"), "why": ""}

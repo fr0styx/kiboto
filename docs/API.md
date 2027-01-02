@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1909 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1910 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI
 
@@ -1887,6 +1887,7 @@ request and response schemas.
 | `PUT` | `/api/v1/system/drive-sleep` | `system:power` | Put Drive Sleep |
 | `GET` | `/api/v1/system/heat-shutdown` | `system:view` | Get Heat Shutdown |
 | `PUT` | `/api/v1/system/heat-shutdown` | `system:power` | Put Heat Shutdown |
+| `GET` | `/api/v1/system/host-integration` | `system:config` | Companion host adapter and last successful telemetry check, without paths or device identifiers |
 | `GET` | `/api/v1/system/host-set` | `system:config` | The held packages: installed, offered by Debian and tested with this release; which can move now and which wait for a tested release |
 | `POST` | `/api/v1/system/host-set/apply` | `system:config` | Brings the held packages to the versions this release was tested with |
 | `POST` | `/api/v1/system/host-set/check` | `system:config` | Asks Debian what it offers now, then answers as GET does |

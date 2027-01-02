@@ -265,6 +265,7 @@ class KibotoState:
         self.rainbow_stop = threading.Event()
         self.boot_time = time.time()
         self.cached_stats: dict[str, Any] | None = None
+        self.cached_stats_at = 0.0  # last completed snapshot, independent of the loop heartbeat
         self.static_cache: dict[str, Any] = {}
         self.shutting_down = False
         self.collector_heartbeat = 0.0

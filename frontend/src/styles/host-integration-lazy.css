@@ -1,0 +1,49 @@
+/* Settings › Hardware. The check results wrap within the window, including on a phone. */
+#hw-host-integration {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  color: var(--kb-text-strong);
+  font-size: var(--kb-fs);
+  line-height: 1.4;
+}
+
+.host-int-head,
+.host-int-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--kb-space-1) var(--kb-space-3);
+}
+
+.host-int-head { margin-bottom: var(--kb-space-2); }
+
+#hw-host-integration :is(dl, dd, p, .kb-card) { margin: 0; }
+
+#hw-host-integration .kb-card {
+  padding: var(--kb-space-3) var(--kb-space-4);
+  gap: var(--kb-space-3);
+}
+
+.host-int-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: baseline;
+  gap: var(--kb-space-1) var(--kb-space-3);
+  border-top: 1px solid var(--kb-line);
+  padding-block: var(--kb-space-2);
+}
+
+.host-int-row:last-child { padding-bottom: 0; }
+.host-int-row .kb-muted { grid-column: 1 / -1; }
+.host-int-row .kb-state { text-align: end; font-weight: 600; }
+.host-int-warn { color: var(--kb-text-warn); }
+
+@container (max-width: 26rem) {
+  .host-int-row { grid-template-columns: minmax(0, 1fr); }
+  .host-int-row .kb-state { text-align: start; }
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  .host-int-head .btn-pill-toggle { min-height: 44px; }
+}

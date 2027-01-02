@@ -752,6 +752,7 @@ def _publish(data, disks, fans, net, now):
 
     with Z_STATE.lock:
         Z_STATE.cached_stats = data
+        Z_STATE.cached_stats_at = time.time()
     try:
         from backend.services import drive_wake_log
 

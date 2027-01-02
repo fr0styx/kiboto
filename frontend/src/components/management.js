@@ -1092,6 +1092,10 @@ export function initManagement() {
       fetchAndRenderTailscaleDetails();
     } else if (paneId === 'mgmt-pane-unraid') {
       if (state.lastStats) updateManagementTelemetry(state.lastStats);
+    } else if (paneId === 'mgmt-pane-hardware-overview') {
+      import('./management/host-integration.js')
+        .then((m) => m.loadHostIntegration())
+        .catch((err) => console.warn('[Kiboto] host integration', err));
     } else if (paneId === 'mgmt-pane-hardware-lcd') {
       if (typeof restoreHardwareTabsToManagement === 'function') restoreHardwareTabsToManagement();
       import('./lcd-splash-card.js').then((m) => m.renderLcdSplashCard()).catch(() => {}); // start-up animation
