@@ -36,7 +36,8 @@ BEFORE = "before-upgrade.sealed"  # the copy from just before the last upgrade (
 READY_SECS = 90.0
 BACK_SECS = 60.0
 POLL_SECS = 2.0
-_SAID_VERSION = re.compile(r"v?(\d+\.\d+\.\d+)")
+VERSION_ATTEMPTS = 3
+_SAID_VERSION = re.compile(r"^(?:headscale version[ :]+)?v?(\d+\.\d+\.\d+)(?=\s|$)", re.I | re.M)
 # a log line never brings a key along: node, machine and auth keys, and any long opaque run of characters
 _KEYISH = re.compile(r"(?:nodekey|mkey|privkey|discokey|nlpub|tskey)[:-][A-Za-z0-9_-]*|[A-Za-z0-9+/=_-]{32,}")
 _PROBLEM = re.compile(r"\b(FTL|ERR|fatal|panic|error)\b", re.I)
@@ -127,35 +128,54 @@ def _reported_version() -> str:
     from backend.docker_client import execute_in_container
 
     res = execute_in_container(CONTAINER, ["headscale", "version"])
-    m = _SAID_VERSION.search(str(res.get("output") or "")) if res.get("success") else None
+    if not res.get("success") or res.get("exit_code") != 0:
+        return ""
+    m = _SAID_VERSION.search(str(res.get("output") or ""))
     return m.group(1) if m else ""
 
 
-def _answers(within: float) -> str:
-    """Empty once the started server answers on this machine, else why not."""
+def _answers(within: float, expected: str = "") -> str:
+    """Health and version share one deadline. The restored server only has to answer."""
+    from backend.docker_client import verified_probes
+
     adapter = headscale_api.adapter(headscale_server.MINOR)
     until = clock() + within
-    while True:
-        if not headscale_copy.container_info()["running"]:
-            return _why_stopped()
-        if adapter.ping():
-            return ""
-        if clock() >= until:
-            said = last_problem()
-            return f"It did not answer within {int(within)} seconds" + (f": {said}" if said else ".")
-        sleep(POLL_SECS)
+    attempts = 0
+    with verified_probes(lambda: until - clock()):
+        while clock() < until:
+            running = headscale_copy.container_info()["running"]
+            if clock() >= until:
+                break
+            if not running:
+                return _why_stopped()
+            healthy = adapter.ping()
+            if clock() >= until:
+                break
+            if healthy:
+                if not expected:
+                    return ""
+                attempts += 1
+                version = _reported_version()
+                if clock() >= until:
+                    break
+                if version == expected:
+                    return ""
+                if version:
+                    return f"It says it is version {version}, not {expected}."
+                if attempts >= VERSION_ATTEMPTS:
+                    break
+            remaining = until - clock()
+            if remaining > 0:
+                sleep(min(POLL_SECS, remaining))
+    if attempts:
+        return f"It answered, but Kiboto could not confirm version {expected} in time."
+    return f"It did not answer within {int(within)} seconds."
 
 
 def _start_and_check() -> str:
     if _call("POST", f"/containers/{CONTAINER}/start") not in (204, 304):
         return _why_stopped()
-    why = _answers(READY_SECS)
-    if why:
-        return why
-    said = _reported_version()  # the pinned digest makes another version unlikely; it is checked anyway
-    if said and said != headscale_server.VERSION:
-        return f"It says it is version {said}, not {headscale_server.VERSION}."
-    return ""
+    return _answers(READY_SECS, headscale_server.VERSION)
 
 
 # -------------------------------------------------------------------------------------------- swap

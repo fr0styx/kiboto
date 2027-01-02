@@ -468,8 +468,9 @@ def test_a_new_version_that_does_not_answer_or_says_another_version_goes_back(en
     _ran_before(env)
     box = env["box"]
     box.pinned_answers = False
-    ticks = iter(range(0, 1000, 30))
-    monkeypatch.setattr(headscale_upgrade, "clock", lambda: float(next(ticks)))
+    now = [0.0]
+    monkeypatch.setattr(headscale_upgrade, "clock", lambda: now[0])
+    monkeypatch.setattr(headscale_upgrade, "sleep", lambda delay: now.__setitem__(0, now[0] + delay))
     with pytest.raises(headscale_server.HeadscaleError, match="did not answer within 90 seconds"):
         headscale_upgrade.upgrade()
     assert box.containers[C]["image"] == OLD_IMAGE
@@ -477,6 +478,181 @@ def test_a_new_version_that_does_not_answer_or_says_another_version_goes_back(en
     with pytest.raises(headscale_server.HeadscaleError, match="says it is version 0.29.1"):
         headscale_upgrade.upgrade()
     assert box.containers[C]["image"] == OLD_IMAGE and box.containers[C]["running"]
+
+
+def test_version_must_be_confirmed_while_the_new_server_answers(env, monkeypatch):
+    _ran_before(env)
+    box = env["box"]
+    probes = []
+
+    def version():
+        assert headscale_upgrade.PREVIOUS in box.containers
+        probes.append(True)
+        return "" if len(probes) == 1 else headscale_server.VERSION
+
+    monkeypatch.setattr(headscale_upgrade, "_reported_version", version)
+    headscale_upgrade.upgrade()
+    assert len(probes) == 2
+    assert set(box.containers) == {C} and box.containers[C]["image"] == headscale_server.IMAGE
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"success": False},
+        {"success": True, "exit_code": 0, "output": ""},
+        {"success": True, "exit_code": 1, "output": headscale_server.VERSION},
+        {"success": True, "exit_code": 0, "output": f"headscale version v{headscale_server.VERSION}-rc.1"},
+        {"success": True, "exit_code": 0, "output": f"could not load {headscale_server.VERSION}"},
+    ],
+)
+def test_an_unverified_version_times_out_and_restores_the_server(env, monkeypatch, result):
+    from backend import docker_client
+
+    _ran_before(env)
+    box = env["box"]
+    probes = []
+
+    def version(name, argv):
+        assert headscale_upgrade.PREVIOUS in box.containers
+        probes.append(True)
+        return result
+
+    monkeypatch.setattr(docker_client, "execute_in_container", version)
+    with pytest.raises(headscale_server.HeadscaleError, match="confirm.*version") as exc:
+        headscale_upgrade.upgrade()
+    assert exc.value.code == "upgrade_failed" and len(probes) == headscale_upgrade.VERSION_ATTEMPTS
+    assert set(box.containers) == {C} and box.containers[C]["image"] == OLD_IMAGE and box.containers[C]["running"]
+    assert (env["home"] / "lib" / "db.sqlite").read_bytes() == b"the household's devices"
+    assert headscale_state.state()["upgrade"]["back"] is True
+    assert [event for event, _ in env["audits"]] == ["headscale.upgrade_failed"]
+
+
+def test_version_report_after_the_readiness_deadline_is_too_late(env, monkeypatch):
+    _ran_before(env)
+    now = [0.0]
+
+    def late_version():
+        now[0] += headscale_upgrade.READY_SECS + 1
+        return headscale_server.VERSION
+
+    monkeypatch.setattr(headscale_upgrade, "clock", lambda: now[0])
+    monkeypatch.setattr(headscale_upgrade, "_reported_version", late_version)
+    with pytest.raises(headscale_server.HeadscaleError, match="confirm.*version"):
+        headscale_upgrade.upgrade()
+    assert env["box"].containers[C]["image"] == OLD_IMAGE
+
+
+@pytest.mark.parametrize(
+    ("start", "inspect", "doc", "ok"),
+    [
+        (500, 200, {"Running": False, "ExitCode": 0}, False),
+        (200, 500, {}, False),
+        (200, 200, {"Running": False}, False),
+        (200, 200, {"ExitCode": 0}, False),
+        (200, 200, {"Running": True, "ExitCode": 0}, False),
+        (200, 200, {"Running": False, "ExitCode": False}, False),
+        (200, 200, {"Running": False, "ExitCode": 0}, True),
+    ],
+)
+def test_real_docker_exec_must_confirm_probe_completion(monkeypatch, tmp_path, start, inspect, doc, ok):
+    from unittest.mock import MagicMock
+
+    from backend import docker_client
+
+    now = [1.0]
+    timeouts = []
+
+    def connection(path, timeout):
+        conn = MagicMock(timeout=timeout)
+        responses = []
+
+        def request(method, path, **kw):
+            timeouts.append((conn.timeout, 5.0 - now[0]))
+            now[0] += 0.05
+            if path.endswith("/exec"):
+                conn.version = json.loads(kw["body"])["Cmd"] == ["headscale", "version"]
+                status, body = 201, b'{"Id":"probe"}'
+            elif path.endswith("/start"):
+                status, body = (start, headscale_server.VERSION.encode()) if conn.version else (200, b"[]")
+            else:
+                status, body = (
+                    (inspect, json.dumps(doc).encode()) if conn.version else (200, b'{"Running":false,"ExitCode":0}')
+                )
+            response = MagicMock(status=status)
+            response.read.return_value = body
+            responses.append(response)
+
+        conn.request.side_effect = request
+        conn.getresponse.side_effect = lambda: responses.pop(0)
+        return conn
+
+    monkeypatch.setattr(docker_client, "docker_sock", lambda: str(tmp_path))
+    monkeypatch.setattr(docker_client, "UnixHTTPConnection", connection)
+    monkeypatch.setattr(headscale_copy, "container_info", lambda: {"running": True})
+    monkeypatch.setattr(headscale_upgrade, "clock", lambda: now[0])
+    monkeypatch.setattr(headscale_upgrade, "sleep", lambda delay: None)
+    why = headscale_upgrade._answers(4, headscale_server.VERSION)
+    assert (why == "") is ok
+    assert timeouts and all(0 < timeout <= left for timeout, left in timeouts)
+
+
+def test_probe_budget_covers_inspection_and_expires_between_exec_requests(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+
+    from backend import docker_client
+
+    conn = MagicMock(timeout=15.0)
+    inspect = MagicMock(status=200)
+    inspect.read.return_value = b'{"State":{"Running":true}}'
+    create = MagicMock(status=201)
+    time_left = [0.25]
+
+    def created():
+        time_left[0] = 0.0
+        return b'{"Id":"probe"}'
+
+    create.read.side_effect = created
+    conn.getresponse.side_effect = [inspect, create]
+    monkeypatch.setattr(docker_client, "docker_sock", lambda: str(tmp_path))
+    monkeypatch.setattr(docker_client, "UnixHTTPConnection", lambda *args, **kw: conn)
+    with docker_client.verified_probes(lambda: time_left[0]):
+        assert headscale_copy.container_info()["running"]
+        conn.sock.settimeout.assert_called_with(0.25)
+        assert not headscale_upgrade._reported_version()
+    assert [call.args[0] for call in conn.request.call_args_list] == ["GET", "POST"]
+    # The exhausted budget cannot leak to later work on the same worker.
+    conn.getresponse.side_effect = [inspect]
+    assert headscale_copy.container_info()["running"]
+
+
+@pytest.mark.parametrize("expires_during", ["container", "ping", "sleep"])
+def test_no_readiness_probe_starts_after_deadline(env, monkeypatch, expires_during):
+    now = [0.0]
+    calls = []
+
+    def container():
+        calls.append("container")
+        if expires_during == "container":
+            now[0] = 1.0
+        return {"running": True}
+
+    def ping(self):
+        calls.append("ping")
+        if expires_during == "ping":
+            now[0] = 1.0
+        return expires_during != "sleep"
+
+    def sleep(delay):
+        now[0] += delay
+
+    monkeypatch.setattr(headscale_upgrade, "clock", lambda: now[0])
+    monkeypatch.setattr(headscale_upgrade, "sleep", sleep)
+    monkeypatch.setattr(headscale_copy, "container_info", container)
+    monkeypatch.setattr(Adapter, "ping", ping)
+    monkeypatch.setattr(headscale_upgrade, "_reported_version", lambda: calls.append("version") or "")
+    assert headscale_upgrade._answers(1, headscale_server.VERSION)
+    assert calls == (["container"] if expires_during == "container" else ["container", "ping"])
 
 
 def test_nothing_stops_when_the_new_version_is_not_the_pinned_one(env, monkeypatch):
