@@ -356,6 +356,8 @@ const DRAG_THRESHOLD_PX = 4;
 
 export function makeDraggable(dragEl, handleEl, customId) {
   if (!dragEl) return;
+  // A dedicated VM console fills its tab and shares the floating console's storage key.
+  if (dragEl.matches('.vm-console-standalone, body.vm-console-direct #vm-console-window')) return;
   handleEl = handleEl || dragEl;
   handleEl.style.cursor = 'move';
 

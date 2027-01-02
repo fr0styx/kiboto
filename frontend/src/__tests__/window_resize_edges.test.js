@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeDraggable } from '../components/dock/window-drag.js';
 import { applyWindowSnap, restoreWindowSnap } from '../components/dock/snap.js';
-import { loadSavedWindowBounds } from '../components/dock/window-state.js';
+import { applySavedBounds, loadSavedWindowBounds } from '../components/dock/window-state.js';
 
 function pointer(target, type, x, y, id = 1) {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
@@ -193,4 +193,64 @@ it.each(['maximized', 'embedded'])('never persists %s dimensions, even from a de
   } finally {
     vi.useRealTimers();
   }
+});
+
+it.each(['vm-console-standalone', 'vm-console-direct'])('leaves %s out of floating resize tracking', (mode) => {
+  cleanup();
+  win.id = 'vm-console-window';
+  if (mode === 'vm-console-direct') document.body.classList.add(mode);
+  else win.classList.add(mode);
+  const observe = vi.fn();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = observe;
+      disconnect() {}
+    }
+  );
+  cleanup = makeDraggable(win, header, 'vm-console') || (() => {});
+  expect(edge('right')).toBeNull();
+  expect(observe).not.toHaveBeenCalled();
+});
+
+it('restores the stack inspector to its resized position after a title-button maximize', async () => {
+  const { initStackModal } = await import('../components/stack-modal.js');
+  initStackModal();
+  const stack = document.getElementById('stack-inspector-window');
+  const size = { width: '740px', height: '530px', left: '147px', top: '98px' };
+  Object.assign(stack.style, size);
+  const button = document.getElementById('stack-max-btn');
+  button.click();
+  expect(stack.style.width).not.toBe(size.width);
+  document.getElementById('stack-inspector-header').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  expect(stack.dataset.snapped).toBeFalsy();
+  for (const [key, value] of Object.entries(size)) expect(stack.style[key]).toBe(value);
+  stack._cleanupDraggable?.();
+});
+
+it('locks edge drags while VM Console is maximized and allows them after restore', async () => {
+  const { openVmConsole } = await import('../components/vm/console.js');
+  openVmConsole('lxc-lab', 'lab', 'gui', { light: 'lab', permit: async () => null });
+  const vm = document.getElementById('vm-console-window');
+  vm.style.resize = 'both';
+  const button = document.getElementById('vm-console-max');
+  const grip = vm.querySelector('[data-edge="right"]');
+  vm.getBoundingClientRect = () => new DOMRect(130, 100, parseFloat(vm.style.width), parseFloat(vm.style.height));
+  pointer(grip, 'pointerdown', 1010, 350);
+  pointer(window, 'pointermove', 970, 350);
+  pointer(window, 'pointerup', 970, 350);
+  expect(vm.style.width).toBe('840px');
+  button.click();
+  const maximizedWidth = vm.style.width;
+  // Dock restore reapplies the saved bounds after minimizing.
+  applySavedBounds(vm, 'vm-console');
+  expect(vm.style.width).toBe(maximizedWidth);
+  pointer(grip, 'pointerdown', 900, 350);
+  expect(vm.classList.contains('window-resizing')).toBe(false);
+  button.click();
+  expect(vm.style.width).toBe('840px');
+  pointer(grip, 'pointerdown', 900, 350);
+  expect(vm.classList.contains('window-resizing')).toBe(true);
+  pointer(window, 'pointerup', 900, 350);
+  vm._cleanupDraggable?.();
 });

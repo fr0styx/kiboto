@@ -6,6 +6,7 @@ import { escapeHtml, copyText } from '../../utils.js';
 import { showToast, showPromptToast, showBottomSheet } from '../../toast.js';
 import { t } from '../../i18n.js';
 import { makeDraggable, bringToFront } from '../dock.js';
+import { toggleWindowMaximize } from '../dock/snap.js';
 import { createTerminalView } from '../terminal-view.js';
 import './state.js';
 import { isCompact, isTouch } from '../../device.js';
@@ -1326,31 +1327,9 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
         }
       };
     }
-    let isMax = false;
-    let preBounds = null;
     if (maxBtn) {
       maxBtn.onclick = () => {
-        if (!isMax) {
-          preBounds = {
-            left: consoleWin.style.left,
-            top: consoleWin.style.top,
-            width: consoleWin.style.width,
-            height: consoleWin.style.height,
-          };
-          consoleWin.style.left = '0px';
-          consoleWin.style.top = '36px';
-          consoleWin.style.width = '100vw';
-          consoleWin.style.height = 'calc(100vh - 36px - 72px)';
-          isMax = true;
-        } else {
-          if (preBounds) {
-            consoleWin.style.left = preBounds.left;
-            consoleWin.style.top = preBounds.top;
-            consoleWin.style.width = preBounds.width;
-            consoleWin.style.height = preBounds.height;
-          }
-          isMax = false;
-        }
+        if (!consoleWin.classList.contains('vm-console-standalone')) toggleWindowMaximize(consoleWin, 'vm-console');
       };
     }
 

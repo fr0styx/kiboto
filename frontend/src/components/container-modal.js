@@ -14,6 +14,7 @@ import '../styles/containers-lazy.css'; // the inspector's own sheet loads with 
 import { appsDetailsOn } from './apps-details-pref.js';
 import { loadTexts, t } from '../i18n.js';
 import { bringToFront, makeDraggable, DockManager } from './dock.js';
+import { toggleWindowMaximize } from './dock/snap.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { openStackModal } from './stack-modal.js';
 import { createTerminalView } from './terminal-view.js';
@@ -230,20 +231,8 @@ export function initContainerModal() {
   });
 
   // Maximize toggle
-  let floatingBounds;
   maxBtn.addEventListener('click', () => {
-    if (win.dataset.chromeMax !== '1') {
-      const { width, height, top, left } = win.style;
-      floatingBounds = { width, height, top, left };
-      win.dataset.chromeMax = '1';
-      win.style.width = '96vw';
-      win.style.height = '94vh';
-      win.style.top = '3vh';
-      win.style.left = '2vw';
-    } else {
-      delete win.dataset.chromeMax;
-      Object.assign(win.style, floatingBounds);
-    }
+    if (!win.classList.contains('ci-embedded')) toggleWindowMaximize(win, 'container-inspector');
   });
 
   // Tab switching

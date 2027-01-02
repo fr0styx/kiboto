@@ -48,3 +48,22 @@
 :is(#stack-inspector-overlay, #stack-picker-overlay) .stk-xs-muted-mono { font-size: var(--kb-fs-xs); color: var(--muted); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(#stack-inspector-overlay, #stack-picker-overlay) .stk-row-12 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 :is(#stack-inspector-overlay, #stack-picker-overlay) .stk-xs-muted-6 { font-size: var(--kb-fs-xs); color: var(--muted); margin-right: 2px; }
+
+/* Keep controls reachable as the inspector narrows, including the phone layout. */
+#stack-inspector-window > .kb-box:last-of-type,
+#stack-inspector-window .stk-row-3,
+#stack-inspector-window .stk-row-4,
+#stack-inspector-window .stk-row-5,
+#stack-inspector-window .stk-row-box {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#stack-inspector-window .stk-row-3 > span,
+#stack-inspector-window #stack-modal-msg { flex: 1 1 240px; }
+#stack-inspector-window .stack-tab-btn { flex: 1 0 auto; }
+#stack-inspector-window .stk-row-5 { justify-content: flex-end; }
+#stack-inspector-window .stk-x-2 { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+#stack-inspector-window.stk-size[data-snapped="maximize"] {
+  max-width: none;
+  max-height: none;
+}
