@@ -16,6 +16,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field
 
+from backend import runtime
 from backend import settings as _settings
 from backend.config import HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, SETTINGS, logger
 from backend.fsutil import atomic_write_json
@@ -67,38 +68,77 @@ def _detect_from_env() -> PlatformType | None:
     return None
 
 
-def _is_zettos_host() -> bool:
-    """Checks release markers, mount tables, and kernel cmdline for ZettOS."""
-    zettos_candidates = (
-        "/etc/zettos-release",
-        "/host/etc/zettos-release",
-        "/etc/zettos/version",
-        "/host/etc/zettos/version",
-        "/etc/zettos",
-        "/host/etc/zettos",
-        "/zettos",
-        "/host/zettos",
-        "/zettlab",
-        "/host/zettlab",
+def _zettos_mount(line: str) -> bool:
+    """A system partition or the appliance's root overlay, never a path substring."""
+    fields = line.split()
+    if len(fields) < 4:
+        return False
+    source, target, fs, options = fields[:4]
+    opts = options.split(",")
+    if "bind" in opts or "rbind" in opts:
+        return False
+    # The host may mount the pool root or individual pools, with no /zettos bind in Companion.
+    if target in ("/zettos", "/zettos/pool") or re.fullmatch(r"/zettos/pool/[^/]+", target):
+        if fs == "zfs":
+            return source != "none" and not source.startswith("/")
+        return source.startswith("/dev/") and fs not in ("none", "tmpfs", "overlay")
+    return (
+        target == "/"
+        and fs == "overlay"
+        and any(opt == "upperdir=/zettlab" or opt.startswith("upperdir=/zettlab/") for opt in opts)
     )
-    if any(os.path.isfile(p) or os.path.exists(p) for p in zettos_candidates):
-        return True
 
-    for m_file in (
-        os.path.join(pal_base.HOST_PROC, "1/mounts") if pal_base.HOST_PROC else None,
-        os.path.join(pal_base.HOST_PROC, "mounts") if pal_base.HOST_PROC else None,
-        "/proc/mounts",
-    ):
-        if m_file and os.path.isfile(m_file):
-            try:
-                with open(m_file, encoding="utf-8", errors="replace") as f:
-                    m_content = f.read()
-                    if "upperdir=/zettlab" in m_content or ("/rom" in m_content and "/zettlab" in m_content):
-                        return True
-                    if "/zettos" in m_content:
-                        return True
-            except Exception:
-                ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
+
+def _has_zettos_mount() -> bool:
+    # A short Docker bind creates even a missing /zettos. In the container's mount table
+    # it can then look like a real partition. Even /host/proc/mounts normally points to
+    # self/mounts, so read the host init process's namespace instead.
+    proc = pal_base.HOST_PROC or "/proc"
+    if not os.path.isdir(proc):
+        proc = "/proc"
+    if runtime.in_container() and os.path.realpath(proc) == "/proc":
+        return False
+    mounts = os.path.join(proc, "1/mounts")
+    if not os.path.isfile(mounts):
+        mounts = os.path.join(proc, "mounts")  # a separately supplied host table
+        if os.path.islink(mounts) or not os.path.isfile(mounts):
+            return False
+    try:
+        with open(mounts, encoding="utf-8", errors="replace") as f:
+            return any(_zettos_mount(line) for line in f)
+    except OSError:
+        ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
+        return False
+
+
+_ZETTOS_POOL_ROOTS = ("/zettos/pool", "/host/zettos/pool")
+
+
+def _has_zettos_pools() -> bool:
+    # Older installs bound /zettos even on plain Linux. When PID 1's mounts are
+    # hidden, a distinct mount at the pool root is evidence even before it has children.
+    for root in _ZETTOS_POOL_ROOTS:
+        if not os.path.isdir(root):
+            continue
+        if os.path.ismount(root):
+            return True
+        try:
+            with os.scandir(root) as pools:
+                if any(pool.is_dir(follow_symlinks=False) for pool in pools):
+                    return True
+        except OSError:
+            # The pool hierarchy exists but is inaccessible. Keep storage in observer mode.
+            return True
+    return False
+
+
+def _is_zettos_host() -> bool:
+    """Checks release markers, host mounts, and kernel cmdline for ZettOS."""
+    markers = ("zettos-release", "zettos/version", "zettos/storage.json", "zettos/pools.json", "zettos/shares.json")
+    if any(os.path.isfile(os.path.join(root, marker)) for root in ("/etc", "/host/etc") for marker in markers):
+        return True
+    if _has_zettos_mount() or _has_zettos_pools():
+        return True
 
     for cmd_file in (
         os.path.join(pal_base.HOST_PROC, "cmdline") if pal_base.HOST_PROC else None,

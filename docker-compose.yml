@@ -4,7 +4,7 @@ services:
     image: ghcr.io/fr0styx/kiboto:latest
     container_name: kiboto
     restart: unless-stopped
-    stop_grace_period: 150s  # running virtual machines are asked to shut down first and get two minutes
+    stop_grace_period: 660s  # up to 10 minutes for guests, plus cleanup. Allow more for VM saves (docs/INSTALLATION.md).
     labels:
       net.unraid.docker.managed: "dockerman"
       net.unraid.docker.webui: "http://[IP]:[PORT:8082]/"
@@ -19,10 +19,10 @@ services:
       - /dev:/host/dev:rw
       - /dev/fb0:/dev/fb0                                    # Physical LCD (optional - omit if headless)
       - /dev/dri:/dev/dri                                    # GPU acceleration (optional)
-      - /dev/fuse:/dev/fuse:rw                               # FUSE cloud remotes mount
       - /etc/localtime:/etc/localtime:ro
       - /etc/hostname:/host/etc/hostname:ro
-      - ${STORAGE_POOL_PATH:-/mnt/user}:/mnt/user:rw
+      # Docker uses Companion's absolute paths as app bind sources. Keep both sides identical.
+      - ${STORAGE_POOL_PATH:-/mnt/user}:${STORAGE_POOL_PATH:-/mnt/user}:rw
       - ./data:/app/data
       - /boot/config/network.cfg:/boot/config/network.cfg:ro # Unraid network config (optional on Linux)
       - /var/local/emhttp:/var/local/emhttp:ro               # Unraid array status (optional on Linux)
@@ -41,7 +41,7 @@ services:
       # Keep it in .env or your secret store, not in the data folder, and in a password manager.
       - KIBOTO_DATA_KEY=${KIBOTO_DATA_KEY:-}
       - NAS_NAME=${NAS_NAME:-}
-      - POOL_PATH=/mnt/user
+      - POOL_PATH=${STORAGE_POOL_PATH:-/mnt/user}
       - OS_NVME=${OS_NVME:-nvme1n1}
       - HOST_PROC=/host/proc
       - HOST_SYS=/host/sys
@@ -84,13 +84,13 @@ services:
       - 'c 10:238 rwm'      # /dev/vhost-net (VM networking)
       - 'c 10:200 rwm'      # /dev/net/tun (bridged VM networking)
       - 'c 10:196 rwm'      # /dev/vfio/vfio (device passthrough)
-      - 'c 10:229 rwm'      # /dev/fuse
       - 'b 8:* rwm'     # SCSI/SATA block devices (/dev/sd*)
       - 'b 259:* rwm'   # NVMe block devices (/dev/nvme*)
       - 'b 9:* rwm'     # Linux Software RAID block devices (/dev/md*)
       - 'b 253:* rwm'   # Device-Mapper / LVM / Crypt block devices (/dev/dm-*)
-    devices:
-      - /dev/fuse:/dev/fuse
+    # Optional FUSE mounts. Uncomment both lines only if the host has /dev/fuse.
+    # devices:
+    #   - /dev/fuse:/dev/fuse
     logging:
       driver: "json-file"
       options:
@@ -121,10 +121,10 @@ services:
       - /run/kiboto-docker:/run/kiboto-docker                 # its socket for Kiboto
       - kiboto-docker-audit:/var/log/kiboto-docker            # its own log of containers with host access
       - ./data:/app/data:ro                                   # to know Kiboto's own folders, never given to apps
-      - ${STORAGE_POOL_PATH:-/mnt/user}:/mnt/user:ro   # to tell where a folder given to an app really leads
+      - ${STORAGE_POOL_PATH:-/mnt/user}:${STORAGE_POOL_PATH:-/mnt/user}:ro   # to tell where a folder given to an app really leads
     environment:
       - KIBOTO_DOCKER_PROXY_SOCK=/run/kiboto-docker/docker.sock
-      - POOL_PATH=/mnt/user
+      - POOL_PATH=${STORAGE_POOL_PATH:-/mnt/user}
       - PYTHONDONTWRITEBYTECODE=1
     tmpfs:
       - /tmp
