@@ -57,7 +57,7 @@ def _announce(version: str) -> None:
 
     send_notification(
         title="A Kiboto update is ready",
-        message=f"Version {version} is ready to install. Open Settings, then General, to update.",
+        message=f"Version {version} is ready to install. Open Settings → System → Updates.",
         level="info",
         event_type="update",
         dedup_key=f"kiboto-update-{version}",

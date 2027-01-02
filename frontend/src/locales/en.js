@@ -7961,7 +7961,7 @@ export default {
   "updates.mark_title": "Version {version} is ready",
   "updates.daily_failed": "That wasn't changed: {error}",
   "alert.update_ready.title": "A Kiboto update is ready",
-  "alert.update_ready.msg": "Version {version} is ready to install. Open Settings, then General, to update.",
+  "alert.update_ready.msg": "Version {version} is ready to install. Open Settings → System → Updates.",
   "alert.update_held.title": "A Kiboto update is waiting",
   "alert.update_held.msg": "Kiboto {version} waits while these light machines run: {names}. Open Settings, then Updates, to stop them and update.",
   "updheld.title": "{count, plural, one {This update waits because # light machine is running} other {This update waits because # light machines are running}}",

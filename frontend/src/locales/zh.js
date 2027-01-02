@@ -7961,7 +7961,7 @@ export default {
   "updates.mark_title": "版本 {version} 已就绪",
   "updates.daily_failed": "未更改：{error}",
   "alert.update_ready.title": "Kiboto 更新已就绪",
-  "alert.update_ready.msg": "版本 {version} 可以安装了。打开设置，然后进入常规进行更新。",
+  "alert.update_ready.msg": "版本 {version} 可以安装了。打开“设置 → 系统 → 更新”。",
   "alert.update_held.title": "有一个 Kiboto 更新正在等待",
   "alert.update_held.msg": "Kiboto {version} 正在等待，因为这些轻量机器在运行：{names}。打开设置，然后进入更新，停止它们并更新。",
   "updheld.title": "{count, plural, other {此更新正在等待，因为有 # 台轻量机器正在运行}}",

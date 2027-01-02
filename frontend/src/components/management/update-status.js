@@ -10,7 +10,7 @@ import { resolveParams } from '../../server-text.js';
  * Whether the answer of the update check is a failed check.
  * @param {any} data the answer of GET /api/system/updates
  */
-export const checkFailed = (data) => !!(data && data.error && !data.update_available);
+export const checkFailed = (data) => Boolean(data?.error);
 
 /**
  * What the status line says after a failed check.
@@ -40,6 +40,61 @@ export function checkFailedText(data) {
       }
     ),
   };
+}
+
+// About and Updates share a pane. Its live check may finish before About's lazy markup arrives.
+// The daily watch's "available: false" alone cannot distinguish failure, staging or no check yet.
+const summaries = new WeakMap();
+
+function updateSummary(data) {
+  if (data?.checking) return { kind: 'checking', text: t('ui.checking', 'Checking…') };
+  if (data?.unreachable)
+    return { kind: 'unreachable', text: t('ui.unable_to_check_for_updates', 'Unable to check for updates') };
+  // On Edge a changed registry digest can accompany a failed version lookup.
+  if (checkFailed(data)) {
+    const { title, icon, desc } = checkFailedText(data);
+    return { kind: 'failed', text: title, icon, desc };
+  }
+  if (data?.update_available === true) {
+    return {
+      kind: 'ready',
+      text: t('updates.mark_title', 'Version {version} is ready', {
+        version: data.latest_version || data.latest_tag || '',
+      }),
+    };
+  }
+  if (data?.update_basis === 'staged' && data.rollout_at) {
+    return { kind: 'staged', text: t('sysu.staged', 'Stable release pending') };
+  }
+  if (data?.update_available !== false) return { kind: 'unchecked', text: t('vmset.kvm_unknown', 'Not checked yet') };
+  return {
+    kind: 'current',
+    text:
+      data.channel === 'preview'
+        ? t('sysu.uptodate_preview', 'Kiboto is up to date with Preview')
+        : data.channel === 'edge'
+          ? t('sysu.uptodate_main', 'Kiboto is up to date with main')
+          : t('sysu.uptodate', 'Kiboto is up to date'),
+  };
+}
+
+export function updateWords(data) {
+  return updateSummary(data).text;
+}
+
+export function drawUpdateSummary(root, data = undefined) {
+  const pane = root.getElementById('mgmt-pane-about');
+  const summary = data === undefined ? summaries.get(pane) || updateSummary(null) : updateSummary(data);
+  if (!pane) return summary;
+  if (data !== undefined) summaries.set(pane, summary);
+  const line = root.getElementById('about-upd');
+  if (!line) return summary;
+  line.classList.toggle('is-ready', summary.kind === 'ready');
+  const dot = line.querySelector('.about-upd-dot');
+  if (dot) dot.hidden = summary.kind !== 'current' && summary.kind !== 'ready';
+  const text = root.getElementById('about-upd-text');
+  if (text) text.textContent = summary.text;
+  return summary;
 }
 
 /**

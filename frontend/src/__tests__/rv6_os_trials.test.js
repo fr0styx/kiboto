@@ -5,7 +5,7 @@ import { api } from '../api.js';
 import { renderFirewallCard, trialLine, drawTrial } from '../components/firewall-card.js';
 import { notReadyReason } from '../components/management/update-status.js';
 import { whyNot } from '../components/drive-replace.js';
-import { applySystemUpdate } from '../components/management.js';
+import { applySystemUpdate, fetchAndRenderSystemAbout } from '../components/management.js';
 
 const flush = () => new Promise((r) => setTimeout(r, 10));
 const NONE = {
@@ -100,8 +100,13 @@ describe('an update still being made ready', () => {
     vi.spyOn(api, 'post').mockResolvedValue({ status: 'preparing', since: 100, auto_restarting: true });
     const get = vi
       .spyOn(api, 'get')
-      .mockResolvedValue({ result: 'not_applied', at: 150, reason: 'its packages could not be installed' });
+      .mockImplementation(async (url) =>
+        url.startsWith('/api/system/updates?')
+          ? { update_available: true, latest_version: '2.1.6' }
+          : { result: 'not_applied', at: 150, reason: 'its packages could not be installed' }
+      );
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+    await fetchAndRenderSystemAbout();
     await applySystemUpdate();
     /** @type {HTMLElement} */ (document.getElementById('confirm-toast-ok'))?.click();
     await vi.advanceTimersByTimeAsync(10);

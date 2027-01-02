@@ -13,6 +13,9 @@ import { browserZone } from '../../time-zone-prefs.js';
 import { currentUser, hasScope } from '../../route-access.js';
 import { state } from '../../state.js';
 import { fitAbout } from './about-phone.js';
+import { drawUpdateSummary } from './update-status.js';
+
+export { updateWords } from './update-status.js';
 
 const $ = (root, id) => /** @type {HTMLElement | null} */ (root.getElementById(id));
 
@@ -92,13 +95,6 @@ export function idLine(nas, about) {
   return parts.join(' · ');
 }
 
-/** The update line: "Version 2.1.5 is ready", else "Kiboto is up to date". */
-export function updateWords(st) {
-  return st?.available
-    ? t('updates.mark_title', 'Version {version} is ready', { version: st.latest || '' })
-    : t('sysu.uptodate', 'Kiboto is up to date');
-}
-
 /** "16 GB · 41 % in use" from the live readings. */
 export function memoryWords(mem) {
   if (!mem || !mem.total_gb) return '—';
@@ -143,7 +139,7 @@ function aboutFrame(root, pane) {
   head?.insertAdjacentHTML(
     'afterend',
     html`<button type="button" class="about-upd" id="about-upd" data-open-page="settings/system/updates" hidden>
-      <span class="about-upd-status"><span class="about-upd-dot" aria-hidden="true"></span><span id="about-upd-text"></span></span><span class="about-upd-go">${t('updates.title', 'Updates')} ›</span></button>
+      <span class="about-upd-status"><span class="about-upd-dot" aria-hidden="true"></span><span id="about-upd-text" aria-live="polite"></span></span><span class="about-upd-go">${t('updates.title', 'Updates')} ›</span></button>
       <div class="about-tiles" id="about-tiles"></div>`
   );
   const tiles = /** @type {HTMLElement} */ ($(root, 'about-tiles'));
@@ -185,8 +181,13 @@ function aboutFrame(root, pane) {
 async function fillAbout(root) {
   const user = currentUser();
   const admin = Boolean(user) && hasScope(user.scopes, 'system:config');
-  const [nas, about, watch] = await Promise.all(
-    ['/api/network/nas-name', '/api/system/about', '/api/system/update-watch'].map((u) => api.get(u).catch(() => null))
+  const upd = $(root, 'about-upd');
+  if (upd) {
+    upd.hidden = !admin;
+    drawUpdateSummary(root);
+  }
+  const [nas, about] = await Promise.all(
+    ['/api/network/nas-name', '/api/system/about'].map((u) => api.get(u).catch(() => null))
   );
   const line = $(root, 'about-id-line');
   if (line) {
@@ -199,13 +200,6 @@ async function fillAbout(root) {
   if (at?.parentElement) at.parentElement.hidden = !nas?.address;
   const mem = $(root, 'about-mem');
   if (mem) mem.textContent = memoryWords(state.latestStats?.mem);
-  const upd = $(root, 'about-upd');
-  if (upd) {
-    upd.hidden = !watch || !admin;
-    upd.classList.toggle('is-ready', Boolean(watch?.available));
-    const text = $(root, 'about-upd-text');
-    if (text) text.textContent = updateWords(watch);
-  }
   const rename = /** @type {HTMLButtonElement | null} */ ($(root, 'about-rename'));
   if (!rename) return;
   rename.hidden = !admin || !nas; // the server refuses everyone else (system:config)

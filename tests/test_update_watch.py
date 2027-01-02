@@ -68,6 +68,7 @@ def test_the_alert_is_sent_in_the_households_words(monkeypatch):
     calls = []
     monkeypatch.setattr(notifications, "send_notification", lambda **kw: calls.append(kw))
     api_watch._announce("2.0.4")
+    assert "Settings → System → Updates" in calls[0]["message"]
     assert calls[0]["text"]["msg_key"] == "alert.update_ready.msg" and calls[0]["dedup_key"] == "kiboto-update-2.0.4"
 
 

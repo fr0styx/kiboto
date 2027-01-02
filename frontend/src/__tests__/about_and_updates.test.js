@@ -23,6 +23,7 @@ describe('System About & Software Updates Frontend Component', () => {
         <button id="btn-channel-stable" class="active">Stable</button>
         <button id="btn-channel-edge">Edge</button>
 
+        <div id="about-upd"><span class="about-upd-dot"></span><span id="about-upd-text"></span></div>
         <span id="update-status-icon">🔄</span>
         <div id="update-status-title">Checking for updates…</div>
         <div id="update-status-desc">Connecting…</div>
@@ -72,6 +73,42 @@ describe('System About & Software Updates Frontend Component', () => {
     expect(asked.some((url) => url.includes('channel=edge'))).toBe(false);
     expect(asked.some((url) => url.startsWith('/api/system/updates') && url.includes('channel=stable'))).toBe(true);
   });
+
+  it.each(['edge', 'preview'])(
+    'allows retry when a releases-only machine cannot reset %s to Stable',
+    async (channel) => {
+      const put = vi.spyOn(api, 'put').mockRejectedValueOnce(new Error('Save failed')).mockResolvedValue({});
+      const checks = [];
+      vi.spyOn(api, 'get').mockImplementation(async (url) => {
+        if (url === '/api/system/update-watch') return { channel };
+        if (url === '/api/system/about') return { version: '2.1.5', releases_only: true };
+        if (url.startsWith('/api/system/updates?')) {
+          checks.push(url);
+          return { channel: 'stable', current_version: '2.1.5', update_available: false };
+        }
+        return null;
+      });
+
+      await fetchAndRenderSystemAbout();
+      expect(put).toHaveBeenCalledWith('/api/system/update-watch', { channel: 'stable' });
+      expect(checks).toEqual([]);
+      expect(document.getElementById('about-upd-text').textContent).toBe('Unable to check for updates');
+      expect(document.getElementById('update-status-title').textContent).toBe('Unable to check for updates');
+      expect(document.getElementById('update-status-desc').textContent).toContain('Save failed');
+      expect(document.getElementById('btn-apply-system-update').style.display).toBe('none');
+      expect(document.getElementById('btn-check-updates').disabled).toBe(false);
+      expect(document.getElementById('btn-check-updates-text').textContent).toBe('Check now');
+      expect(localStorage.getItem('kiboto_update_channel')).toBe(channel);
+
+      await fetchAndRenderSystemAbout(true);
+      expect(put).toHaveBeenCalledTimes(2);
+      expect(checks).toEqual(['/api/system/updates?channel=stable&force=true']);
+      expect(localStorage.getItem('kiboto_update_channel')).toBe('stable');
+      expect(document.getElementById('about-upd-text').textContent).toBe('Kiboto is up to date');
+      expect(document.getElementById('update-status-title').textContent).toBe('Kiboto is up to date');
+      expect(document.getElementById('btn-check-updates').disabled).toBe(false);
+    }
+  );
 
   it('offers Edge everywhere else', async () => {
     vi.spyOn(api, 'get').mockImplementation(async (url) =>
@@ -298,7 +335,9 @@ describe('System About & Software Updates Frontend Component', () => {
       message: 'Container recreating…',
     });
 
-    // Provide mock last update data
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?') ? { channel: 'edge', update_available: true } : null
+    );
     await setUpdateChannel('edge');
     await applySystemUpdate();
 
@@ -323,7 +362,13 @@ describe('System About & Software Updates Frontend Component', () => {
     document.getElementById('mgmt-pane-about').insertAdjacentHTML('beforeend', '<div id="update-on-host"></div>');
     const box = document.getElementById('update-on-host');
     let edition = 'os';
-    vi.spyOn(api, 'get').mockImplementation(async (url) => (url === '/api/system/about' ? { edition } : null));
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url === '/api/system/about'
+        ? { edition }
+        : url.startsWith('/api/system/updates?')
+          ? { update_available: true, latest_version: '2.1.6' }
+          : null
+    );
     vi.spyOn(api, 'post').mockReturnValue(new Promise(() => {}));
     await fetchAndRenderSystemAbout();
     expect(box.hidden).toBe(true);
@@ -335,6 +380,117 @@ describe('System About & Software Updates Frontend Component', () => {
     edition = 'companion';
     await fetchAndRenderSystemAbout();
     expect(box.hidden).toBe(false);
+  });
+
+  it('withdraws an offer when a recheck fails, including an open confirmation', async () => {
+    let failed = false;
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (!url.startsWith('/api/system/updates?')) return null;
+      if (failed) throw new Error('Offline');
+      return { channel: 'stable', update_available: true, latest_version: '3.0.0', checked_at: 1775685600 };
+    });
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ auto_restarting: false });
+    await fetchAndRenderSystemAbout(true);
+    expect(document.getElementById('update-details-box').style.display).toBe('block');
+    await applySystemUpdate();
+    const ok = document.getElementById('confirm-toast-ok');
+    expect(ok).not.toBeNull();
+    failed = true;
+    await fetchAndRenderSystemAbout(true);
+    expect(document.getElementById('update-status-title').textContent).toBe('Unable to check for updates');
+    expect(document.getElementById('update-details-box').style.display).toBe('none');
+    expect(document.getElementById('btn-apply-system-update').style.display).toBe('none');
+    expect(document.getElementById('update-last-checked').textContent).toBe('');
+    ok.click();
+    await Promise.resolve();
+    expect(post).not.toHaveBeenCalled();
+    document.getElementById('confirm-toast-modal')?.remove();
+    await applySystemUpdate();
+    expect(document.getElementById('confirm-toast-ok')).toBeNull();
+  });
+
+  it('does not let a different Edge digest override a failed version check or authorize an open confirmation', async () => {
+    const edge = {
+      channel: 'edge',
+      update_available: true,
+      latest_version: '5c0639d',
+      digest_checked: true,
+      update_basis: 'digest',
+      registry_digest: 'sha256:' + '1'.repeat(64),
+    };
+    let response = edge;
+    vi.spyOn(api, 'get').mockImplementation(async (url) => (url.startsWith('/api/system/updates?') ? response : null));
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ auto_restarting: false });
+    await setUpdateChannel('edge');
+    await applySystemUpdate();
+    const ok = document.getElementById('confirm-toast-ok');
+    expect(ok).not.toBeNull();
+    response = { ...edge, error: 'Version lookup failed' };
+    await fetchAndRenderSystemAbout(true);
+    ok.click();
+    await Promise.resolve();
+    expect(post).not.toHaveBeenCalled();
+    expect(document.getElementById('about-upd-text').textContent).toBe('Could not check for updates');
+    expect(document.querySelector('.about-upd-dot').hidden).toBe(true);
+    expect(document.getElementById('update-status-title').textContent).toBe('Could not check for updates');
+    expect(document.getElementById('update-status-desc').textContent).toContain('Version lookup failed');
+    expect(document.getElementById('update-details-box').style.display).toBe('none');
+    expect(document.getElementById('btn-apply-system-update').style.display).toBe('none');
+    document.getElementById('confirm-toast-modal')?.remove();
+    await applySystemUpdate();
+    expect(document.getElementById('confirm-toast-ok')).toBeNull();
+  });
+
+  it('clears a current release from both views immediately during a recheck', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?') ? { update_available: false, current_version: '2.1.5' } : null
+    );
+    await fetchAndRenderSystemAbout();
+    expect(document.getElementById('update-status-icon').textContent).toBe('✅');
+    const recheck = fetchAndRenderSystemAbout(true);
+    expect(document.getElementById('about-upd-text').textContent).toBe('Checking…');
+    expect(document.getElementById('update-status-title').textContent).toBe('Checking…');
+    expect(document.getElementById('update-status-title').style.color).toBe('');
+    expect(document.getElementById('update-status-icon').textContent).not.toBe('✅');
+    expect(document.getElementById('update-status-desc').textContent).toBe('');
+    expect(document.getElementById('btn-check-updates').disabled).toBe(true);
+    await recheck;
+    expect(document.getElementById('btn-check-updates').disabled).toBe(false);
+  });
+
+  it('shows no success indicator or latest release for an unchecked response', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) =>
+      url.startsWith('/api/system/updates?') ? { channel: 'stable', checked_at: 1775685600 } : null
+    );
+    await fetchAndRenderSystemAbout();
+    expect(document.getElementById('about-upd-text').textContent).toBe('Not checked yet');
+    expect(document.getElementById('update-status-title').textContent).toBe('Not checked yet');
+    expect(document.getElementById('update-status-icon').textContent).not.toBe('✅');
+    expect(document.getElementById('update-status-title').style.color).toBe('');
+    expect(document.getElementById('update-status-desc').textContent).toBe('');
+    expect(document.getElementById('update-last-checked').textContent).toBe('');
+    expect(document.getElementById('btn-apply-system-update').style.display).toBe('none');
+  });
+
+  it('ignores a late successful offer after a newer check failed', async () => {
+    let finish;
+    let checks = 0;
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (!url.startsWith('/api/system/updates?')) return null;
+      if (++checks > 1) throw new Error('Offline');
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    const first = fetchAndRenderSystemAbout(true);
+    await vi.waitFor(() => expect(checks).toBe(1));
+    await fetchAndRenderSystemAbout(true);
+    finish({ update_available: true, channel: 'stable', latest_version: '3.0.0' });
+    await first;
+    expect(document.getElementById('update-status-title').textContent).toBe('Unable to check for updates');
+    expect(document.getElementById('btn-apply-system-update').style.display).toBe('none');
+    await applySystemUpdate();
+    expect(document.getElementById('confirm-toast-ok')).toBeNull();
   });
 
   it('handles network failure gracefully', async () => {

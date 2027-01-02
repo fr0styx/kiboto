@@ -311,7 +311,7 @@
  "alert.update_night_planned.kernel": "Ein neuer Linux-Kernel wartet. Absagen können Sie den Neustart in den Einstellungen unter Updates.",
  "alert.update_night_planned.msg": "Aktualisierungen warten auf einen Neustart. Absagen können Sie ihn in den Einstellungen unter Updates.",
  "alert.update_night_planned.title": "Startet heute Nacht um 03:00 neu, um Aktualisierungen abzuschließen",
- "alert.update_ready.msg": "Version {version} kann installiert werden. Öffnen Sie Einstellungen, dann Allgemein, um zu aktualisieren.",
+ "alert.update_ready.msg": "Version {version} kann installiert werden. Öffnen Sie Einstellungen → System → Updates.",
  "alert.update_ready.title": "Ein Kiboto-Update ist bereit",
  "alert.ups_apps_grace.msg": "Der Strom ist seit {secs} s weg: Kiboto hat seine Apps gestoppt, bis er zurück ist.",
  "alert.ups_apps_grace.title": "Apps im Akkubetrieb gestoppt",

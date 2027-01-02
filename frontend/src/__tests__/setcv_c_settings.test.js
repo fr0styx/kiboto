@@ -14,6 +14,7 @@ import { signIn, OWNER } from './helpers/signed-in.js';
 
 const rename = await import('../components/management/rename-nas.js');
 const pages = await import('../components/management/settings-pages.js');
+const { fetchAndRenderSystemAbout } = await import('../components/management/system.js');
 const { drawPageOf } = await import('../components/management/settings-nav.js');
 const { connectedLine } = await import('../components/remote-access.js');
 const { renewsText } = await import('../components/management/network.js');
@@ -114,8 +115,10 @@ describe('About and name (SettingsSystem)', () => {
     answers({
       '/api/network/nas-name': NAS,
       '/api/system/about': ABOUT,
-      '/api/system/update-watch': { available: true, latest: '2.1.5' },
+      '/api/system/update-watch': { channel: 'stable', available: false, last_check: 0 },
+      '/api/system/updates?channel=stable': { update_available: true, latest_version: '2.1.5' },
     });
+    await fetchAndRenderSystemAbout();
     await pages.drawPage('system/about');
     await pages.drawPage('system/about'); // a second visit draws nothing twice
     expect(document.querySelectorAll('.about-head')).toHaveLength(1);
@@ -155,10 +158,45 @@ describe('About and name (SettingsSystem)', () => {
     expect(document.getElementById('about-upd')?.hidden).toBe(true);
   });
 
+  it('follows the actual Updates check, even when the daily record disagrees', async () => {
+    about();
+    const response = {
+      '/api/system/update-watch': { channel: 'stable', available: true, latest: 'old' },
+      '/api/system/about': ABOUT,
+    };
+    answers(response);
+    await pages.drawPage('system/about');
+    const line = document.getElementById('about-upd');
+    const dot = line.querySelector('.about-upd-dot');
+    const text = () => document.getElementById('about-upd-text').textContent;
+    expect(text()).toBe('Not checked yet');
+    expect(dot.hidden).toBe(true);
+    await fetchAndRenderSystemAbout();
+    expect(text()).toBe('Unable to check for updates');
+    expect(dot.hidden).toBe(true);
+    for (const [data, words, ready, hidden] of [
+      [{ update_available: false, error: 'release_unavailable' }, 'Could not check for updates', false, true],
+      [{ update_available: true, digest_checked: true }, 'Could not check for updates', false, true],
+      [{ update_available: false, update_basis: 'staged', rollout_at: 100 }, 'Stable release pending', false, true],
+      [{ update_available: true, latest_version: '3.0.0' }, 'Version 3.0.0 is ready', true, false],
+      [{ update_available: false, channel: 'stable' }, 'Kiboto is up to date', false, false],
+    ]) {
+      response['/api/system/updates?channel=stable'] = data;
+      await fetchAndRenderSystemAbout();
+      expect(text()).toBe(words);
+      expect(line.classList.contains('is-ready')).toBe(ready);
+      expect(dot.hidden).toBe(hidden);
+    }
+  });
+
   it('memory and update words', () => {
     expect(pages.memoryWords({ total_gb: 15.6, used_gb: 6.4, pct: 41 })).toBe('16 GB · 41% in use');
     expect(pages.memoryWords(null)).toBe('—');
-    expect(pages.updateWords({ available: false })).toBe('Kiboto is up to date');
+    expect(pages.updateWords({ available: false, last_check: 0 })).toBe('Not checked yet');
+    expect(pages.updateWords({ update_available: false, channel: 'edge' })).toBe('Kiboto is up to date with main');
+    expect(pages.updateWords({ update_available: false, channel: 'preview' })).toBe(
+      'Kiboto is up to date with Preview'
+    );
     expect(pages.idLine(null, { version: '2.1.4', edition: 'companion' })).toBe('Kiboto v2.1.4');
   });
 });
