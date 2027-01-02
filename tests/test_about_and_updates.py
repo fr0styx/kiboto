@@ -1,5 +1,8 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
+import pytest
+
 from backend import __version__, legacy_names
 from backend.api.system import _is_newer_version, _parse_version
 
@@ -102,6 +105,94 @@ def test_check_system_updates_edge_channel(client, auth_headers):
         assert data["latest_version"] == "9abc123"
         assert "9abc123" in data["latest_tag"]
         assert "high velocity storage metrics" in data["release_name"]
+
+
+@pytest.mark.parametrize("channel", ["stable", "preview", "edge"])
+@pytest.mark.parametrize("remote", [None, "sha256:" + "1" * 64])
+@pytest.mark.parametrize("message", ["", "   ", "private upstream details"])
+def test_failed_version_lookup_never_offers_an_update(client, auth_headers, channel, remote, message):
+    with (
+        patch("httpx.AsyncClient.get", side_effect=httpx.ReadTimeout(message)),
+        patch("backend.api.system._registry_digest", return_value=remote),
+        patch("backend.api.system._running_repo_digests", return_value=["sha256:" + "0" * 64]),
+    ):
+        resp = client.get(f"/api/system/updates?force=true&channel={channel}", headers=auth_headers)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["channel"] == channel
+    assert data["error"] and data["error"].strip()
+    assert "private upstream details" not in resp.text
+    assert data["update_available"] is False
+
+
+@pytest.mark.parametrize("channel", ["stable", "preview", "edge"])
+def test_failed_refresh_cannot_replay_a_cached_success(client, auth_headers, channel, monkeypatch, tmp_path):
+    import time
+
+    from backend import config
+    from backend.api import system
+    from backend.services import console_screen, machine_screen
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(system, "_last_update_check", {})
+    sha = "a" * 40
+    current = httpx.Response(200, json={"tag_name": f"v{__version__}", "sha": sha, "commit": {}})
+    url = f"/api/system/updates?channel={channel}"
+    with (
+        patch("backend.api.system._get_current_build_info", return_value={"commit": sha}),
+        patch("backend.api.system._preview_commit", return_value=(200, sha)),
+        patch("httpx.AsyncClient.get", side_effect=[current, httpx.ReadTimeout(""), httpx.ReadTimeout(""), current]),
+        patch("backend.api.system._registry_digest", return_value=None),
+        patch("backend.api.system._running_repo_digests", return_value=[]),
+    ):
+        assert client.get(url, headers=auth_headers).json()["error"] is None
+        for force in ("true", "false"):
+            result = client.get(f"{url}&force={force}", headers=auth_headers).json()
+            assert result["error"]
+            assert "check failed" in console_screen.updates_line(str(tmp_path))
+            assert machine_screen.update_words(time.time()) == ""
+        assert client.get(url, headers=auth_headers).json()["error"] is None
+        assert "up to date" in console_screen.updates_line(str(tmp_path))
+        assert machine_screen.update_words(time.time()) == ", up to date"
+
+
+@pytest.mark.parametrize("channel", ["stable", "preview"])
+def test_digest_mismatch_does_not_stick_in_cache_and_screens_recover(
+    client, auth_headers, channel, monkeypatch, tmp_path
+):
+    import time
+
+    from backend import config
+    from backend.api import system
+    from backend.services import console_screen, machine_screen
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(system, "_last_update_check", {})
+    sha = "b" * 40
+    remote_digest = "sha256:" + "1" * 64
+    other_digest = "sha256:" + "2" * 64
+    release = httpx.Response(200, json={"tag_name": "v9.9.9", "sha": sha, "commit": {}})
+    url = f"/api/system/updates?channel={channel}"
+    with (
+        patch("backend.api.system._get_current_build_info", return_value={"commit": "a" * 40}),
+        patch("backend.api.system._preview_commit", return_value=(200, sha)),
+        patch("backend.api.system._running_is_newer", return_value=False),
+        patch("httpx.AsyncClient.get", side_effect=[release, release]),
+        patch(
+            "backend.api.system._registry_digest",
+            side_effect=[remote_digest, other_digest, remote_digest, remote_digest],
+        ),
+        patch("backend.api.system._running_repo_digests", return_value=["sha256:" + "0" * 64]),
+    ):
+        failed = client.get(f"{url}&force=true", headers=auth_headers).json()
+        assert failed["error"] == "release_unavailable" and failed["update_available"] is False
+        assert "check failed" in console_screen.updates_line(str(tmp_path))
+        assert machine_screen.update_words(time.time()) == ""
+
+        recovered = client.get(f"{url}&force=false", headers=auth_headers).json()
+        assert recovered["error"] is None and recovered["update_available"] is True
+        assert "is ready" in console_screen.updates_line(str(tmp_path))
+        assert machine_screen.update_words(time.time()) == ", an update is ready"
 
 
 def test_apply_system_update_endpoint(client, auth_headers):

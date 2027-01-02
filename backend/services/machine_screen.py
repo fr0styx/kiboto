@@ -108,13 +108,13 @@ def backup_row(verdict: dict[str, Any], now: float) -> list[str]:
 
 
 def update_words(now: float) -> str:
-    """ ", up to date" or ", an update is ready", from the note of the last check; "" when it is old."""
+    """ ", up to date" or ", an update is ready", from the note of the last check; "" when it failed or is old."""
     from backend.services.console_screen import UPDATES_NOTE
 
     try:
         with open(os.path.join(config.DATA_DIR, UPDATES_NOTE), encoding="utf-8") as f:
             note = json.load(f)
-        if now - float(note["checked_at"]) > 3 * 86400:
+        if now - float(note["checked_at"]) > 3 * 86400 or note.get("failed"):
             return ""
         return ", an update is ready" if note.get("update_available") else ", up to date"
     except (OSError, ValueError, KeyError, TypeError):

@@ -57,7 +57,7 @@ def _announce(version: str) -> None:
 
     send_notification(
         title="A Kiboto update is ready",
-        message=f"Version {version} is ready to install. Open Settings, then General, to update.",
+        message=f"Version {version} is ready to install. Open Settings → System → Updates.",
         level="info",
         event_type="update",
         dedup_key=f"kiboto-update-{version}",
@@ -78,7 +78,10 @@ async def check_once(now: float | None = None) -> str:
         result = await check_system_updates(force=True, channel=update_watch.channel())
     except (OSError, ValueError, RuntimeError) as e:  # recorded, and tried again tomorrow
         logger.debug("[UpdateWatch] check failed: %s", e)
-        result = {"error": str(e)}
+        result = {"error": str(e) or type(e).__name__}
+        from backend.services import console_screen
+
+        await asyncio.to_thread(console_screen.note_update_check, result)
     version = update_watch.record(result, now)
     if version:
         await asyncio.to_thread(_announce, version)

@@ -230,7 +230,7 @@ def test_a_preview_tag_on_something_else_than_a_commit_offers_nothing(monkeypatc
 
 def test_github_down_offers_nothing(monkeypatch):
     result, _ = _check(monkeypatch, fail=OSError("no network"))
-    assert result["error"] == "no network" and result["update_available"] is False
+    assert result["error"] == "GitHub API unavailable" and result["update_available"] is False
 
 
 def test_preview_whose_image_is_not_that_commits_build_offers_nothing(monkeypatch):

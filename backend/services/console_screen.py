@@ -157,6 +157,8 @@ def updates_line(data_dir: str, now: float | None = None) -> str:
         return _paint(MUTED, "not checked yet")
     if not isinstance(note, dict):
         return _paint(MUTED, "not checked yet")
+    if note.get("failed"):
+        return _paint(AMBER, "check failed") + _paint(MUTED, "   Settings, System, Updates")
     checked = float(note.get("checked_at") or 0)
     when = time.strftime("%d %b %H:%M", time.localtime(checked)) if checked else ""
     if ((now or time.time()) - checked) > 3 * 86400:
@@ -380,10 +382,13 @@ def note_update_check(result: dict[str, Any], data_dir: str | None = None) -> No
     """The update check's answer, for the console (the web process keeps it only in memory)."""
     from backend.fsutil import atomic_write_json
 
+    # A timeout can have an empty message. Keep only the outcome on the machine's public screens.
+    failed = result.get("error") is not None
     note = {
         "checked_at": time.time(),
-        "update_available": bool(result.get("update_available")),
-        "latest": str(result.get("latest_version") or result.get("latest") or "")[:32],
+        "failed": failed,
+        "update_available": not failed and bool(result.get("update_available")),
+        "latest": "" if failed else str(result.get("latest_version") or result.get("latest") or "")[:32],
     }
     try:
         atomic_write_json(os.path.join(data_dir or config.DATA_DIR, UPDATES_NOTE), note)

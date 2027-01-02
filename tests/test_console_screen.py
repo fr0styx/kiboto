@@ -98,6 +98,23 @@ def test_the_update_note(tmp_path):
     assert "last checked" in cs.updates_line(str(tmp_path), now=note["checked_at"] + 4 * 86400)
 
 
+def test_the_failed_update_note_fits_the_banner_and_recovers(tmp_path):
+    cs.note_update_check({"update_available": True, "latest_version": "9.9.9", "error": ""}, data_dir=str(tmp_path))
+    note = json.loads((tmp_path / cs.UPDATES_NOTE).read_text())
+    assert note["failed"] is True and note["update_available"] is False and note["latest"] == ""
+    for now in (note["checked_at"], note["checked_at"] + 4 * 86400):
+        line = cs._ESCAPES.sub("", cs.updates_line(str(tmp_path), now=now))
+        assert "check failed" in line and "up to date" not in line and "9.9.9" not in line
+    run, _ = _run({"systemctl": (3, "inactive\n", "")})
+    banner = cs._ESCAPES.sub("", cs.render(run=run, pools=[], data_dir=str(tmp_path)))
+    assert max(len(line) for line in banner.splitlines()) <= 80
+    shown = _settings_words()
+    for place in re.findall(r"  .*\b(Settings, .+)$", banner, re.M):
+        assert all(part in shown for part in place.split(", ")), place
+    cs.note_update_check({"update_available": True, "latest_version": "2.1.2", "error": None}, data_dir=str(tmp_path))
+    assert "Kiboto 2.1.2 is ready" in cs.updates_line(str(tmp_path))
+
+
 def test_system_and_start_lines():
     assert cs.system_line().startswith("Debian ") and "kernel " in cs.system_line()
     started = cs.started_line()

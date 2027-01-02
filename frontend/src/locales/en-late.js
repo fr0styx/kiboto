@@ -268,7 +268,7 @@ export default {
   "alert.update_night_planned.kernel": "A new Linux kernel is waiting. You can call the restart off in Settings, Updates.",
   "alert.update_night_planned.msg": "Updates are waiting for a restart. You can call it off in Settings, Updates.",
   "alert.update_night_planned.title": "Restarts tonight at 03:00 to finish updates",
-  "alert.update_ready.msg": "Version {version} is ready to install. Open Settings, then General, to update.",
+  "alert.update_ready.msg": "Version {version} is ready to install. Open Settings → System → Updates.",
   "alert.update_ready.title": "A Kiboto update is ready",
   "alert.ups_apps_grace.msg": "The power has been off {secs} s: Kiboto stopped its apps until it is back.",
   "alert.ups_apps_grace.title": "Apps stopped on battery",

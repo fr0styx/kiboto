@@ -2,7 +2,7 @@
  * Mission Control: System info, updates, revert, diagnostics bundle.
  * Split out of management.js (ARCH-1); management.js re-exports everything here.
  */
-import { checkFailed, checkFailedText, keepRevertReachable, notReadyReason } from './update-status.js';
+import { drawUpdateSummary, keepRevertReachable, notReadyReason } from './update-status.js';
 import { bringToFront, makeDraggable } from '../dock.js';
 import { api } from '../../api.js';
 import { postWithOwnPassword } from '../admin-password.js';
@@ -44,6 +44,7 @@ try {
 } catch (e) {}
 
 let _lastUpdateData = null;
+let updateCheck = 0;
 let _onKibotoOs = false; // from /api/system/about: no container there, so the update's words are others
 
 /** What an update is doing now: a container is swapped for a new one; Kiboto OS has none. */
@@ -105,28 +106,30 @@ function keepChannelHere(channel) {
   import('../../edition-badge.js').then((m) => m.syncEditionBadge()).catch(() => {});
 }
 
-/** The channel is the server's: the daily check and every browser follow the one chosen here. */
-export async function setUpdateChannel(channel) {
-  const before = _currentUpdateChannel;
-  keepChannelHere(channel);
-  const chosen = _currentUpdateChannel;
-  try {
-    await api.put('/api/system/update-watch', { channel: chosen }); // waited for: a refused change is undone (OS9-UI-23l)
-  } catch (e) {
-    keepChannelHere(before);
-    syncUpdateChannelUI();
-    showToast(t('updates.daily_failed', "That wasn't changed: {error}", { error: e?.message || '' }), 'error');
-    return null;
-  }
-  syncUpdateChannelUI();
-  return fetchAndRenderSystemAbout(true, chosen);
+// Serialize writes (including the releases-only reset) so the server ends on the last choice.
+// A refused write leaves the previous successful choice in place.
+let channelSave = null;
+function saveUpdateChannel(channel) {
+  const save = async () => {
+    await api.put('/api/system/update-watch', { channel });
+    keepChannelHere(channel);
+  };
+  const pending = channelSave ? channelSave.then(save, save) : save();
+  channelSave = pending;
+  return pending.finally(() => {
+    if (channelSave === pending) channelSave = null;
+  });
+}
+
+export function setUpdateChannel(channel) {
+  return renderSystemAbout(true, channelName(channel) || 'stable');
 }
 
 /** The channel the server keeps, read when Settings opens (an older server has none: keep ours). */
-async function readServerChannel() {
+async function readServerChannel(check) {
   try {
     const st = await api.get('/api/system/update-watch');
-    if (st && channelName(st.channel)) keepChannelHere(st.channel);
+    if (check === updateCheck && st && channelName(st.channel)) keepChannelHere(st.channel);
   } catch {
     /* someone who may not see it, or no answer: the browser's last choice stays */
   }
@@ -202,8 +205,14 @@ export function showOldImageNotice(about) {
   return said;
 }
 
-export async function fetchAndRenderSystemAbout(force = false, channelOverride = null) {
-  showServerName();
+export async function fetchAndRenderSystemAbout(force = false) {
+  // The saving check will refresh the pane. A read now could see the old channel.
+  if (!channelSave) return renderSystemAbout(force);
+}
+
+async function renderSystemAbout(force, choice = null) {
+  const check = ++updateCheck;
+  _lastUpdateData = null;
   const versionBadge = document.getElementById('about-version-badge');
   const chassisEl = document.getElementById('about-chassis-model');
   const hostEl = document.getElementById('about-host-platform');
@@ -215,6 +224,16 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
   const statusDesc = document.getElementById('update-status-desc');
   const lastCheckedEl = document.getElementById('update-last-checked');
   const detailsBox = document.getElementById('update-details-box');
+  const applyBtn = document.getElementById('btn-apply-system-update');
+  // Withdraw the previous offer while we check, including its optional stop-and-update action.
+  if (detailsBox) detailsBox.style.display = 'none';
+  if (applyBtn) applyBtn.style.display = 'none';
+  if (lastCheckedEl) lastCheckedEl.textContent = '';
+  const held = document.getElementById('update-held');
+  if (held) {
+    held.hidden = true;
+    held.replaceChildren();
+  }
   const releaseTitle = document.getElementById('update-release-title');
   const releaseLink = /** @type {HTMLAnchorElement} */ (document.getElementById('update-release-link'));
   const releaseNotes = document.getElementById('update-release-notes');
@@ -228,10 +247,6 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     btnCheck.style.minWidth = `${Math.max(152, btnCheck.offsetWidth)}px`;
   }
 
-  if (!channelOverride) await readServerChannel();
-  const channel = channelOverride || _currentUpdateChannel || 'stable';
-  syncUpdateChannelUI();
-
   const setSvgIcon = (el, id) => {
     if (!el) return;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -242,17 +257,44 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     svg.appendChild(use);
     el.replaceChildren(svg);
   };
+  const checking = drawUpdateSummary(document, { checking: true });
+  setSvgIcon(statusIcon, '#i-clock');
+  if (statusTitle) {
+    statusTitle.textContent = checking.text;
+    statusTitle.style.color = '';
+  }
+  if (statusDesc) statusDesc.textContent = '';
   if (btnIcon && btnText) {
     setSvgIcon(btnIcon, '#i-clock');
-    btnText.textContent = t('ui.checking', 'Checking…');
+    btnText.textContent = checking.text;
   }
   if (btnCheck) {
     btnCheck.disabled = true;
   }
 
+  if (choice) {
+    try {
+      await saveUpdateChannel(choice);
+    } catch (e) {
+      if (check !== updateCheck) return;
+      keepChannelHere(_currentUpdateChannel);
+      syncUpdateChannelUI();
+      showToast(t('updates.daily_failed', "That wasn't changed: {error}", { error: e?.message || '' }), 'error');
+      showCheckError(e);
+      finishCheck();
+      return null;
+    }
+  } else await readServerChannel(check);
+  if (check !== updateCheck) return;
+  showServerName();
+  const selectedChannel = _currentUpdateChannel;
+  let channel = selectedChannel;
+  syncUpdateChannelUI();
+
   // 1. Fetch system about telemetry
   try {
     const about = await api.get('/api/system/about');
+    if (check !== updateCheck) return;
     if (about) {
       const releasesOnly = about.releases_only === true;
       _onKibotoOs = about.edition === 'os';
@@ -268,7 +310,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
       if (sub) sub.hidden = releasesOnly;
       if (osNote) osNote.hidden = !releasesOnly;
       // Kiboto OS installs only releases; a channel choice kept from before goes back to Stable
-      if (releasesOnly && MAIN_BUILDS.includes(channel)) return setUpdateChannel('stable');
+      if (releasesOnly && MAIN_BUILDS.includes(channel)) channel = 'stable';
       const commitTag = about.commit ? ` (${about.commit})` : '';
       const channelLabel =
         channel === 'edge'
@@ -295,6 +337,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     console.warn('[Kiboto] Failed to fetch system about info:', err);
   }
 
+  if (check !== updateCheck) return;
   // 2. How the last update ended: a rollback is shown until the next successful update (OPS-7)
   showLastUpdateResult();
   import('../host-set-card.js').then((m) => m.renderHostSetCard()).catch(() => {}); // a machine of its own
@@ -303,22 +346,33 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
 
   // 3. Fetch update status
   try {
-    const answer = await api.get(`/api/system/updates?channel=${channel}${force ? '&force=true' : ''}`);
+    // Keep the automatic reset inside this check so a refused save also restores the retry button.
+    const reset = channel !== selectedChannel;
+    if (reset) {
+      await saveUpdateChannel(channel);
+      if (check !== updateCheck) return;
+      syncUpdateChannelUI();
+    }
+    const answer = await api.get(`/api/system/updates?channel=${channel}${force || reset ? '&force=true' : ''}`);
+    if (check !== updateCheck) return;
+    if (!answer) throw new Error(t('sysu.offline', 'Offline or network request failed.'));
     // A version alone cannot pin the image shown in the confirmation dialog.
     const data =
-      answer?.update_available && answer.digest_checked && !answer.registry_digest
+      !answer.error && answer.update_available === true && answer.digest_checked && !answer.registry_digest
         ? { ...answer, update_available: false, error: 'release_unavailable' }
         : answer;
-    _lastUpdateData = data;
+    const summary = drawUpdateSummary(document, data);
+    _lastUpdateData = summary.kind === 'ready' ? data : null;
     refreshPreviousVersions();
-    if (data) {
+    if (statusTitle) statusTitle.textContent = summary.text;
+    // Until a check completes, keep the neutral clock and leave the description and time blank.
+    if (summary.kind !== 'unchecked' && summary.kind !== 'checking' && summary.kind !== 'unreachable') {
       const isEdge = data.channel === 'edge';
       const isPreview = data.channel === 'preview';
       const landed = data.published_at ? formatDateTime(data.published_at, undefined, '') : '';
-      const applyBtn = document.getElementById('btn-apply-system-update');
       const applyText = document.getElementById('btn-apply-update-text');
 
-      if (data.update_available) {
+      if (summary.kind === 'ready') {
         if (statusIcon) statusIcon.textContent = '🚀';
         if (statusTitle) {
           statusTitle.textContent = isPreview
@@ -365,41 +419,22 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
                 });
         }
         showUpdateHeld(data);
-      } else if (data.update_basis === 'staged' && data.rollout_at) {
+      } else if (summary.kind === 'staged') {
         if (statusIcon) statusIcon.textContent = '⏳';
-        if (statusTitle) {
-          statusTitle.textContent = t('sysu.staged', 'Stable release pending');
-          statusTitle.style.color = '';
-        }
         if (statusDesc)
           statusDesc.textContent = t(
             'sysu.staged_desc',
             'Kiboto {version} will be offered after {when}. Installation still needs your approval.',
             { version: data.latest_tag, when: formatDateTime(data.rollout_at * 1000, undefined, '') }
           );
-        if (detailsBox) detailsBox.style.display = 'none';
-        if (applyBtn) applyBtn.style.display = 'none';
-      } else if (checkFailed(data)) {
+      } else if (summary.kind === 'failed') {
         // the check got no answer: that is not "up to date" (SET-10)
-        const said = checkFailedText(data);
-        if (statusIcon) statusIcon.textContent = said.icon;
-        if (statusTitle) {
-          statusTitle.textContent = said.title;
-          statusTitle.style.color = 'var(--warn, #f5a623)';
-        }
-        if (statusDesc) statusDesc.textContent = said.desc;
-        if (detailsBox) detailsBox.style.display = 'none';
-        if (applyBtn) applyBtn.style.display = 'none';
-      } else {
+        if (statusIcon) statusIcon.textContent = summary.icon;
+        if (statusTitle) statusTitle.style.color = 'var(--warn, #f5a623)';
+        if (statusDesc) statusDesc.textContent = summary.desc;
+      } else if (summary.kind === 'current') {
         if (statusIcon) statusIcon.textContent = '✅';
-        if (statusTitle) {
-          statusTitle.textContent = isPreview
-            ? t('sysu.uptodate_preview', 'Kiboto is up to date with Preview')
-            : isEdge
-              ? t('sysu.uptodate_main', 'Kiboto is up to date with main')
-              : t('sysu.uptodate', 'Kiboto is up to date');
-          statusTitle.style.color = 'var(--ok2, #33cdb8)';
-        }
+        if (statusTitle) statusTitle.style.color = 'var(--ok2, #33cdb8)';
         if (statusDesc) {
           const commit = data.latest_version || data.current_commit || 'latest';
           statusDesc.textContent =
@@ -419,8 +454,6 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
                       version: data.latest_tag || 'v' + data.current_version,
                     });
         }
-        if (detailsBox) detailsBox.style.display = 'none';
-        if (applyBtn) applyBtn.style.display = 'none';
       }
       if (lastCheckedEl && data.checked_at) {
         const timeStr = formatTime(data.checked_at);
@@ -428,13 +461,25 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
       }
     }
   } catch (err) {
+    if (check === updateCheck) showCheckError(err);
+  } finally {
+    if (check === updateCheck) finishCheck();
+  }
+
+  function showCheckError(err) {
+    _lastUpdateData = null;
+    if (detailsBox) detailsBox.style.display = 'none';
+    if (applyBtn) applyBtn.style.display = 'none';
+    const unreachable = drawUpdateSummary(document, { unreachable: true });
     if (statusIcon) statusIcon.textContent = '⚠️';
     if (statusTitle) {
-      statusTitle.textContent = t('ui.unable_to_check_for_updates', 'Unable to check for updates');
+      statusTitle.textContent = unreachable.text;
       statusTitle.style.color = 'var(--crit, #ff6b6b)';
     }
     if (statusDesc) statusDesc.textContent = err.message || t('sysu.offline', 'Offline or network request failed.');
-  } finally {
+  }
+
+  function finishCheck() {
     if (btnIcon && btnText) {
       setSvgIcon(btnIcon, '#i-refresh');
       btnText.textContent = t('updates.check_btn', 'Check for Updates');
@@ -451,9 +496,12 @@ function showUpdateHeld(data) {
   const bar = document.getElementById('update-apply-bar');
   if (!data?.held_by?.length && !bar?.dataset.held) return;
   import('./update-held.js')
-    .then((m) =>
-      m.renderUpdateHeld(data, (names) => applySystemUpdate(null, { stop_light_machines: true }, m.stopQuestion(names)))
-    )
+    .then((m) => {
+      if (_lastUpdateData !== data) return;
+      m.renderUpdateHeld(data, (names) =>
+        applySystemUpdate(null, { stop_light_machines: true }, m.stopQuestion(names))
+      );
+    })
     .catch(() => {});
 }
 
@@ -616,7 +664,7 @@ export async function applySystemUpdate(_event = null, extra = {}, question = ''
 
   const channel = _currentUpdateChannel || 'stable';
   const offer = _lastUpdateData;
-  if (offer?.channel && offer.channel !== channel) return;
+  if (!offer || (offer.channel && offer.channel !== channel)) return;
   const targetTag = offer?.latest_tag || offer?.latest_version || 'latest';
   const confirmed = {
     ...(offer?.latest_version
@@ -633,6 +681,8 @@ export async function applySystemUpdate(_event = null, extra = {}, question = ''
         `Update Kiboto to ${targetTag} now? The container will pull the updated image and restart. Your data and settings are safely preserved.`
       ),
     async () => {
+      // A recheck may have withdrawn the offer while confirmation was open.
+      if (!_lastUpdateData || channel !== _currentUpdateChannel) return;
       if (applyBtn) applyBtn.disabled = true;
       if (progressOverlay) progressOverlay.style.display = 'block';
       if (progressTitle) progressTitle.textContent = t('updates.installing', 'Downloading & applying update…');
