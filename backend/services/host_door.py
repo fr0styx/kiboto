@@ -1887,6 +1887,14 @@ def _vm_end_unit(vm_id: str, force: bool) -> bool:
     return vm_unit.end_here(vm_id, bool(force))
 
 
+def _vm_end_run(
+    vm_id: str, force: bool, pid: int, start_ticks: int, deadline_ns: int, gone: Callable[[], bool]
+) -> bool:
+    from backend.services import vm_unit
+
+    return vm_unit.end_run_here(vm_id, force, pid, start_ticks, deadline_ns, gone)
+
+
 def _vm_forget_unit(vm_id: str) -> bool:
     """A deleted machine's failed units cleared (vmfixh); unit_of refuses anything but a machine id."""
     from backend.services import vm_unit
@@ -2494,6 +2502,12 @@ OPERATIONS: dict[str, Operation] = {
     ),
     "vm.release_devices": Operation(_vm_release_devices, {"keep": LIST, "drop": LIST}, max_len=64),
     "vm.end_unit": Operation(_vm_end_unit, {"vm_id": TEXT, "force": ON}, max_len=64),
+    "vm.end_run": Operation(
+        _vm_end_run,
+        {"vm_id": TEXT, "force": ON, "pid": NUMBER, "start_ticks": NUMBER, "deadline_ns": NUMBER},
+        max_len=64,
+        watches=True,
+    ),
     "vm.forget_unit": Operation(_vm_forget_unit, {"vm_id": TEXT}, max_len=64),
     "vm.grant_devices": Operation(_vm_grant_devices, {"usb": LIST, "pci": LIST}, max_len=64),
     # the IOMMU flags and cards kept from the start (ADR 0013): fixed files, the admin's password

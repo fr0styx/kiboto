@@ -117,11 +117,11 @@ def test_dont_start_any_machines_keeps_every_machine_off_at_start(monkeypatch):
 
 def test_machines_get_the_chosen_time_to_shut_down(monkeypatch):
     events = []
-    monkeypatch.setattr(vm_qemu, "_load_vms", lambda: [{"id": "vm-a", "name": "Den", "state": "running"}])
+    monkeypatch.setattr(vm_qemu, "_load_vms", lambda **kw: [{"id": "vm-a", "name": "Den", "state": "running"}])
     monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id, *a, **k: True)
-    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", lambda vm_id: False)  # nothing to wait for
+    monkeypatch.setattr(vm_qemu, "ask_to_shut_down", lambda vm_id, **kw: False)  # nothing to wait for
     monkeypatch.setattr(vm_qemu, "save_fields", lambda *a, **k: None)
-    monkeypatch.setattr(vm_qemu, "_sync_cleanup_qemu_process", lambda vm_id, force=False: None)
+    monkeypatch.setattr(vm_qemu, "_sync_cleanup_qemu_process", lambda vm_id, force=False, **kw: True)
     monkeypatch.setattr(vm_qemu, "add_event", lambda *a, **k: events.append(a[2]))
     vm_household.update({"shutdown_wait_s": 300})
     assert vm_qemu.shut_down_all(come_back=False)["turned_off"] == ["Den"]

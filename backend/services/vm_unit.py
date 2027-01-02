@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import re
+import signal
 import socket
 import stat
 import subprocess
@@ -80,10 +81,15 @@ class StillStopping(ValueError):
     """The machine's unit from its last run did not go within UNIT_GONE_SECS."""
 
 
+def valid_vm_id(vm_id: str) -> bool:
+    """Only a single VM identifier may be used to name a monitor socket."""
+    return isinstance(vm_id, str) and _ID.fullmatch(vm_id) is not None
+
+
 def vm_socket_dir(vm_id: str) -> str:
     """Returns a per-VM runtime directory for QMP, VNC, serial, and QGA sockets (2770 group-shared
     under /run/kiboto-vms when kiboto-vm and kiboto collaborate, or private 0700 in /tmp)."""
-    if not _ID.fullmatch(str(vm_id or "")):
+    if not valid_vm_id(vm_id):
         raise ValueError("Invalid virtual machine id.")
     use_shared = os.path.isdir(VM_RUN_DIR) and os.access(VM_RUN_DIR, os.W_OK | os.X_OK)
     base = VM_RUN_DIR if use_shared else _tmp_base()
@@ -482,6 +488,40 @@ def share_tpm_state(vm_id: str) -> None:
         logger.warning("[VM-%s] the vTPM's state could not be made readable: %s", vm_id, e)
 
 
+def process_start_ticks(pid: int) -> int | None:
+    """Linux /proc field 22. The command name in parentheses can itself contain spaces and ')'."""
+    try:
+        with open(f"/proc/{int(pid)}/stat", "rb") as f:
+            return int(f.read().rsplit(b")", 1)[1].split()[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def end_run_here(
+    vm_id: str, force: bool, pid: int, start_ticks: int, deadline_ns: int, gone: Callable[[], bool]
+) -> bool:
+    """Root: a delayed shutdown request must never end the next occupant of the unit."""
+    remaining = deadline_ns - time.monotonic_ns()
+    if not valid_vm_id(vm_id) or not 1 < pid <= 2**31 - 1 or start_ticks <= 0:
+        raise ValueError("Invalid virtual machine process.")
+    if not 0 < remaining <= 15_000_000_000 or gone():
+        raise ValueError("The machine shutdown request expired.")
+    if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
+        raise ValueError("Cannot signal this machine safely.")
+    # Pin before checking membership. Even PID reuse between the check and the
+    # signal cannot redirect a pidfd. Never fall back to systemctl kill by name.
+    fd = os.pidfd_open(pid)
+    try:
+        if main_pid(vm_id, timeout=remaining / 1e9) != pid or process_start_ticks(pid) != start_ticks:
+            raise ValueError("The machine's original process could not be verified.")
+        if gone() or time.monotonic_ns() >= deadline_ns:
+            raise ValueError("The machine shutdown request expired.")
+        signal.pidfd_send_signal(fd, signal.SIGKILL if force else signal.SIGTERM)
+    finally:
+        os.close(fd)
+    return True
+
+
 def end_here(vm_id: str, force: bool, run: Run | None = None) -> bool:
     """Root: ends the machine's process in its own unit (Force off, or after a shutdown that was not
     heard). The web user cannot signal it: it runs as the machines' own user. SIGKILL for force,
@@ -534,8 +574,10 @@ def forget(vm_id: str) -> None:
         logger.warning("[VM-%s] its failed unit could not be cleared: %s", one_line(vm_id), one_line(e))
 
 
-def main_pid(vm_id: str, tpm: bool = False, run: Run | None = None) -> int:
-    done = (run or _run)(["systemctl", "show", "-p", "MainPID", "--value", unit_of(vm_id, tpm)], timeout=15)
+def main_pid(vm_id: str, tpm: bool = False, run: Run | None = None, *, timeout: float = 15) -> int:
+    done = (run or _run)(["systemctl", "show", "-p", "MainPID", "--value", unit_of(vm_id, tpm)], timeout=timeout)
+    if done.returncode:
+        return 0
     try:
         return int((done.stdout or "0").strip() or 0)
     except ValueError:

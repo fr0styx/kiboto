@@ -30,7 +30,6 @@ from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
 from backend.confirmations import require_confirmation
 from backend.fsutil import atomic_write_json, read_json, resolve_within
 from backend.services import pool_places
-from backend.services.vm_engine import QmpEngine
 from backend.state import Z_STATE, add_event
 
 # ---- QEMU input confinement (SEC-07) ----
