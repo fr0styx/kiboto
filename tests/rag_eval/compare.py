@@ -69,7 +69,9 @@ def main(argv=None):
             with open(a.baseline, encoding="utf-8") as f:
                 base = json.load(f)
             with open(a.answer_rows, encoding="utf-8") as f:
-                check_nightly(now, base, json.load(f))
+                matched = check_nightly(now, base, json.load(f))
+            cohort_drops = drops({"answers": matched}, {"answers": base["answers"]}, a.tolerance)
+            found.extend("baseline cohort " + change for change in cohort_drops)
         except GroundingCoverageError as problem:
             # Preserve other diagnostics, such as an accuracy regression in the same run.
             found.append(str(problem))

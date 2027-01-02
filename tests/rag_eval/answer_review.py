@@ -5,6 +5,7 @@ Compare two eval-answer-rows.json artifacts from the same model, newest file fir
 """
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -31,6 +32,14 @@ def _number(value):
 
 class GroundingCoverageError(ValueError):
     """Scores are valid but cover fewer answers than the baseline."""
+
+
+def cohort_manifest(cases):
+    """Pin the answerable cases at the baseline commit, including expectations and split."""
+    return {
+        "ids": [q["id"] for q in cases],
+        "sha256": hashlib.sha256(json.dumps(cases, sort_keys=True).encode()).hexdigest(),
+    }
 
 
 def check_nightly(now, base, rows):
@@ -77,13 +86,26 @@ def check_nightly(now, base, rows):
         raise ValueError("Missing or inconsistent faithfulness scores")
     if current["accuracy"] != round(sum(r["auto_correct"] for r in answerable) / len(answerable), 3):
         raise ValueError("Answer accuracy differs from the recorded verdicts")
+    # A new answerable question must never make up for a lost score or a
+    # regression on the original benchmark. Keep full-run checks as well.
     required = prior.get("faithfulness_scored")
-    if type(required) is not int or not 0 < required <= len(answerable):
-        raise ValueError("Invalid baseline grounding coverage")
-    if scores["faithfulness_scored"] < required:
+    manifest = prior["cohort"]
+    ids = manifest["ids"]
+    original = {q["id"]: q for q in cases if not q.get("unanswerable")}
+    if (
+        type(required) is not int
+        or not 0 < required == len(ids) == len(set(ids))
+        or cohort_manifest([original[i] for i in ids]) != manifest
+    ):
+        raise ValueError("Answerable cases differ from the baseline")
+    matched = [by_id[i] for i in ids]
+    comparable = faithfulness(matched)
+    if comparable["faithfulness_scored"] < required:
         raise GroundingCoverageError(
-            f"Grounding scored {scores['faithfulness_scored']} answers, baseline requires {required}"
+            f"Grounding scored {comparable['faithfulness_scored']} baseline answers, baseline requires {required}"
         )
+    comparable["accuracy"] = round(sum(r["auto_correct"] for r in matched) / required, 3)
+    return {"model": current["model"], **comparable}
 
 
 def render(rows, earlier=None):
