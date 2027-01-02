@@ -328,6 +328,7 @@ class Docker:
         self.calls: list[tuple[str, str, object]] = []
         self.probes = ["ok"]
         self.client_ping = "ok"
+        self.original = {"box": "ok", "app": "ok", "client": "ok"}
         self.names = {"kiboto": "sha256:old"}
         if box_image:
             self.names["kiboto-docker"] = box_image
@@ -417,6 +418,8 @@ class Docker:
             self.ids.pop(name)
             self.names.pop(name)
             return 204, {}
+        if path.startswith("/containers/id-kiboto/top?"):
+            return 200, {"Processes": [["1", "python3"]]}
         if path.startswith("/containers/new-kiboto/top"):
             if self.shutdown == "lingering" and self.guest:
                 return 200, {"Titles": ["PID", "COMMAND"], "Processes": [["23", "qemu-system-x86"]]}
@@ -426,6 +429,14 @@ class Docker:
             if self.guest:
                 rows.append(["23", "qemu-system-x86"])
             return 200, {"Titles": ["PID", "COMMAND"], "Processes": rows}
+        if path == "/containers/id-kiboto-docker/exec":
+            assert body["Cmd"][-1] == self_updater._BOX_PROBE
+            return 201, {"Id": "box"}
+        if path == "/containers/id-kiboto/exec":
+            assert body["Cmd"][-1] in (self_updater._CLIENT_PROBE, self_updater._HEALTH_PROBE)
+            return 201, {"Id": "client" if body["Cmd"][-1] == self_updater._CLIENT_PROBE else "app"}
+        if path.startswith("/exec/") and ref in self.original:
+            return 200, {"status": self.original[ref]}
         if path == "/containers/new-kiboto/exec" and body["Cmd"][-1] == self_updater._CLIENT_PROBE:
             return 201, {"Id": "client-ping"}
         if path == "/exec/client-ping/start":
@@ -511,7 +522,10 @@ def test_a_kiboto_docker_that_does_not_start_stops_the_update(tmp_path, docker, 
     paths = fake.paths()
     assert ("POST", "/containers/create?name=kiboto") not in paths  # Kiboto itself was not touched
     assert ("POST", "/containers/id-kiboto-docker/rename?name=kiboto-docker") in paths
-    assert fake.names["kiboto-docker"] == "sha256:old" and paths[-1] == ("POST", "/containers/id-kiboto/start")
+    assert fake.names["kiboto-docker"] == "sha256:old"
+    assert paths.index(("POST", "/exec/box/start")) < paths.index(("POST", "/containers/id-kiboto/start"))
+    assert ("POST", "/exec/app/start") in paths
+    assert ("POST", "/exec/client/start") in paths
     said = _result(tmp_path)
     assert said["result"] == "not_applied" and "kiboto-docker" in said["reason"]
     assert self_updater.reason_words(said["reason"])["key"].startswith("ev.update_reason.box_")
@@ -576,11 +590,11 @@ def test_lost_docker_response_after_mutation(tmp_path, docker, name, action):
     fake = docker()
     fake.client_ping = "failed"  # also exercise lost replies during recovery
     fake.lost = {
-        "stop": f"/containers/id-{name}/stop?t={660 if name == 'kiboto' else 10}",
+        "stop": f"/containers/id-{name}/stop?t={'-1&signal=SIGTERM' if name == 'kiboto' else 10}",
         "rename": f"/containers/id-{name}/rename?name={name}-rollback",
         "create": f"/containers/create?name={name}",
         "start": f"/containers/new-{name}/start",
-        "trial_stop": f"/containers/new-{name}/stop?t={660 if name == 'kiboto' else 10}",
+        "trial_stop": f"/containers/new-{name}/stop?t={'-1&signal=SIGTERM' if name == 'kiboto' else 10}",
         "remove": f"/containers/new-{name}?v=false",
         "put_back": f"/containers/id-{name}/rename?name={name}",
         "restart": f"/containers/id-{name}/start",
@@ -593,6 +607,92 @@ def test_lost_docker_response_after_mutation(tmp_path, docker, name, action):
     assert settings.read_text() == "current"
     assert _result(tmp_path)["result"] in ("rolled_back", "not_applied")
     assert not _result(tmp_path).get("rollback_failed")
+
+
+@pytest.mark.parametrize("fault", ["rejected", "lost", "exited", "unknown", "started", "restarting", "pid"])
+def test_rejected_trial_with_guests_needs_proof_it_never_started(tmp_path, docker, monkeypatch, fault):
+    from backend.services import data_snapshot
+
+    settings = tmp_path / "settings.json"
+    settings.write_text("earlier")
+    (tmp_path / "vms.json").write_text('[{"id": "router", "autostart": true}]')
+    earlier = data_snapshot.take_snapshot(str(tmp_path), "previous")
+    settings.write_text("current")
+    fake = docker()
+    apply = fake.apply
+    state = {"Status": "created", "Running": False, "StartedAt": "0001-01-01T00:00:00Z", "Pid": 0}
+    if fault == "exited":
+        state["Status"] = "exited"
+    elif fault == "unknown":
+        state.pop("StartedAt")
+    elif fault == "started":
+        state["StartedAt"] = "2026-01-01T00:00:00Z"
+    elif fault == "restarting":
+        state["Restarting"] = True
+    elif fault == "pid":
+        state["Pid"] = 271
+
+    def reject(method, path, body):
+        if path == "/containers/new-kiboto/start":
+            if fault == "lost":
+                raise TimeoutError("start may still be pending")
+            return 500, {"message": "invalid runtime"}
+        status, info = apply(method, path, body)
+        if path == "/containers/new-kiboto/json":
+            info["State"] = state
+        return status, info
+
+    monkeypatch.setattr(fake, "apply", reject)
+    with pytest.raises(SystemExit):
+        self_updater.apply_update_from_helper("kiboto", NEW, delay=0, data_dir=str(tmp_path), restore_from=earlier)
+    assert not any("/containers/new-kiboto/stop" in p or "force=true" in p for _, p in fake.paths())
+    if fault == "rejected":
+        assert _result(tmp_path)["result"] == "rolled_back"
+        assert fake.ids == {"kiboto": "id-kiboto", "kiboto-docker": "id-kiboto-docker"}
+        assert fake.running == set(fake.ids.values())
+        assert settings.read_text() == "current"
+    else:
+        assert _result(tmp_path)["rollback_failed"]
+        assert fake.ids["kiboto"] == "new-kiboto" and "id-kiboto" not in fake.running
+        assert settings.read_text() == "earlier"
+
+
+@pytest.mark.parametrize(
+    "fault", ["box_exit", "box_ping", "app_exit", "degraded", "client_ping", "unchanged", "no_health"]
+)
+def test_restart_acknowledgement_is_not_recovery(tmp_path, docker, monkeypatch, fault):
+    fake = docker(kiboto_runs=False)
+    if fault == "box_ping":
+        fake.original["box"] = "failed"
+    if fault == "client_ping":
+        fake.original["client"] = "failed"
+    if fault == "degraded":
+        fake.original["app"] = "degraded"
+    if fault == "unchanged":
+        fake.lost = "/containers/id-kiboto/stop?t=-1&signal=SIGTERM"
+    apply = fake.apply
+
+    def exit_after_start(method, path, body):
+        if fault == "no_health" and path == "/containers/id-kiboto/exec":
+            return 404, {}
+        result = apply(method, path, body)
+        if fault == "no_health" and path == "/containers/id-kiboto/json":
+            result[1]["State"].pop("Health", None)
+        if path == "/containers/id-kiboto/start" and fault in ("app_exit", "unchanged"):
+            fake.running.remove("id-kiboto")
+        if path == "/containers/id-kiboto-docker/start" and fault == "box_exit":
+            fake.running.remove("id-kiboto-docker")
+        return result
+
+    monkeypatch.setattr(fake, "apply", exit_after_start)
+    with pytest.raises(SystemExit):
+        _update(tmp_path)
+    outcome = _result(tmp_path)
+    assert outcome["result"] == "not_applied" and outcome["rollback_failed"]
+    if fault.startswith("box_"):
+        assert ("POST", "/containers/id-kiboto/start") not in fake.paths()
+    if fault != "unchanged":
+        assert (tmp_path / "backups" / "pre-update").is_dir()
 
 
 @pytest.mark.parametrize("trial", ["older", "never_running", "created_empty_registry"])
@@ -1000,9 +1100,10 @@ def test_trial_shutdown_reuses_the_monitor_owner_before_restore(
         return False
 
     proc = None if exit_code == "missing" else Process()
-    monkeypatch.setattr(vm_store, "_RUNNING_QEMU_PROCS", {"router": {"proc": proc}})
+    monkeypatch.setattr(vm_store, "_RUNNING_QEMU_PROCS", {"router": {"proc": proc, "pid": 4321}})
     monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", alive)
-    monkeypatch.setattr(vm_qemu, "save_fields", lambda *a, **kw: None)
+    monkeypatch.setattr(vm_qemu, "in_own_unit", lambda pid: False)
+    monkeypatch.setattr(vm_qemu, "save_fields", lambda vm_id, fields, *a, **kw: {"id": vm_id, **fields})
     monkeypatch.setattr(vm_qemu, "_forget_process", lambda *a, **kw: None)
     apply = fake.apply
     restore = data_snapshot.restore_snapshot

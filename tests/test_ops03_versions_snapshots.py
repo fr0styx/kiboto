@@ -88,14 +88,21 @@ class FakeDocker:
 
     def __call__(self, method, path, body=None, timeout=30.0):
         self.calls.append((method, path, body))
+        if method == "GET" and path.endswith("-self-updater/json"):
+            return 404, {}
         if method == "GET" and path == "/containers/kiboto-toolkit/json":
             return 200, {
                 "Id": "old123",
                 "Image": "sha256:old",
                 "Config": {"Env": []},
                 "HostConfig": {},
-                "Mounts": [{"Destination": "/app/data", "Source": self.data_source}],
+                "Mounts": [{"Destination": "/app/data", "Source": self.data_source, "RW": True, "Type": "bind"}],
             }
+        if path.startswith("/containers/old123/top?"):
+            return 200, {"Processes": [["1", "python3"]]}
+        if path == "/containers/old123/json":
+            running = ("POST", "/containers/old123/start", None) in self.calls
+            return 200, {"Id": "old123", "State": {"Running": running, "Health": {"Status": "healthy"}}}
         if method == "GET" and path.startswith("/images/"):
             return 200, {"Config": {"Labels": {"org.opencontainers.image.version": "1.9.1"}}}
         if method == "POST" and path.startswith("/containers/create"):
@@ -116,7 +123,9 @@ def test_spawn_mounts_the_data_folder_into_the_helper(monkeypatch):
 
 def test_unhealthy_update_restores_the_snapshot(monkeypatch, data):
     _db(data / "users.db", 1, rows=("before",))
-    monkeypatch.setattr(self_updater.time, "sleep", lambda s: None)
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(self_updater.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(self_updater.time, "sleep", lambda s: clock.update(t=clock["t"] + s))
 
     fake = FakeDocker(health="unhealthy")
 
@@ -130,5 +139,6 @@ def test_unhealthy_update_restores_the_snapshot(monkeypatch, data):
     with pytest.raises(SystemExit):
         self_updater.apply_update_from_helper("kiboto-toolkit", "img:new", delay=0.0, data_dir=str(data))
     assert _rows(data / "users.db") == ["before"]
+    assert self_updater.last_update_result(str(data))["result"] == "rolled_back"
     snaps = data_snapshot.list_snapshots(str(data))
     assert snaps and snaps[0]["from_version"] == "1.9.1"

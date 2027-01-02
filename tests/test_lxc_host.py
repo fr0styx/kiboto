@@ -894,7 +894,7 @@ def test_verified_mount_is_the_one_given_to_the_helper(replacement, monkeypatch,
 
     monkeypatch.setattr(self_updater, "spawn_self_updater", spawn)
     assert system._replace_companion("image", "companion", restore)
-    assert actions == ["vms", (("image", "companion", 2.5, restore), "/host/data")]
+    assert actions == [(("image", "companion", 2.5, restore), "/host/data")]
 
 
 @pytest.mark.parametrize(

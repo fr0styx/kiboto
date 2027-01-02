@@ -52,6 +52,8 @@ class Machines:
 
 @pytest.fixture(autouse=True)
 def fresh(tmp_path, monkeypatch):
+    monkeypatch.setattr(self_updater, "helper_active", lambda: False)
+    monkeypatch.setattr(self_updater, "persistent_data", lambda name: "/host/data")
     monkeypatch.setattr(update_watch, "STATE_FILE", str(tmp_path / "update_watch.json"))
     sent = []
     from backend.services import notifications
@@ -182,8 +184,14 @@ def test_stop_them_and_update_stops_cleanly_then_installs(monkeypatch):
         began.append(update_held.running())  # nothing runs any more when the update begins
         return True
 
+    workers = []
+    monkeypatch.setattr(system.threading.Thread, "start", lambda thread: workers.append(thread))
     monkeypatch.setattr(lxc_update, "handoff", handoff)
     assert system._replace_companion("image", "companion", None, True)
+    [watcher] = workers
+    monkeypatch.setattr(system.Z_STATE, "shutting_down", True)  # the helper reached SIGTERM
+    watcher.run()
+    monkeypatch.setattr(system.Z_STATE, "shutting_down", False)
     assert box.stopped == ["debian-1", "web"] and began == [[]] and box.started == []
     # without the switch nothing is stopped: the handoff refuses as before
     box.states.update(web="running")

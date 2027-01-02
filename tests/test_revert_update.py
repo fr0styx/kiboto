@@ -28,19 +28,30 @@ class FakeDocker:
         self.calls = []
         self.health = health
         self.image_present = image_present
+        self.original_running = False
 
     def __call__(self, method, path, body=None, timeout=30.0):
         self.calls.append((method, path, body))
+        if method == "GET" and path.endswith("-self-updater/json"):
+            return 404, {}
         if method == "GET" and path == "/containers/kiboto-toolkit/json":
             return 200, {
                 "Id": "cur123",
                 "Image": "sha256:new",
                 "Config": {"Env": [], "Image": "ghcr.io/x:latest"},
                 "HostConfig": {},
-                "Mounts": [{"Destination": "/app/data", "Source": "/host/data"}],
+                "Mounts": [{"Destination": "/app/data", "Source": "/host/data", "RW": True, "Type": "bind"}],
             }
+        if method == "POST" and path == "/containers/cur123/start":
+            self.original_running = True
         if method == "GET" and path == "/containers/cur123/json":
-            return 200, {"Id": "cur123", "Name": "/kiboto-toolkit", "State": {"Running": False}}
+            return 200, {"Id": "cur123", "Name": "/kiboto-toolkit", "State": {"Running": self.original_running}}
+        if path == "/containers/cur123/exec" and body["Cmd"] == ["python3", "-c", self_updater._HEALTH_PROBE]:
+            return 201, {"Id": "check-original"}
+        if path == "/exec/check-original/start":
+            return 200, {"status": "ok" if self.original_running else "starting"}
+        if path.startswith("/containers/cur123/top?"):
+            return 200, {"Processes": [["1", "python3"]]}
         if method == "GET" and path.startswith("/images/"):
             if "sha256:old" in path and not self.image_present:
                 return 404, {}
@@ -124,7 +135,7 @@ def test_failed_revert_puts_the_current_data_back(tmp_path, monkeypatch, fault, 
             if fault in ("create", "undo", "restart", "rename_back"):
                 return 500, {}
         if path == "/containers/cur123/json" and fault == "rename_back":
-            return 200, {"Id": "cur123", "Name": "/kiboto-toolkit-rollback"}
+            return 200, {"Id": "cur123", "Name": "/kiboto-toolkit-rollback", "State": {"Running": False}}
         if path == "/containers/cur123/rename?name=kiboto-toolkit" and fault == "rename_back":
             return 409, {}
         if path == "/containers/new123456789/start":
@@ -256,7 +267,7 @@ def test_companion_keeps_guest_data_through_updates_and_rollback(tmp_path, monke
 
     def docker(method, path, body=None, timeout=30.0):
         status, info = fake(method, path, body, timeout)
-        if path == "/containers/cur123/exec":
+        if path == "/containers/cur123/exec" and body["Cmd"] != ["python3", "-c", self_updater._HEALTH_PROBE]:
             assert body["Cmd"] == ["python3", "-c", self_updater._LXC_PROBE]
             return 201, {"Id": "check-machines"}
         if path == "/exec/check-machines/start":
@@ -394,7 +405,7 @@ def test_docker_must_confirm_stop_before_snapshot_or_replacing_companion(tmp_pat
     fake = FakeDocker()
 
     def refuse(method, path, body=None, timeout=30.0):
-        if path == "/containers/cur123/stop?t=660":
+        if path == "/containers/cur123/stop?t=-1&signal=SIGTERM":
             return 500, {}
         return fake(method, path, body, timeout)
 

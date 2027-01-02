@@ -2029,7 +2029,7 @@ def _refuse_if_still_stopping(err_msg: str | None) -> None:
 
 # Automatic starts and the API share this gate with Companion's exit handler.
 # Never wait for a launch in the signal handler itself or on the event loop.
-VM_START_LOCK = threading.Lock()
+VM_START_LOCK = vm_store.VM_START_LOCK
 
 
 def _launch_vm(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:

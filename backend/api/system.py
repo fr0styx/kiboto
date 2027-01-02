@@ -2268,29 +2268,88 @@ async def _update_target(req: ApplySystemUpdateRequest, channel: str) -> Any:
     return target_img
 
 
+def _watch_companion(token: str, stopped: list[str]) -> None:
+    from backend.services import self_updater, update_held, vm_qemu, vm_start_checks, vm_store
+
+    resume: list[str] = []
+    self_updater.watch_handoff(config.DATA_DIR, token, vm_store.VM_START_LOCK, resume)
+    if Z_STATE.shutting_down:
+        return  # the next startup now owns recovery
+    update_held.start_again(stopped)
+    for vm_id in resume:
+        try:
+            with vm_store.VM_START_LOCK:
+                if Z_STATE.shutting_down:
+                    return
+                records = vm_qemu._load_vms()
+                vm = next((v for v in records if v.get("id") == vm_id), None)
+                if not vm or not vm.get("start_again") or vm_qemu._is_qemu_process_alive(vm_id):
+                    continue
+                problem = vm_start_checks.start_problem(vm, records, vm_qemu._is_qemu_process_alive)
+                if problem:
+                    raise RuntimeError(problem["text"])
+                ok, error = vm_qemu._start_qemu(vm, vm_qemu._get_qemu_vnc_port(records, vm_id))
+                if not ok:
+                    raise RuntimeError(error)
+                vm_qemu.save_fields(vm_id, {"state": "running"}, ("start_again", "shutdown_asked_at"))
+        except (OSError, ValueError, RuntimeError, LookupError, TypeError):
+            logger.exception("[System Update] Could not resume a virtual machine.")
+
+
 def _replace_companion(image: str, target: str, restore: str | None = None, stop_machines: bool = False) -> bool:
     from backend.errors import ApiError
     from backend.services import lxc_update, self_updater, update_held
 
-    def launch(data: str | None) -> bool:
-        machines_first()
-        if data:
-            return self_updater.spawn_self_updater(image, target, 2.5, restore, verified_data=data)
-        if restore:
-            return self_updater.spawn_self_updater(image, target, 2.5, restore)
-        return self_updater.spawn_self_updater(image, target, 2.5)
+    def check_available() -> None:
+        if self_updater.helper_active():
+            from backend.errors import said
+            from backend.services import package_work
 
+            raise ApiError(409, package_work.UPDATE_SAID, "conflict", text=said(package_work.UPDATE_KEY))
+
+    def launch(data: str | None) -> bool:
+        nonlocal conflict
+        # The helper must verify the mount before asking the monitor owner
+        # to finish any VM. A failed launch leaves those machines running.
+        if token:
+            began = self_updater.spawn_self_updater(image, target, 2.5, restore, verified_data=data, guest_token=token)
+        elif data:
+            began = self_updater.spawn_self_updater(image, target, 2.5, restore, verified_data=data)
+        elif restore:
+            began = self_updater.spawn_self_updater(image, target, 2.5, restore)
+        else:
+            began = self_updater.spawn_self_updater(image, target, 2.5)
+        if not began:
+            try:
+                check_available()
+            except (ApiError, OSError, ValueError, RuntimeError) as exc:
+                # A pending start still owns the LXC gate. Report the conflict
+                # only once handoff has installed its guard against writes.
+                conflict = exc
+                return True
+        return began
+
+    conflict: Exception | None = None
     stopped: list[str] = []
+    token = secrets.token_hex(16) if self_updater.guest_handoff_needed(config.DATA_DIR) else ""
+    began = False
     try:
         if stop_machines:
+            check_available()
+            if not self_updater.persistent_data(target):
+                raise lxc_update.DiskSafety("Check the persistent /app/data mount before updating.", "lxc_mount")
             stopped = update_held.stop_for_update()
         began = lxc_update.handoff(launch, lambda: self_updater.persistent_data(target), self_updater.helper_active)
+        if conflict is not None:
+            raise conflict
+        return began
     except (OSError, ValueError, RuntimeError) as exc:
-        update_held.start_again(stopped)
         raise ApiError(409, str(exc), "lxc_update_blocked", text=getattr(exc, "text", None)) from exc
-    if not began:
-        update_held.start_again(stopped)
-    return began
+    finally:
+        if began and (token or stopped):
+            threading.Thread(target=_watch_companion, args=(token, stopped), daemon=True, name="UpdateGuests").start()
+        elif not began:
+            update_held.start_again(stopped)
 
 
 @router.post(

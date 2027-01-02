@@ -44,17 +44,6 @@ HELPER_DATA_DIR = "/kiboto-data"
 APP_DATA_DIR = "/app/data"
 
 
-def _data_mount_source(container_name: str) -> str | None:
-    """Host path mounted at /app/data in the target container, if any."""
-    st, data = _docker_request("GET", f"/containers/{container_name}/json")
-    if st != 200 or not isinstance(data, dict):
-        return None
-    for m in data.get("Mounts") or []:
-        if m.get("Destination") == APP_DATA_DIR and m.get("Source"):
-            return str(m["Source"])
-    return None
-
-
 def persistent_data(container_name: str) -> str | None:
     """Only a writable bind or Docker volume can carry Companion's disks to the next image."""
     status, info = _docker_request("GET", f"/containers/{container_name}/json")
@@ -120,14 +109,87 @@ def _data_identity(folder: str | None) -> tuple[int, int] | None:
     return (entry.st_dev, entry.st_ino) if stat.S_ISDIR(entry.st_mode) else None
 
 
+_HELPER = "kiboto-self-updater"
+_HELPER_COMMAND = ["python3", "-m", "backend.services.self_updater", "--apply"]
+_START_REJECTED = (400, 403, 404, 409, 500)
+
+
+def _never_started(info: dict[str, Any] | None) -> bool:
+    state = info.get("State") if isinstance(info, dict) else None
+    pid = state.get("Pid") if isinstance(state, dict) else None
+    return (
+        isinstance(state, dict)
+        and state.get("Status") == "created"
+        and state.get("Running") is False
+        and not state.get("Restarting")
+        and not state.get("Paused")
+        and not state.get("Dead")
+        and isinstance(pid, int)
+        and not isinstance(pid, bool)
+        and pid == 0
+        and state.get("StartedAt") == "0001-01-01T00:00:00Z"
+        and state.get("FinishedAt") in (None, "", "0001-01-01T00:00:00Z")
+    )
+
+
+def _unused_helper(cid: str, info: dict[str, Any] | None, cmd: list[str], guest_token: str | None = None) -> bool:
+    config = info.get("Config") if isinstance(info, dict) else None
+    env = config.get("Env") if isinstance(config, dict) else None
+    return (
+        isinstance(info, dict)
+        and isinstance(config, dict)
+        and bool(re.fullmatch("[0-9a-f]{64}", cid))
+        and info.get("Id") == cid
+        and info.get("Name") == "/" + _HELPER
+        and config.get("Cmd") == cmd
+        and (not guest_token or (isinstance(env, list) and f"KIBOTO_GUEST_HANDOFF={guest_token}" in env))
+        and _never_started(info)
+    )
+
+
+def _inactive_helpers() -> list[tuple[str, dict]] | None:
+    """None means busy or unknown. A created helper may still be about to start."""
+    inactive = []
+    for name in (_HELPER, legacy_names.OLD_SELF_UPDATER):
+        status, info = _docker_request("GET", f"/containers/{name}/json", timeout=3)
+        if status == 404:
+            continue
+        if status != 200 or not isinstance(info, dict):
+            return None
+        state = info.get("State")
+        if not isinstance(state, dict) or state.get("Status") not in ("dead", "exited") or state.get("Running"):
+            return None
+        inactive.append((name, info))
+    return inactive
+
+
 def helper_active() -> bool:
-    """Unknown status is unsafe. Only reopen writes on a confirmed exit or removal."""
-    status, info = _docker_request("GET", "/containers/kiboto-self-updater/json", timeout=3)
-    if status == 404:
+    """Only reopen writes on a confirmed exit or removal."""
+    return _inactive_helpers() is None
+
+
+def _clear_stale_helpers() -> bool:
+    """Never stop another updater. Docker arbitrates concurrent creates by name."""
+    inactive = _inactive_helpers()
+    if inactive is None:
         return False
-    if status != 200 or not isinstance(info, dict):
-        return True
-    return (info.get("State") or {}).get("Status") not in ("dead", "exited")
+    for name, info in inactive:
+        cid = info.get("Id")
+        cmd = (info.get("Config") or {}).get("Cmd")
+        if (
+            info.get("Name") != "/" + name
+            or not isinstance(cid, str)
+            or not re.fullmatch("[0-9a-f]{64}", cid)
+            or not isinstance(cmd, list)
+            or cmd[: len(_HELPER_COMMAND)] != _HELPER_COMMAND
+            or info["State"].get("Running") is not False
+        ):
+            return False
+        # A restart must cause a conflict. A replacement must never be the target.
+        status, _ = _docker_request("DELETE", f"/containers/{cid}")
+        if status not in (204, 404):
+            return False
+    return True
 
 
 def spawn_self_updater(
@@ -137,6 +199,7 @@ def spawn_self_updater(
     restore_snapshot_id: str | None = None,
     *,
     verified_data: str | None = None,
+    guest_token: str | None = None,
 ) -> bool:
     """
     Recreate the main container, preserving its mounts, networks, ports and devices.
@@ -145,24 +208,17 @@ def spawn_self_updater(
     When that helper can't be started nothing is reverted (its image is there as long as Kiboto runs).
     """
     try:
-        data_src = verified_data or _data_mount_source(container_name)
-        if not data_src:
+        data_src = persistent_data(container_name)
+        if not data_src or (verified_data is not None and verified_data != data_src):
             logger.error("[SelfUpdater] Cannot check virtual machines without the data folder mount.")
             return False
 
-        # 1. Clean up any stale updater container
-        from backend import legacy_names
+        if not _clear_stale_helpers():
+            logger.warning("[SelfUpdater] Another helper may still be updating Kiboto.")
+            return False
 
-        for helper in ("kiboto-self-updater", legacy_names.OLD_SELF_UPDATER):  # a leftover from before, too
-            _docker_request("POST", f"/containers/{helper}/stop?t=2")
-            _docker_request("DELETE", f"/containers/{helper}?force=true")
-
-        # 2. Define ephemeral updater command
         cmd = [
-            "python3",
-            "-m",
-            "backend.services.self_updater",
-            "--apply",
+            *_HELPER_COMMAND,
             "--target",
             container_name,
             "--image",
@@ -195,12 +251,24 @@ def spawn_self_updater(
             },
         }
 
-        st, res = _docker_request("POST", "/containers/create?name=kiboto-self-updater", body=create_body)
+        if guest_token:
+            create_body["Env"] = [f"KIBOTO_GUEST_HANDOFF={guest_token}"]
+        st, res = _docker_request("POST", f"/containers/create?name={_HELPER}", body=create_body)
         if st in (200, 201) and isinstance(res, dict):
             cid = res.get("Id")
-            if cid:
-                st_start, _ = _docker_request("POST", f"/containers/{cid}/start")
-                if st_start in (200, 204):
+            if isinstance(cid, str) and cid:
+                st_start, _ = _change("POST", f"/containers/{cid}/start")
+                # A lost reply can still mean the helper owns recovery. Never
+                # restart light machines over it on the strength of a timeout.
+                started = st_start in (200, 204)
+                if not started:
+                    info = _inspect_id(cid)
+                    started = bool(info and (info.get("State") or {}).get("Running") is True)
+                    if not started and st_start in _START_REJECTED and _unused_helper(cid, info, cmd, guest_token):
+                        # Remove only our verified, never-started helper without force so a
+                        # concurrent start still conflicts while definitive refusals recover.
+                        _change("DELETE", f"/containers/{cid}")
+                if started:
                     logger.info("[SelfUpdater] Successfully launched ephemeral updater container (%s)", cid[:12])
                     return True
         logger.warning(f"[SelfUpdater] Could not spawn ephemeral updater container: status={st}, res={res}")
@@ -223,7 +291,7 @@ class _UpdateFailed(Exception):
 
 _TRANSPORT = (OSError, RuntimeError, ValueError, http.client.HTTPException)
 _TRIAL_LABEL = "net.kiboto.update-trial"
-_STOP_SECS = 660  # Companion can wait 600 seconds for guests plus cleanup.
+_STOP_SECS = 660  # Client wait only. Docker must never escalate Companion's SIGTERM.
 
 
 def _change(method: str, path: str, body: dict | None = None, timeout: float = 30) -> tuple[int, Any]:
@@ -244,6 +312,10 @@ def _inspect_id(cid: str) -> dict[str, Any] | None:
     return info
 
 
+def _stop_companion(cid: str) -> int:
+    return _change("POST", f"/containers/{cid}/stop?t=-1&signal=SIGTERM", timeout=_STOP_SECS + 30)[0]
+
+
 def _stop(cid: str, seconds: int) -> int:
     return _change("POST", f"/containers/{cid}/stop?t={seconds}", timeout=seconds + 30)[0]
 
@@ -258,6 +330,8 @@ class _Swap:
     replacement: str = ""
     attempted_start: bool = False
     data_identity: tuple[int, int] | None = None
+    start_rejected: bool = False
+    uses_proxy: bool = False
 
     def set_aside(self) -> bool:
         aside = f"{self.name}-rollback"
@@ -289,30 +363,45 @@ class _Swap:
 
     def start_trial(self) -> bool:
         self.attempted_start = True
-        return _change("POST", f"/containers/{self.replacement}/start")[0] in (200, 204)
+        status, _ = _change("POST", f"/containers/{self.replacement}/start")
+        # A lost reply can leave a start pending even while inspect still says "created".
+        self.start_rejected = status in _START_REJECTED
+        return status in (200, 204)
+
+    def _never_started(self) -> bool:
+        return _never_started(_inspect_id(self.replacement))
 
     def remove_trial(self, *, companion: bool, data_dir: str | None = None) -> None:
         cid = self.replacement
         if not cid:
             return
         if self.attempted_start:
-            # An empty process list can still have a delayed start pending.
-            empty = companion and _vm_registry_empty(data_dir, self.data_identity)
-            guests = _qemu_count(cid, allow_empty=empty) if companion else 0
-            if companion and (guests or not empty):
-                _stop_monitor_owner(cid, data_dir, guests)
-            else:
-                if _stop(cid, _STOP_SECS if companion else 10) not in (200, 204, 304, 404):
-                    info = _inspect_id(cid)
-                    if info and (info.get("State") or {}).get("Running") is not False:
-                        raise _UpdateFailed("could not confirm that the replacement stopped")
-                # Older trials cannot issue a receipt. Recheck after exit in case
-                # someone configured a machine while Docker was stopping the trial.
-                if companion and not _vm_registry_empty(data_dir, self.data_identity):
-                    raise _UpdateFailed("could not confirm that the replacement's virtual machines shut down")
+            self._stop_trial(companion, data_dir)
         st, _ = _change("DELETE", f"/containers/{cid}?v=false")
         if st not in (200, 204, 404) and _inspect_id(cid) is not None:
             raise _UpdateFailed("could not remove the replacement container")
+
+    def _stop_trial(self, companion: bool, data_dir: str | None) -> None:
+        cid = self.replacement
+        # An empty process list can still have a delayed start pending.
+        empty = companion and _vm_registry_empty(data_dir, self.data_identity)
+        # A rejected, never-started container cannot supply a process list or receipt.
+        # Delete without force so a concurrent start still blocks data restoration.
+        if companion and not empty and self.start_rejected and self._never_started():
+            return
+        guests = _qemu_count(cid, allow_empty=empty) if companion else 0
+        if companion and (guests or not empty):
+            _stop_monitor_owner(cid, data_dir, guests)
+        else:
+            status = _stop_companion(cid) if companion else _stop(cid, 10)
+            if status not in (200, 204, 304, 404):
+                info = _inspect_id(cid)
+                if info and (info.get("State") or {}).get("Running") is not False:
+                    raise _UpdateFailed("could not confirm that the replacement stopped")
+            # Older trials cannot issue a receipt. Recheck after exit in case
+            # someone configured a machine while Docker was stopping the trial.
+            if companion and not _vm_registry_empty(data_dir, self.data_identity):
+                raise _UpdateFailed("could not confirm that the replacement's virtual machines shut down")
 
     def restore(self) -> None:
         if self.renamed:
@@ -326,6 +415,14 @@ class _Swap:
             info = _inspect_id(self.original)
             if not info or not (info.get("State") or {}).get("Running"):
                 raise _UpdateFailed("could not restart the original container")
+
+    def restore_companion(self) -> None:
+        self.restore()
+        healthy, why = _wait_until_healthy(self.original, require_ready=True)
+        if not healthy:
+            raise _UpdateFailed(f"the original container did not recover: {why}")
+        if self.uses_proxy and _probe_status(self.original, _CLIENT_PROBE) != "ok":
+            raise _UpdateFailed("the original container could not reach kiboto-docker")
 
 
 def _restore_for_revert(source: str, data_dir: str, introduced: set[str]) -> None:
@@ -371,7 +468,7 @@ def _rollback_container(
     finally:
         if box.original:
             _restore_docker_box(box)
-    app.restore()
+    app.restore_companion()
 
 
 # Container settings that normally come from the image. They are carried over only
@@ -448,11 +545,11 @@ def _qemu_count(cid: str, *, allow_empty: bool) -> int:
 _TRIAL_SHUTDOWN = ".trial-shutdown.tmp"  # shared with Companion, excluded from snapshots
 
 
-def _shutdown_message(data_dir: str) -> dict:
+def _shutdown_message(data_dir: str, name: str = _TRIAL_SHUTDOWN) -> dict:
     from backend.fsutil import read_data_file
 
     try:
-        message = json.loads(read_data_file(data_dir, _TRIAL_SHUTDOWN, 512))
+        message = json.loads(read_data_file(data_dir, name, 512))
     except (OSError, ValueError):
         return {}
     return message if isinstance(message, dict) else {}
@@ -510,7 +607,7 @@ def _stop_monitor_owner(cid: str, data_dir: str | None, guests: int) -> None:
     write_data_json(data_dir, _TRIAL_SHUTDOWN, {"request": token, "guests": guests})
     try:
         # Never let Docker escalate to SIGKILL. Bound the helper's wait instead.
-        _change("POST", f"/containers/{cid}/stop?t=-1&signal=SIGTERM", timeout=_STOP_SECS + 30)
+        _stop_companion(cid)
         if _shutdown_message(data_dir) != {"confirmed": token, "starts_blocked": True}:
             raise _UpdateFailed(failure)
     finally:
@@ -715,6 +812,8 @@ def _swap_docker_box(image: str, box: _Swap) -> None:
 def _restore_docker_box(box: _Swap) -> None:
     box.remove_trial(companion=False)
     box.restore()
+    if not _box_runs(box.original):
+        raise _UpdateFailed("the original kiboto-docker container did not recover")
 
 
 def _endpoint_settings(net: dict[str, Any], container_id: str) -> dict[str, Any]:
@@ -904,17 +1003,19 @@ def build_recreate_plan(
     return body, extra
 
 
-def _wait_until_healthy(cid: str, dwell: float | None = None) -> tuple[bool, str]:
+def _wait_until_healthy(cid: str, dwell: float | None = None, *, require_ready: bool = False) -> tuple[bool, str]:
     """Healthy once the app itself reports "ok" and keeps doing so for APP_OK_DWELL_SECS (or
     `dwell`), without the container exiting (OPS-6). "starting" doesn't count. If the app can't be
     asked at all (no exec support), the image healthcheck or a steady run stands in, for the same
-    dwell."""
+    dwell. Recovery requires a positive app or image health signal."""
     hold = APP_OK_DWELL_SECS if dwell is None else max(MIN_OK_DWELL_SECS, dwell)
     deadline = time.time() + HEALTH_TIMEOUT_SECS
     good_since: float | None = None
     while time.time() < deadline:
         st, data = _docker_request("GET", f"/containers/{cid}/json")
         state = (data.get("State") or {}) if st == 200 and isinstance(data, dict) else {}
+        if require_ready and (st != 200 or not isinstance(data, dict) or data.get("Id") != cid):
+            raise _UpdateFailed("could not verify the original container")
         if not state.get("Running"):
             if state.get("Status") in ("exited", "dead"):
                 return False, f"container exited (code {state.get('ExitCode')})"
@@ -927,7 +1028,7 @@ def _wait_until_healthy(cid: str, dwell: float | None = None) -> tuple[bool, str
             if app == "degraded":
                 return False, "the app reported a failed part (degraded)"
             if app is None:  # can't ask the app: the image healthcheck, or a steady run, decides
-                good = health == "healthy" or not health
+                good = health == "healthy" or (not require_ready and not health)
             else:
                 good = app == "ok"
             if good:
@@ -978,23 +1079,153 @@ def _check_guests(target: str, image: str, data_dir: str | None) -> None:
         sys.exit(1)
 
 
+def guest_handoff_needed(data_dir: str) -> bool:
+    from backend.services import vm_store
+
+    return bool(vm_store._RUNNING_QEMU_PROCS) or (
+        os.path.lexists(os.path.join(data_dir, "vms.json")) and not _vm_registry_empty(data_dir)
+    )
+
+
+def _guest_file(token: str) -> str:
+    return f".update-guests-{token}.tmp"
+
+
+def _finish_guests(guests: int, resume: list[str]) -> bool:
+    from backend.services import vm_qemu, vm_save, vm_store
+
+    entries = vm_store._RUNNING_QEMU_PROCS.copy()
+    processes = {key: entry.get("proc") for key, entry in entries.items() if not entry.get("unit")}
+    if len(processes) != guests or any(proc is None or proc.poll() is not None for proc in processes.values()):
+        return False
+    if not guests:
+        return True
+    resume.extend(processes)
+    outcome = vm_qemu.shut_down_all(turn_off=False, keep_own_units=True)
+    records = {vm.get("id"): vm for vm in vm_qemu._load_vms()}
+    saved = 0
+    for key, proc in processes.items():
+        record = records.get(key, {})
+        if record.get("state") != "stopped" or not record.get("start_again") or proc is None:
+            return False
+        code = proc.poll()
+        if code is None:
+            return False
+        if record.get("loadvm_next_start") == vm_save.SAVED:
+            saved += 1
+        elif code != 0:
+            return False
+    return outcome.get("turned_off") == [] and len(outcome.get("shut_down", [])) + saved == guests
+
+
+def watch_handoff(data_dir: str, token: str, start_lock: AbstractContextManager, resume: list[str]) -> None:
+    """The old process still owns its guests until it gets SIGTERM. If the helper
+    exits before then the caller must resume the machines it stopped."""
+    from backend.fsutil import write_data_json
+    from backend.state import Z_STATE
+
+    def active() -> bool:
+        try:
+            return helper_active()
+        except _TRANSPORT:
+            return True  # Docker has not confirmed the end of the update.
+
+    name = _guest_file(token)
+    while not Z_STATE.shutting_down and active():
+        request = _shutdown_message(data_dir, name) if token else {}
+        if "guests" in request:
+            # Hold the same lock as manual and delayed launches until SIGTERM
+            # closes admission, or until this helper is definitely gone.
+            with start_lock:
+                if Z_STATE.shutting_down or _shutdown_message(data_dir, name) != request or not active():
+                    continue
+                try:
+                    write_data_json(data_dir, name, {"saving": True})
+                    ready = _finish_guests(request["guests"], resume)
+                    write_data_json(data_dir, name, {"ready": ready})
+                except (OSError, RuntimeError, ValueError, TypeError, LookupError):
+                    logger.exception("[SelfUpdater] Could not finish guest shutdown.")
+                    try:
+                        write_data_json(data_dir, name, {"ready": False})
+                    except OSError:
+                        logger.exception("[SelfUpdater] Could not notify helper.")
+                while not Z_STATE.shutting_down and active():
+                    time.sleep(0.5)
+                return
+        time.sleep(0.5)
+
+
+def _prepare_original(cid: str, data_dir: str) -> None:
+    """Ask the process holding the QMP handles, only after all mount and LXC checks.
+    Older callers have no handshake. Never signal one with a running guest."""
+    from backend.fsutil import write_data_json
+
+    guests = _qemu_count(cid, allow_empty=False)
+    token = os.environ.get("KIBOTO_GUEST_HANDOFF", "")
+    if not token and not guests:
+        return
+    failure = "could not confirm that the original virtual machines shut down"
+    if not re.fullmatch("[a-f0-9]{32}", token):
+        raise _UpdateFailed(failure)
+    name = _guest_file(token)
+    write_data_json(data_dir, name, {"guests": guests})
+    try:
+        # If the owner disappears even mid-save, abandon the update without
+        # signalling it. Allow for serial saves and a final graceful shutdown.
+        deadline = time.monotonic() + 60
+        save_deadline = deadline + 600 + 3600 * guests
+        while True:
+            reply = _shutdown_message(data_dir, name)
+            if reply == {"ready": True}:
+                if not _qemu_count(cid, allow_empty=False):
+                    return
+                break
+            if "ready" in reply or time.monotonic() >= (save_deadline if reply.get("saving") else deadline):
+                break
+            time.sleep(0.25)
+        raise _UpdateFailed(failure)
+    finally:
+        Path(data_dir, name).unlink(missing_ok=True)
+
+
 def _stop_for_replacement(app: _Swap, image: str, data_dir: str | None, check_mount: bool) -> None:
     if check_mount:
         _check_guests(app.original, image, data_dir)
     if app.data_identity is None or _data_identity(data_dir) != app.data_identity:
         logger.error("[SelfUpdater Helper] The data mount changed. Leaving Companion alone.")
         sys.exit(1)
-    logger.info("[SelfUpdater Helper] Gracefully stopping container '%s'...", app.name)
-    if _stop(app.original, _STOP_SECS) not in (200, 204, 304):
-        logger.error("[SelfUpdater Helper] Stop was not confirmed. Leaving data alone.")
-        _restart_unchanged(app, image, data_dir, "could not keep the current version aside")
+    try:
+        if not data_dir:
+            raise _UpdateFailed("missing data mount")
+        _prepare_original(app.original, data_dir)
+        if _data_identity(data_dir) != app.data_identity:
+            raise _UpdateFailed("changed data mount")
+    except (*_TRANSPORT, _UpdateFailed):
+        logger.exception("[SelfUpdater Helper] Could not prepare guests. Leaving Companion running.")
         sys.exit(1)
+    logger.info("[SelfUpdater Helper] Gracefully stopping container '%s'...", app.name)
+    try:
+        status = _stop_companion(app.original)
+        info = _inspect_id(app.original)
+        state = (info or {}).get("State") or {}
+        if (
+            status in (200, 204, 304)
+            and state.get("Running") is False
+            and not state.get("Restarting")
+            and not state.get("Pid")
+        ):
+            return
+    except (*_TRANSPORT, _UpdateFailed):
+        logger.exception("[SelfUpdater Helper] Lost confirmation of shutdown.")
+    logger.error("[SelfUpdater Helper] Stop was not confirmed. Leaving data alone.")
+    _restart_unchanged(app, image, data_dir, "could not keep the current version aside")
+    sys.exit(1)
 
 
 def _restart_unchanged(app: _Swap, image: str, data_dir: str | None, reason: str) -> None:
     """Start is idempotent, including after a lost reply to stop."""
     try:
-        app.restore()
+        app.restore_companion()
     except (*_TRANSPORT, _UpdateFailed):
         logger.exception("[SelfUpdater Helper] Could not restart the original container.")
         reason += "; rollback failed: could not restart the original container"
@@ -1048,7 +1279,7 @@ def _replace(
     # previous attempt. Let the rename refuse a conflict, never force-delete it.
     from backend.services.docker_box import CONTAINER
 
-    app = _Swap(target, inspect_data["Id"], data_identity=identity)
+    app = _Swap(target, inspect_data["Id"], data_identity=identity, uses_proxy=_uses_proxy(inspect_data))
     box = _Swap(CONTAINER)
     _stop_for_replacement(app, image, data_dir, check_mount)
 
@@ -1114,7 +1345,7 @@ def _replace(
             raise _UpdateFailed(why)
         # Older images may report ok without checking the shared socket. Verify
         # the app side too before removing either rollback container.
-        if _uses_proxy(inspect_data) and _probe_status(new_cid, _CLIENT_PROBE) != "ok":
+        if app.uses_proxy and _probe_status(new_cid, _CLIENT_PROBE) != "ok":
             raise _UpdateFailed("the new version's kiboto-docker container did not start")
     except Exception as exc:
         logger.exception("[SelfUpdater Helper] Replacement failed, restoring the previous version.")

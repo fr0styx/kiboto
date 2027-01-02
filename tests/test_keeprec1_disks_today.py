@@ -527,7 +527,6 @@ def test_the_container_editions_helper_is_the_running_versions(monkeypatch):
     """The one of the version gone back to would put that day's passwords and lists of encrypted folders back."""
     fake = FakeDocker()
     monkeypatch.setattr(self_updater, "_docker_request", fake)
-    monkeypatch.setattr(self_updater, "_data_mount_source", lambda name: "/host/data")
     assert self_updater.spawn_self_updater("sha256:old", "kiboto-toolkit", 2.5, "saved")
     made = next(body for _, path, body in fake.calls if path == "/containers/create?name=kiboto-self-updater")
     assert made["Image"] == "sha256:new" and made["Cmd"][made["Cmd"].index("--image") + 1] == "sha256:old"
