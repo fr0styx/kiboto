@@ -205,6 +205,7 @@ def recovery(
         yield old if _shared_update(records, app, guard, update_id, recovered_at) else None
 
 
+@json_locked(lambda *a, **k: WAY_BACK_FILE)
 def forget_restored(app: str, saved: dict[str, Any], restored: set[str]) -> None:
     """Under recovery's lock, detach live originals without deleting containers or shared data."""
     records = read_json(WAY_BACK_FILE)
