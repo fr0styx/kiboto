@@ -877,6 +877,53 @@ def test_upgrade_requires_confirmed_original_state(env, monkeypatch, response):
     assert (home / "etc/config.yaml").read_text() == OLD_CONFIG
 
 
+@pytest.mark.parametrize("response", [(503, {}), (200, {}), (404, {}), None])
+def test_locked_inspection_cannot_turn_an_upgrade_into_an_install(env, monkeypatch, response):
+    _ran_before(env)
+    box = env["box"]
+    assert headscale_server.status()["update"]
+    request = headscale_server._docker
+
+    def inspect(method, path, **kwargs):
+        if path == f"/containers/{C}/json" and headscale_copy.LOCK.locked():
+            if response is None:
+                raise headscale_server.HeadscaleError("Disconnected", "no_docker")
+            return response
+        return request(method, path, **kwargs)
+
+    monkeypatch.setattr(headscale_server, "_docker", inspect)
+    with pytest.raises(headscale_server.HeadscaleError):
+        headscale_upgrade.upgrade()
+    assert all(method == "GET" for method, path in box.calls)
+    assert box.containers[C]["running"] and box.containers[C]["image"] == OLD_IMAGE
+    assert (env["home"] / "etc/config.yaml").read_text() == OLD_CONFIG
+
+
+def test_turn_on_requires_confirmed_absence_before_install(env, monkeypatch):
+    _ran_before(env)
+    monkeypatch.setattr(headscale_server, "_docker", lambda *a, **kw: (503, {}))
+    with pytest.raises(headscale_server.HeadscaleError) as exc:
+        headscale_upgrade.turn_on()
+    assert exc.value.code == "inspect_failed"
+    assert (env["home"] / "etc/config.yaml").read_text() == OLD_CONFIG
+
+
+def test_upgrade_respects_turn_off_before_lock(env, monkeypatch):
+    _ran_before(env)
+    turn_on = headscale_server.turn_on
+
+    def after_turn_off(*args, **kwargs):
+        headscale_server.turn_off()
+        return turn_on(*args, **kwargs)
+
+    monkeypatch.setattr(headscale_server, "turn_on", after_turn_off)
+    with pytest.raises(headscale_server.HeadscaleError) as exc:
+        headscale_upgrade.upgrade()
+    assert exc.value.code == "headscale_off"
+    assert not headscale_state.state()["enabled"] and not env["box"].containers[C]["running"]
+    assert (env["home"] / "etc/config.yaml").read_text() == OLD_CONFIG
+
+
 def test_nothing_stops_when_the_new_version_is_not_the_pinned_one(env, monkeypatch):
     _ran_before(env)
     box = env["box"]

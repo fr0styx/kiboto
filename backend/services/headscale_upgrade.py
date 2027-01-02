@@ -59,13 +59,8 @@ def turn_on(
 
 def upgrade(reauth: Any = None, now: float | None = None, actor: str = "", ip: str = "", **acme: Any):
     """Update: the server moves to the version this Kiboto pins (see the module's text)."""
-    st = headscale_state.state()
-    c = headscale_server.container()
-    if not st["enabled"]:
-        raise HeadscaleError("Turn the server on first.", "headscale_off")
-    if not c["exists"] or c["image"] == headscale_server.IMAGE:
-        raise HeadscaleError("The server already runs the version this Kiboto brings.", "up_to_date")
-    return turn_on(reauth, staging=bool(st["staging"]), now=now, actor=actor, ip=ip, **acme)
+    # The same locked inspection decides eligibility and whether the old server must be kept.
+    return turn_on(reauth, now=now, actor=actor, ip=ip, upgrade_only=True, **acme)
 
 
 def _audit(event: str, actor: str, ip: str, **details: Any) -> None:
