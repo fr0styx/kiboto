@@ -68,6 +68,9 @@ class Docker:
             return (200, c) if c else (404, {"message": "No such container"})
         if c is None:
             return 404, {}
+        if method == "DELETE":
+            del self.c[ref]
+            return 204, {}
         if path.endswith("/start"):
             c["State"]["Running"] = True
             return 204, {}
@@ -173,7 +176,15 @@ def test_a_whole_app_cut_off_keeps_one_way_back_for_its_parts(monkeypatch, no_dr
     )
     monkeypatch.setattr(container_mutator, "docker_request", docker)
     for part, old in (("paper-db", "olddb0000000001"), ("paper-web", "oldweb000000001")):
-        journal.note(part, app="paperless", backup_id=old, target_name=part, was_running=True)
+        journal.note(
+            part,
+            app="paperless",
+            update_id="one",
+            backup_id=old,
+            new_id=old.replace("old", "new"),
+            target_name=part,
+            was_running=True,
+        )
     _other_run(monkeypatch)
     assert settle.settle() == {"paper-db": "way_back", "paper-web": "way_back"}
     parts = app_way_back.read_json(app_way_back.WAY_BACK_FILE, {})["paperless"]["parts"]
@@ -216,7 +227,7 @@ def test_an_old_container_recorded_already_is_left_as_it_is(monkeypatch, no_drop
     docker = Docker(_old(), {"Id": "new987654321fed", "Name": "/jellyfin", "State": {"Running": True}})
     monkeypatch.setattr(container_mutator, "docker_request", docker)
     monkeypatch.setattr(app_way_back, "kept_old_ids", lambda: {"old123456789"})
-    journal.note("jellyfin", backup_id="old123456789abc", target_name="jellyfin")
+    journal.note("jellyfin", backup_id="old123456789abc", target_name="jellyfin", new_id="new987654321fed")
     _other_run(monkeypatch)
     assert settle.settle() == {"jellyfin": "way_back"}
     assert app_way_back.read_json(app_way_back.WAY_BACK_FILE, {}) == {}
@@ -308,9 +319,10 @@ def test_cleanup_never_deletes_an_update_s_kept_old_container(monkeypatch):
     assert deleted == [f"/containers/{'b' * 64}?v=false"]
 
 
-def test_a_note_that_cannot_be_written_is_only_logged(monkeypatch, tmp_path):
+def test_a_missing_journal_directory_is_created(monkeypatch, tmp_path):
     monkeypatch.setattr(journal, "_file", lambda: str(tmp_path / "no-such-folder" / "notes.json"))
     journal.note("jellyfin", backup_id="x")
+    assert journal._notes()["jellyfin"]["backup_id"] == "x"
     journal.end("jellyfin")
     assert journal.left() == {}
 
@@ -337,3 +349,416 @@ def test_the_protection_tick_settles_cut_off_updates(monkeypatch):
     monkeypatch.setattr(app_access, "reconcile", lambda now: calls.append("access"))
     protection_jobs.watch_daemon(stop=Once(), tick=0)
     assert calls == ["settle", "access"]  # the access check runs on all the same
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+def test_restored_sibling_cannot_discard_the_shared_snapshot(monkeypatch, no_drops, renamed):
+    from backend.services import app_data_guard, docker_updates
+
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    docker = Docker(
+        {"Id": "old-db", "Name": "/db.backup.1800000000", "State": {"Running": False}},
+        {"Id": "new-db", "Name": "/db", "State": {"Running": True}},
+        {"Id": "old-web", "Name": "/web.backup.1800000000" if renamed else "/web", "State": {"Running": False}},
+    )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    journal.note("db", app="shop", guard=guard, backup_id="old-db", new_id="new-db", was_running=True)
+    journal.note("web", app="shop", guard=guard, backup_id="old-web", was_running=True)
+    _other_run(monkeypatch)
+    assert settle.settle() == {"db": "way_back", "web": "renamed_back" if renamed else "started"}
+    assert no_drops == [] and docker.c["old-web"]["State"]["Running"] and not journal.left()
+    restored = []
+    monkeypatch.setattr(app_data_guard, "restore_data", lambda copy, parts: restored.append((copy, parts)) or True)
+    monkeypatch.setattr(docker_updates, "set_container_update_policy", lambda *a: None)
+    monkeypatch.setattr(docker_updates, "mark_update_pending", lambda *a: None)
+    assert app_way_back.go_back("shop", with_data=True)["data_back"]
+    assert restored == [(guard, ["db"])] and no_drops == [guard]
+    assert "new-db" not in docker.c and docker.c["old-db"]["Name"] == "/db" and docker.c["old-db"]["State"]["Running"]
+
+
+def test_one_unreachable_part_delays_the_whole_way_back(monkeypatch, no_drops):
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    docker = Docker()
+    for name in ("web", "db"):
+        docker.c["old-" + name] = {"Id": "old-" + name, "Name": f"/{name}.backup.1800000000"}
+        docker.c["new-" + name] = {"Id": "new-" + name, "Name": "/" + name}
+        journal.note(name, app="shop", guard=guard, backup_id="old-" + name, new_id="new-" + name)
+    _other_run(monkeypatch)
+
+    def restarting(method, path):
+        return (500, {}) if "old-db" in path else docker(method, path)
+
+    monkeypatch.setattr(container_mutator, "docker_request", restarting)
+    assert settle.settle() == {} and set(journal.left()) == {"web", "db"}
+    assert not app_way_back.kept_old_ids()
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    assert settle.settle() == {"web": "way_back", "db": "way_back"}
+    assert app_way_back.kept_old_ids() == {"old-web", "old-db"} and no_drops == []
+
+
+def test_sibling_left_after_recording_the_way_back_keeps_its_snapshot(monkeypatch, no_drops):
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    app_way_back.remember_way_back("shop", [{"target_name": "db", "old_id": "o", "new_id": "n"}], guard=guard)
+    journal.note("web", app="shop", guard=guard, backup_id="old-web")
+    monkeypatch.setattr(container_mutator, "docker_request", Docker({"Id": "old-web", "Name": "/web"}))
+    _other_run(monkeypatch)
+    assert settle.settle() == {"web": "started"} and no_drops == []
+
+
+def _disk_full(*args, **kwargs):
+    raise OSError("no space")
+
+
+def test_journal_write_failure_prevents_the_stop(monkeypatch):
+    from tests.test_container_mutator import MOCK_INSPECT_DATA
+
+    calls = []
+    monkeypatch.setattr(journal, "atomic_write_json", _disk_full)
+    monkeypatch.setattr(container_mutator, "fetch_container_raw_inspect", lambda cid: MOCK_INSPECT_DATA)
+    monkeypatch.setattr(
+        container_mutator, "_docker_request", lambda method, path, **kw: calls.append(path) or (204, {})
+    )
+    with pytest.raises(RuntimeError, match="record"):
+        container_mutator.recreate_container("jellyfin")
+    assert not calls
+
+
+def test_single_update_without_a_journal_releases_the_copy_and_progress(monkeypatch, no_drops):
+    from backend.services import docker_updates, safe_update
+
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    monkeypatch.setattr(safe_update, "inspect", lambda name: {"Id": "old", "Name": "/web"})
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **k: guard)
+    monkeypatch.setattr(safe_update, "drop_guard", no_drops.append)
+    monkeypatch.setattr(docker_updates, "check_database_jump", lambda *a: None)
+    monkeypatch.setattr(docker_updates, "update_single_container", lambda *a: pytest.fail("update attempted"))
+    monkeypatch.setattr(journal, "atomic_write_json", _disk_full)
+    before = docker_updates.STEP.get()
+    with pytest.raises(RuntimeError, match="record"):
+        safe_update.update_container_safely("web")
+    assert no_drops == [guard] and docker_updates.STEP.get() is before
+
+
+def test_cannot_note_second_part_rolls_back_the_first(monkeypatch):
+    from backend.services import docker_updates, safe_update, whole_app
+
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    monkeypatch.setattr(safe_update, "inspect", lambda name: {"Id": "old-" + name, "Name": "/" + name})
+    monkeypatch.setattr(safe_update, "guard_data", lambda *a, **k: guard)
+    monkeypatch.setattr(safe_update, "tell_rolled_back", lambda *a: None)
+    monkeypatch.setattr(safe_update, "settle", lambda *a: "")
+    monkeypatch.setattr(docker_updates, "pull_app_images", lambda *a: {})
+    monkeypatch.setattr("backend.state.add_event", lambda *a: None)
+    actions = []
+
+    def update(name, **kw):
+        actions.append(name)
+        monkeypatch.setattr(journal, "atomic_write_json", _disk_full)
+        return {"target_name": name, "old_id": "old-db", "new_id": "new-db"}
+
+    monkeypatch.setattr(docker_updates, "update_single_container", update)
+    monkeypatch.setattr(whole_app, "put_back", lambda done: actions.append(done[0]["old_id"]) or [])
+    monkeypatch.setattr(safe_update, "restore_data", lambda copy, names: actions.append((copy, names)) or True)
+    out = whole_app.run_app_update("job", "shop", ["db", "web"])
+    assert out["outcome"] == "rolled_back" and actions == ["db", "old-db", (guard, ["db"])]
+
+
+def test_recovery_adds_a_late_part_to_an_existing_shared_way_back(monkeypatch, no_drops):
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    first = {"target_name": "db", "old_id": "old-db", "new_id": "new-db"}
+    app_way_back.remember_way_back("shop", [first], guard=guard)
+    journal.note("web", app="shop", guard=guard, backup_id="old-web", new_id="new-web")
+    docker = Docker(
+        {"Id": "old-web", "Name": "/web.backup.1800000000"},
+        {"Id": "new-web", "Name": "/web"},
+    )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {"web": "way_back"}
+    assert app_way_back.kept_old_ids() == {"old-web", "old-db"} and no_drops == []
+    assert not any(method == "DELETE" for method, _ in docker.calls)
+
+
+def test_failed_way_back_write_retains_both_notes_and_the_shared_copy(monkeypatch, no_drops):
+    guard = {"kind": "snapshot", "snapshots": [{"name": "before"}]}
+    docker = Docker(
+        {"Id": "old-web", "Name": "/web"},
+        {"Id": "old-db", "Name": "/db.backup.1800000000"},
+        {"Id": "new-db", "Name": "/db"},
+    )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    journal.note("web", app="shop", guard=guard, backup_id="old-web")
+    journal.note("db", app="shop", guard=guard, backup_id="old-db", new_id="new-db")
+    _other_run(monkeypatch)
+    with monkeypatch.context() as patch:
+        patch.setattr(app_way_back, "atomic_write_json", _disk_full)
+        assert settle.settle() == {} and set(journal.left()) == {"web", "db"} and no_drops == []
+    assert settle.settle() == {"web": "started", "db": "way_back"}
+    assert no_drops == [] and not journal.left()
+
+
+@pytest.mark.parametrize(
+    "first_id, second_id, first_guard, second_guard",
+    [
+        ("one", "two", {"kind": "none"}, {"kind": "none"}),
+        ("one", "one", {"kind": "backup", "backup_id": "x"}, {"kind": "backup", "backup_id": "y"}),
+        ("", "", {"kind": "backup", "backup_id": "x"}, {"kind": "backup", "backup_id": "y"}),
+        (
+            "",
+            "",
+            {"kind": "snapshot", "snapshots": [{"name": "x"}]},
+            {"kind": "snapshot", "snapshots": [{"name": "y"}]},
+        ),
+        ("", "", {"kind": "none"}, {"kind": "none"}),
+        ("", "", None, None),
+        ("one", "", {"kind": "backup", "backup_id": "x"}, {"kind": "backup", "backup_id": "x"}),
+    ],
+)
+def test_conflicting_updates_are_preserved_before_any_recovery(
+    monkeypatch, no_drops, first_id, second_id, first_guard, second_guard
+):
+    docker = Docker()
+    for name, uid, guard in (("db", first_id, first_guard), ("web", second_id, second_guard)):
+        docker.c["old-" + name] = {"Id": "old-" + name, "Name": f"/{name}.backup.1800000000"}
+        docker.c["new-" + name] = {"Id": "new-" + name, "Name": "/" + name, "State": {"Status": "created"}}
+        fields = {"update_id": uid} if uid else {}
+        journal.note(
+            name, app="shop", guard=guard, backup_id="old-" + name, new_id="new-" + name, was_running=True, **fields
+        )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    before = journal.left()
+    assert settle.settle() == {}
+    assert journal.left() == before and not app_way_back.kept_old_ids() and no_drops == []
+    assert not docker.calls
+
+
+@pytest.mark.parametrize("recorded", [None, "b" * 64, "a" * 11, "a" * 12 + "b" * 52])
+def test_a_reused_container_name_is_never_adopted_or_started(monkeypatch, no_drops, recorded):
+    docker = Docker(_old(), {"Name": "/jellyfin", "Id": "a" * 64, "State": {"Status": "created"}})
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    journal.note("jellyfin", backup_id="old123456789abc", new_id=recorded, was_running=True)
+    _other_run(monkeypatch)
+    assert settle.settle() == {}
+    assert "jellyfin" in journal.left() and not app_way_back.kept_old_ids()
+    assert all(method == "GET" for method, _ in docker.calls)
+    with pytest.raises(ValueError, match="no version"):
+        app_way_back.go_back("jellyfin")
+
+
+@pytest.mark.parametrize("recorded, inspected", [(12, 64), (64, 12), (64, 64)])
+def test_recovery_keeps_the_full_confirmed_replacement_id(monkeypatch, recorded, inspected):
+    docker = Docker(_old(), {"Name": "/jellyfin", "Id": "a" * inspected, "State": {"Running": True}})
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    journal.note("jellyfin", backup_id="old123456789abc", new_id="a" * recorded, update_id="update-1")
+    _other_run(monkeypatch)
+    assert settle.settle() == {"jellyfin": "way_back"}
+    saved = app_way_back.read_json(app_way_back.WAY_BACK_FILE)["jellyfin"]
+    assert saved["parts"][0]["new_id"] == "a" * 64 and saved["update_id"] == "update-1"
+
+
+def test_unresolved_note_survives_a_new_attempt_and_its_cleanup(monkeypatch):
+    journal.note("web", app="shop", update_id="first", backup_id="old-web")
+    _other_run(monkeypatch)
+    before = journal.left()
+    with pytest.raises(RuntimeError):
+        journal.note("web", app="shop", update_id="second", guard={"kind": "none"})
+    journal.end("web")
+    assert journal.left() == before
+
+
+@pytest.mark.parametrize("same_update, same_copy", [(True, False), (False, True), (False, False)])
+def test_stale_or_conflicting_recovery_cannot_retire_a_saved_way_back(monkeypatch, no_drops, same_update, same_copy):
+    guard = {"kind": "snapshot", "snapshots": [{"name": "saved"}]}
+    other = {"kind": "snapshot", "snapshots": [{"name": "other"}]}
+    journal.note(
+        "web",
+        app="shop",
+        update_id="saved" if same_update else "older",
+        guard=guard if same_copy else other,
+        backup_id="old-web",
+        new_id="new-web",
+        was_running=True,
+    )
+    app_way_back.remember_way_back(
+        "shop", [{"target_name": "db", "old_id": "old-db", "new_id": "new-db"}], guard=guard, update_id="saved"
+    )
+    docker = Docker(
+        {"Id": "old-web", "Name": "/web.backup.1800000000"},
+        {"Id": "new-web", "Name": "/web", "State": {"Status": "created"}},
+    )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {} and "web" in journal.left()
+    assert app_way_back.kept_old_ids() == {"old-db"} and no_drops == []
+    assert all(method == "GET" for method, _ in docker.calls)
+
+
+def test_new_update_cannot_bypass_an_unresolved_sibling(monkeypatch):
+    first = journal.new_update_id("shop", ["db"])
+    journal.note("db", app="shop", update_id=first)
+    _other_run(monkeypatch)
+    with pytest.raises(RuntimeError, match="recovery"):
+        journal.new_update_id("shop", ["web"])
+    assert journal.new_update_id("other", ["unrelated"]) != first
+
+
+@pytest.mark.parametrize("guard", [{"kind": "snapshot", "snapshots": [{}]}, {"kind": "backup", "backup_id": ""}])
+def test_legacy_copy_without_an_identity_cannot_be_merged(monkeypatch, no_drops, guard):
+    journal.note("web", app="shop", guard=guard, backup_id="old-web", new_id="new-web")
+    docker = Docker({"Id": "old-web", "Name": "/web.backup.1800000000"}, {"Id": "new-web", "Name": "/web"})
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {} and "web" in journal.left() and not docker.calls and no_drops == []
+
+
+def test_legacy_backup_identity_confirms_sibling_updates(monkeypatch, no_drops):
+    docker = Docker()
+    for name in ("db", "web"):
+        docker.c["old-" + name] = {"Id": "old-" + name, "Name": f"/{name}.backup.1800000000"}
+        docker.c["new-" + name] = {"Id": "new-" + name, "Name": "/" + name}
+        journal.note(
+            name,
+            app="shop",
+            guard={"kind": "backup", "backup_id": "shared"},
+            backup_id="old-" + name,
+            new_id="new-" + name,
+        )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {"db": "way_back", "web": "way_back"}
+    record = app_way_back.read_json(app_way_back.WAY_BACK_FILE)["shop"]
+    assert record["backup_id"] == "shared" and {p["target_name"] for p in record["parts"]} == {"db", "web"}
+
+
+@pytest.mark.parametrize("renamed", [True, False])
+def test_a_newer_saved_update_prevents_stale_rename_restart_and_snapshot_cleanup(monkeypatch, no_drops, renamed):
+    guard = {"kind": "snapshot", "snapshots": [{"name": "earlier"}]}
+    journal.note("web", app="shop", guard=guard, update_id="earlier", backup_id="old-web", was_running=True)
+    app_way_back.remember_way_back(
+        "shop", [{"target_name": "db", "old_id": "old-db", "new_id": "new-db"}], update_id="later"
+    )
+    docker = Docker(
+        {"Id": "old-web", "Name": "/web.backup.1800000000" if renamed else "/web", "State": {"Running": False}}
+    )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {} and set(journal.left()) == {"web"}
+    assert no_drops == [] and all(method == "GET" for method, _ in docker.calls)
+
+
+def test_a_late_identity_conflict_prevents_earlier_sibling_start(monkeypatch, no_drops):
+    docker = Docker()
+    for name in ("db", "web"):
+        journal.note(name, app="shop", update_id="one", backup_id="old-" + name, new_id="new-" + name, was_running=True)
+        docker.c["old-" + name] = {"Id": "old-" + name, "Name": f"/{name}.backup.1800000000"}
+        docker.c["new-" + name] = {
+            "Id": "new-db" if name == "db" else "unrelated",
+            "Name": "/" + name,
+            "State": {"Status": "created"},
+        }
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {} and set(journal.left()) == {"db", "web"}
+    assert no_drops == [] and all(method == "GET" for method, _ in docker.calls)
+
+
+def test_same_saved_transaction_with_a_different_replacement_blocks_all_actions(monkeypatch, no_drops):
+    app_way_back.remember_way_back(
+        "shop", [{"target_name": "web", "old_id": "old-web", "new_id": "different"}], update_id="shared"
+    )
+    journal.note("web", app="shop", update_id="shared", backup_id="old-web", new_id="new-web", was_running=True)
+    docker = Docker(
+        {"Id": "old-web", "Name": "/web.backup.1800000000"},
+        {"Id": "new-web", "Name": "/web", "State": {"Status": "created"}},
+    )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {} and "web" in journal.left()
+    assert not docker.calls and no_drops == []
+
+
+@pytest.mark.parametrize("renamed", [True, False])
+@pytest.mark.parametrize("replacement", ["running", "stopped", "unreachable", "gone"])
+def test_restoration_requires_the_recorded_replacement_to_be_gone(monkeypatch, no_drops, renamed, replacement):
+    docker = Docker(_old(renamed=renamed))
+    if replacement != "gone":
+        docker.c["new-id"] = {"Id": "new-id", "Name": "/moved", "State": {"Running": replacement == "running"}}
+
+    def request(method, path):
+        if path == "/containers/new-id/json" and replacement == "unreachable":
+            docker.calls.append((method, path))
+            return 500, {}
+        return docker(method, path)
+
+    monkeypatch.setattr(container_mutator, "docker_request", request)
+    journal.note("jellyfin", backup_id="old123456789abc", new_id="new-id", was_running=True)
+    _other_run(monkeypatch)
+    result = settle.settle()
+    assert ("GET", "/containers/new-id/json") in docker.calls
+    if replacement == "gone":
+        assert result == {"jellyfin": "renamed_back" if renamed else "started"}
+        assert docker.c["old123456789abc"]["State"]["Running"] and not journal.left()
+    else:
+        assert not result and "jellyfin" in journal.left()
+        assert all(m == "GET" for m, _ in docker.calls) and not no_drops
+
+
+@pytest.mark.parametrize("kind", ["snapshot", "overlap", "backup", "legacy-backup"])
+def test_newer_journal_cannot_claim_an_owned_copy_with_different_metadata(monkeypatch, no_drops, kind):
+    if "backup" in kind:
+        saved = {"kind": "backup", "backup_id": "archive", "skipped": ["first"]}
+        incoming = {**saved, "skipped": ["second"]}
+    else:
+        saved = {"kind": "snapshot", "snapshots": [{"name": "same", "pool_id": "tank"}], "names": ["db"]}
+        incoming = {**saved, "names": ["web"], "skipped": ["other"]}
+        if kind == "overlap":
+            incoming["snapshots"] = [*saved["snapshots"], {"name": "second"}]
+    first = {"target_name": "db", "old_id": "old-db", "new_id": "new-db"}
+    app_way_back.remember_way_back(
+        "shop",
+        [first],
+        saved.get("backup_id", ""),
+        now=1,
+        guard=None if kind == "legacy-backup" else saved,
+        update_id="first",
+    )
+    journal.note(
+        "web", app="shop", guard=incoming, update_id="second", backup_id="old-web", new_id="new-web", was_running=True
+    )
+    docker = Docker(
+        {"Id": "old-web", "Name": "/web.backup.1800000000"},
+        {"Id": "new-web", "Name": "/web", "State": {"Status": "created"}},
+    )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {} and "web" in journal.left()
+    assert not docker.calls and no_drops == [] and app_way_back.kept_old_ids() == {"old-db"}
+
+
+def test_matching_copy_ignores_descriptive_metadata_and_snapshot_order(monkeypatch, no_drops):
+    saved = {"kind": "snapshot", "snapshots": [{"name": "x"}, {"name": "y", "pool_id": "tank"}], "names": ["db"]}
+    first = {"target_name": "db", "old_id": "old-db", "new_id": "new-db"}
+    app_way_back.remember_way_back("shop", [first], guard=saved, update_id="shared")
+    incoming = {**saved, "snapshots": list(reversed(saved["snapshots"])), "skipped": ["other"]}
+    journal.note("web", app="shop", update_id="shared", guard=incoming, backup_id="old-web", new_id="new-web")
+    docker = Docker({"Id": "old-web", "Name": "/web.backup.1800000000"}, {"Id": "new-web", "Name": "/web"})
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {"web": "way_back"}
+    assert app_way_back.kept_old_ids() == {"old-web", "old-db"} and no_drops == []
+
+
+def test_pending_apps_cannot_release_each_others_snapshot(monkeypatch, no_drops):
+    guard = {"kind": "snapshot", "snapshots": [{"name": "shared"}]}
+    journal.note("db", app="first", guard=guard, update_id="one", backup_id="old-db", was_running=True)
+    journal.note(
+        "web", app="second", guard={**guard, "names": ["web"]}, update_id="two", backup_id="old-web", new_id="new-web"
+    )
+    docker = Docker(
+        {"Id": "old-db", "Name": "/db"}, {"Id": "old-web", "Name": "/web.backup"}, {"Id": "new-web", "Name": "/web"}
+    )
+    monkeypatch.setattr(container_mutator, "docker_request", docker)
+    _other_run(monkeypatch)
+    assert settle.settle() == {} and set(journal.left()) == {"db", "web"}
+    assert not docker.calls and not no_drops

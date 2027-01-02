@@ -170,7 +170,7 @@ def run_app_update(
     its running parts watched after; a part that fails or does not hold up takes the whole app
     back. `bar` is its slice of the job's bar ("Update all" gives each app one; else the whole bar).
     Returns {"outcome": "updated"|"rolled_back"|"failed", "error", "error_id", "error_params"}."""
-    from backend.services import app_way_back, safe_update
+    from backend.services import app_update_journal, app_way_back, safe_update
     from backend.services.docker_updates import STEP, pull_app_images
     from backend.services.update_progress import AppSteps, Bar
     from backend.state import add_event, event_text
@@ -178,6 +178,7 @@ def run_app_update(
     steps = AppSteps(bar or Bar(job_id).part(0))
     steps.copying()
     try:
+        update_id = app_update_journal.new_update_id(stack, parts)
         inspects = _inspects(parts)
         guard = safe_update.guard_data(stack, inspects, stack=stack, progress=steps.meter)
     except _FAILS as e:
@@ -192,7 +193,7 @@ def run_app_update(
     confirmed = {"database_ok": True} if database_ok else {}  # a database's major jump, confirmed
     said = STEP.set(steps.step)  # each part's own steps on the job's bar
     try:
-        failed = _update_parts(job_id, stack, parts, steps, guard, done, confirmed, prepared)
+        failed = _update_parts(job_id, stack, parts, steps, guard, done, confirmed, prepared, update_id)
     finally:
         STEP.reset(said)
     if failed:
@@ -212,7 +213,7 @@ def run_app_update(
             steps.restoring()
             log = safe_update.log_tail(running[name])
             return _failed(job_id, stack, name, why, done, {"guard": guard, "log": log}, "rolled_back")
-    app_way_back.remember_way_back(stack, done, str(guard.get("backup_id") or ""), guard=guard)
+    app_way_back.remember_way_back(stack, done, str(guard.get("backup_id") or ""), guard=guard, update_id=update_id)
     add_event(
         "success",
         "App updated",
@@ -231,6 +232,7 @@ def _update_parts(
     done: list[dict[str, Any]],
     confirmed: dict[str, bool],
     prepared: dict[str, tuple[str, str, str]],
+    update_id: str,
 ) -> dict[str, Any] | None:
     """Each part's new version, one after the other (into `done`); what _failed says when one fails."""
     from backend.services import app_update_journal, safe_update
@@ -240,8 +242,8 @@ def _update_parts(
     for i, name in enumerate(parts):
         steps.updating(i, len(parts), name)
         before = safe_update.started_mark(name)
-        app_update_journal.note(name, guard=guard, app=stack)  # cut off by a restart: settled (A11-REL-9)
         try:
+            app_update_journal.note(name, guard=guard, app=stack, update_id=update_id)
             options: dict[str, Any] = dict(confirmed)
             if name in prepared:
                 options["prepared"] = prepared[name]

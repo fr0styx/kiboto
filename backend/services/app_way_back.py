@@ -12,10 +12,12 @@ from __future__ import annotations
 import logging
 import os
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from backend.config import DATA_DIR
-from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.fsutil import atomic_write_json, json_locked, locked_json, read_json
 from backend.services.app_center_prefs import keep_days
 from backend.services.way_back_names import KEPT
 
@@ -77,6 +79,82 @@ def _part(res: dict[str, Any]) -> dict[str, str]:
     return {k: str(res.get(k) or "") for k in ("target_name", "old_id", "new_id", "backup_name")}
 
 
+def copy_ids(guard: Any, backup_id: str = "") -> set[tuple[str, str, str]]:
+    """Identify the resources actually restored or deleted, independent of descriptive metadata."""
+    if guard is None:
+        return {("backup", "", backup_id)} if backup_id else set()  # older records
+    if not isinstance(guard, dict):
+        raise RuntimeError("Invalid data copy")
+    kind = guard.get("kind")
+    if kind == "snapshot":
+        snaps = guard.get("snapshots")
+        if not isinstance(snaps, list) or not snaps:
+            raise RuntimeError("The snapshot is not identified")
+        ids = set()
+        for snap in snaps:
+            if not isinstance(snap, dict) or not isinstance(snap.get("name"), str) or not snap["name"].strip():
+                raise RuntimeError("The snapshot is not identified")
+            ids.add(("snapshot", str(snap.get("pool_id") or "default"), snap["name"]))
+        return ids
+    if kind == "backup" and not guard.get("snapshots"):
+        archive = guard.get("backup_id")
+        if not isinstance(archive, str) or not archive.strip():
+            raise RuntimeError("The backup is not identified")
+        return {("backup", "", archive)}
+    if kind == "none" and not guard.get("snapshots"):
+        return set()
+    raise RuntimeError("Invalid data copy")
+
+
+def _shared_update(
+    records: dict[str, Any],
+    app: str,
+    guard: dict[str, Any] | None,
+    update_id: str,
+    recovered_at: float | None,
+    backup_id: str = "",
+) -> bool:
+    """Reject conflicting ownership, even if two snapshot sets overlap only in part."""
+    incoming = copy_ids(guard, backup_id)
+    if incoming:
+        for name, record in records.items():
+            if (
+                name != app
+                and isinstance(record, dict)
+                and incoming.intersection(copy_ids(record.get("data_guard"), record.get("backup_id") or ""))
+            ):
+                raise RuntimeError("This copy belongs to a different app.")
+    old = records.get(app)
+    if old is None:
+        return False
+    if not isinstance(old, dict):
+        raise RuntimeError("Could not check the saved way back.")
+    old_id = old.get("update_id") or ""
+    previous = copy_ids(old.get("data_guard"), old.get("backup_id") or "")
+    if incoming & previous and (incoming != previous or old_id != update_id):
+        raise RuntimeError("This copy belongs to a different update.")
+    if update_id and old_id == update_id and previous != incoming:
+        raise RuntimeError("This update already has a different copy.")
+    if incoming & previous or (update_id and update_id == old_id):
+        return True
+    if recovered_at is not None and old.get("at", 0) >= recovered_at:
+        raise RuntimeError("A newer update is already recorded.")
+    return False
+
+
+@contextmanager
+def recovery(
+    app: str, guard: dict[str, Any] | None, update_id: str, recovered_at: float
+) -> Iterator[dict[str, Any] | None]:
+    """Keep the saved record stable from preflight through Docker changes and publication."""
+    with locked_json(WAY_BACK_FILE):
+        records = read_json(WAY_BACK_FILE) if os.path.exists(WAY_BACK_FILE) else {}
+        if not isinstance(records, dict):
+            raise RuntimeError("Could not check the saved ways back.")
+        old = records.get(app)
+        yield old if _shared_update(records, app, guard, update_id, recovered_at) else None
+
+
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
 def remember_way_back(
     app: str,
@@ -84,6 +162,8 @@ def remember_way_back(
     backup_id: str = "",
     now: float | None = None,
     guard: dict[str, Any] | None = None,
+    update_id: str = "",
+    recovered_at: float | None = None,
 ) -> None:
     """After an update: the old containers of `app` are kept for the household's days, and with them what
     kept its folders first (safe_update: snapshots, dropped when the days are over)."""
@@ -93,17 +173,24 @@ def remember_way_back(
     at = time.time() if now is None else now
     records = read_json(WAY_BACK_FILE, {}) or {}
     old = records.get(app)
-    if isinstance(old, dict):  # a second update in the days: the first update's old containers and copy go
-        now_ids = {p[k] for p in parts for k in ("old_id", "new_id")}
-        drop_old([p for p in old.get("parts") or [] if isinstance(p, dict) and p.get("old_id") not in now_ids])
-        _drop_guard(old.get("data_guard"))
+    shared = _shared_update(records, app, guard, update_id, recovered_at, backup_id)
+    if shared and isinstance(old, dict):
+        names = {part["target_name"] for part in parts}
+        parts = [p for p in old.get("parts") or [] if isinstance(p, dict) and p.get("target_name") not in names] + parts
     records[app] = {"at": at, "until": at + keep_days() * 86400, "parts": parts, "backup_id": backup_id}
+    if update_id:
+        records[app]["update_id"] = update_id
     if guard and guard.get("kind") in ("snapshot", "backup"):
         records[app]["data_guard"] = guard
     atomic_write_json(WAY_BACK_FILE, records)
+    if isinstance(old, dict) and not shared:  # retire the previous update only once its successor is saved
+        now_ids = {p[k] for p in parts for k in ("old_id", "new_id")}
+        drop_old([p for p in old.get("parts") or [] if isinstance(p, dict) and p.get("old_id") not in now_ids])
+        _drop_guard(old.get("data_guard"))
     from backend.services import app_update_journal
 
-    app_update_journal.end(*[p["target_name"] for p in parts])  # the old containers are recorded now
+    if recovered_at is None:  # recovery ends the exact notes it inspected, together
+        app_update_journal.end(*[p["target_name"] for p in parts])
 
 
 def _drop_guard(guard: Any) -> None:

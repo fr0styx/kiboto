@@ -35,25 +35,46 @@ def _notes() -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def new_update_id(app: str, parts: list[str]) -> str:
+    """One identity for the entire update, even when there is no data to copy."""
+    for name, pending in left().items():
+        if name in parts or (pending.get("app") or name) == app:
+            raise RuntimeError(f"The previous update of {app} still needs recovery.")
+    return secrets.token_hex(16)
+
+
 def note(name: str, **fields: Any) -> None:
     """What the update of the container `name` did so far (merged into its note)."""
     try:
         with locked_json(_file()):
             notes = _notes()
             old = notes.get(name)
+            if isinstance(old, dict) and old.get("run") != RUN:
+                raise RuntimeError(f"The previous update of {name} still needs recovery.")
             notes[name] = {**(old if isinstance(old, dict) else {}), **fields, "run": RUN, "at": time.time()}
             atomic_write_json(_file(), notes)
-    except OSError:
-        logger.warning("[Apps] the update of %s could not be noted", name, exc_info=True)
+    except OSError as exc:
+        # The caller must stop here, before the next change to a container.
+        raise RuntimeError(f"Could not record the update of {name}.") from exc
 
 
-def end(*names: str) -> None:
+def end(*names: str, recovered: dict[str, dict[str, Any]] | None = None) -> None:
     """The updates of these containers are over, settled either way."""
     try:
         with locked_json(_file()):
             notes = _notes()
-            gone = [notes.pop(n, None) for n in names]  # every one, not only up to the first
-            if any(g is not None for g in gone):
+            # A failed new attempt cannot erase an older note. Recovery acknowledges only
+            # the exact notes it inspected, never a newer update written since that read.
+            changed = False
+            for name in names:
+                current = notes.get(name)
+                if not isinstance(current, dict):
+                    continue
+                matches = current == recovered.get(name) if recovered is not None else current.get("run") == RUN
+                if matches:
+                    del notes[name]
+                    changed = True
+            if changed:
                 atomic_write_json(_file(), notes)
     except OSError:
         logger.warning("[Apps] the end of the update of %s could not be noted", ", ".join(names), exc_info=True)

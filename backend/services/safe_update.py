@@ -237,16 +237,17 @@ def update_container_safely(
     if not info.get("Id") or not info.get("Name"):
         raise ValueError(f"Could not inspect container '{name}'. Check for updates again.")
     check_database_jump(info, database_ok)
+    key = str(info["Name"]).lstrip("/")  # what recreate_container notes it as
+    update_id = app_update_journal.new_update_id(key, [key])
     steps.copying()
     guard = guard_data(name, [info], progress=steps.meter)
-    key = str(info["Name"]).lstrip("/")  # what recreate_container notes it as
     steps.updating(0, 1, key)  # the button can send the old id, while progress rows use names
     before = (str(info.get("Id") or ""), str((info.get("State") or {}).get("StartedAt") or ""))
     confirmed = (True,) if database_ok else ()
     got: dict[str, Any] | None = None
     said = STEP.set(steps.step)  # getting the new version, then restarting it, on the job's bar
-    app_update_journal.note(key, guard=guard, app=key)  # a cut-off update records it with this (A11-REL-9)
     try:
+        app_update_journal.note(key, guard=guard, app=key, update_id=update_id)
         got = update_single_container(name, True, reauth, *confirmed) or {}
     finally:
         STEP.reset(said)
@@ -260,7 +261,7 @@ def update_container_safely(
         if not ok:
             steps.restoring()
             raise RolledBack(_take_back(name, [res], guard, why, str(res.get("new_id") or "")))
-    remember_way_back(name, [res], str(guard.get("backup_id") or ""), guard=guard)
+    remember_way_back(name, [res], str(guard.get("backup_id") or ""), guard=guard, update_id=update_id)
     app_update_journal.end(key)
     return {**res, "outcome": "updated", "data_kept": guard.get("kind"), "skipped": guard.get("skipped") or []}
 
