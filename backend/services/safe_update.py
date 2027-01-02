@@ -179,7 +179,9 @@ def started_mark(name: str) -> tuple[str, str]:
 def touched(name: str, before: tuple[str, str]) -> bool:
     """Whether a failed update got as far as running something on the app's folders."""
     now = started_mark(name)
-    return bool(before[0]) and bool(now[0]) and now != before
+    # Only a restart of the inspected original confirms an automatic rollback.
+    # A different container may have taken the name before we changed anything.
+    return bool(before[0]) and now[0] == before[0] and now[1] != before[1]
 
 
 # the app's folders: kept first, put back on a roll-back (app_data_guard)
@@ -238,7 +240,8 @@ def update_container_safely(
     RolledBack when it was taken back, and what update_single_container raises before. `bar`
     (update_progress.Slice) is its part of a job's bar: the copy and each step are said on it."""
     from backend.services import app_update_journal
-    from backend.services.app_way_back import remember_way_back
+    from backend.services.app_way_back import check_successor, remember_way_back
+    from backend.services.container_mutator import admin_needed_errors
     from backend.services.docker_updates import STEP, check_database_jump, update_single_container
     from backend.services.update_progress import AppSteps
 
@@ -248,32 +251,43 @@ def update_container_safely(
     if not info.get("Id") or not info.get("Name"):
         raise ValueError(f"Could not inspect container '{name}'. Check for updates again.")
     check_database_jump(info, database_ok)
-    steps.copying()
-    guard = guard_data(name, [info], progress=steps.meter)
     key = str(info["Name"]).lstrip("/")  # what recreate_container notes it as
-    steps.updating(0, 1, key)  # the button can send the old id, while progress rows use names
-    before = (str(info.get("Id") or ""), str((info.get("State") or {}).get("StartedAt") or ""))
-    confirmed = (True,) if database_ok else ()
-    got: dict[str, Any] | None = None
-    said = STEP.set(steps.step)  # getting the new version, then restarting it, on the job's bar
-    app_update_journal.note(key, guard=guard, app=key)  # a cut-off update records it with this (A11-REL-9)
-    try:
-        got = update_single_container(name, True, reauth, *confirmed) or {}
-    finally:
-        STEP.reset(said)
-        if got is None:  # it failed: when it got as far as running the new version, the data goes back
+    with app_update_journal.transaction(key, [str(info["Id"])]) as update_id:
+        check_successor(key)
+        steps.copying()
+        guard = guard_data(key, [info], progress=steps.meter)
+        steps.updating(0, 1, key)  # the button can send the old id, while progress rows use names
+        before = (str(info.get("Id") or ""), str((info.get("State") or {}).get("StartedAt") or ""))
+        confirmed = (True,) if database_ok else ()
+        said = STEP.set(steps.step)  # getting the new version, then restarting it, on the job's bar
+        try:
+            app_update_journal.note(key, guard=guard, app=key, update_id=update_id)
+            got = update_single_container(name, True, reauth, *confirmed) or {}
+        except app_update_journal.RecoveryPending:
+            app_update_journal.mark_recovery(key, keep_data=True)
+            settle(key, guard, False)
+            raise
+        except _FAILS + admin_needed_errors():
+            # Process interruptions bypass automatic rollback. Leave those notes for replay.
             app_update_journal.end(key)
-            failed_after(name, before, guard, steps.restoring)
-    res: dict[str, Any] = got or {}
-    if res.get("was_running"):
-        steps.checking()
-        ok, why = wait_healthy(str(res.get("new_id") or name), progress=steps.checking, new_container=True)
-        if not ok:
-            steps.restoring()
-            raise RolledBack(_take_back(name, [res], guard, why, str(res.get("new_id") or "")))
-    remember_way_back(name, [res], str(guard.get("backup_id") or ""), guard=guard)
-    app_update_journal.end(key)
-    return {**res, "outcome": "updated", "data_kept": guard.get("kind"), "skipped": guard.get("skipped") or []}
+            failed_after(key, before, guard, steps.restoring)
+            raise
+        finally:
+            STEP.reset(said)
+        res: dict[str, Any] = got or {}
+        if res.get("was_running"):
+            steps.checking()
+            ok, why = wait_healthy(str(res.get("new_id") or name), progress=steps.checking, new_container=True)
+            if not ok:
+                steps.restoring()
+                raise RolledBack(_take_back(key, [res], guard, why, str(res.get("new_id") or "")))
+        try:
+            remember_way_back(key, [res], str(guard.get("backup_id") or ""), guard=guard, update_id=update_id)
+        except _FAILS:
+            app_update_journal.mark_recovery(key, keep_data=True)
+            raise
+        app_update_journal.end(key)
+        return {**res, "outcome": "updated", "data_kept": guard.get("kind"), "skipped": guard.get("skipped") or []}
 
 
 def failed_after(
@@ -300,7 +314,7 @@ def _take_back(app: str, done: list[dict[str, Any]], guard: dict[str, Any], why:
     log = log_tail(sick) if sick else ""
     stuck = put_back(done)
     names = [str(r.get("target_name") or "") for r in done if r.get("target_name")]
-    data_back = restore_data(guard, names)
+    data_back = not stuck and restore_data(guard, names)
     kept = settle(app, guard, data_back)
     tell_rolled_back(app, why, log)
     return {

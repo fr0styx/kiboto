@@ -580,29 +580,41 @@ def _build_recreate_create_body(
 
 
 def _rollback_recreate_container(
-    new_id: str | None, backup_id: str, backup_name: str, orig_name: str, exc: Exception, was_running: bool = True
+    new_id: str | None,
+    backup_id: str,
+    backup_name: str,
+    orig_name: str,
+    exc: Exception,
+    was_running: bool = True,
+    rename_attempted: bool = True,
 ) -> None:
     """Delete a failed replacement container, restore the original name, and restart the backup."""
     logger.error("[Container Recreate] Error occurred during recreation: %s. Initiating automatic rollback!", exc)
-    if new_id:
-        try:
-            logger.info("[Rollback] Removing failed container %s...", new_id[:12])
-            _docker_request("DELETE", f"/containers/{new_id}?v=false&force=true")
-        except Exception as e:
-            logger.warning(f"[Rollback] Failed to delete temporary container {new_id}: {e}")
     try:
-        logger.info("[Rollback] Restoring container name '%s' -> '%s'...", backup_name, orig_name)
-        _docker_request("POST", f"/containers/{backup_id}/rename?name={orig_name}")
-        update_journal.end(orig_name)  # back in place: not an update cut off (A11-REL-9)
-    except Exception as e:
-        logger.warning(f"[Rollback] Failed to restore original container name: {e}")
-    if not was_running:  # a stopped container stays stopped (a kept copy started took its app's ports)
-        return
-    try:
-        logger.info("[Rollback] Restarting original container '%s'...", orig_name)
-        _docker_request("POST", f"/containers/{backup_id}/start")
-    except Exception as e:
-        logger.error(f"[Rollback] Failed to restart original container: {e}")
+        if new_id:
+            status, _ = _docker_request("DELETE", f"/containers/{new_id}?v=false&force=true")
+            if status not in (204, 404):
+                raise RuntimeError(f"Removing the failed container returned {status}")
+        if rename_attempted:
+            status, _ = _docker_request("POST", f"/containers/{backup_id}/rename?name={orig_name}")
+            if status != 204:
+                insp_status, insp = _docker_request("GET", f"/containers/{backup_id}/json")
+                if not (
+                    insp_status == 200
+                    and isinstance(insp, dict)
+                    and str(insp.get("Name") or "").lstrip("/") == orig_name
+                ):
+                    raise RuntimeError(f"Restoring the original name returned {status}")
+        if was_running:
+            status, _ = _docker_request("POST", f"/containers/{backup_id}/start")
+            if status not in (204, 304):
+                raise RuntimeError(f"Restarting the original returned {status}")
+    except Exception as error:
+        update_journal.mark_recovery(orig_name)
+        raise update_journal.RecoveryPending(
+            f"The update of {orig_name} failed and still needs recovery. {error}"
+        ) from error
+    update_journal.end(orig_name)
 
 
 def _note_stop(orig_name: str, target_name: str, backup_id: str, backup_name: str, was_running: bool) -> None:
@@ -717,62 +729,78 @@ def recreate_container(
         backup_id[:12],
     )
 
-    _note_stop(orig_name, target_name, backup_id, backup_name, was_running)
-    try:
-        # Step 6: Stop old container gracefully
-        logger.info("[Container Recreate] Stopping old container '%s'...", orig_name)
-        _docker_request("POST", f"/containers/{backup_id}/stop?t=10", timeout=timeout)
+    with update_journal.reserve_recreation(orig_name, target_name, backup_id):
+        current = fetch_container_raw_inspect(cid)
+        if current.get("Id") != backup_id or str(current.get("Name") or "").lstrip("/") != orig_name:
+            raise RuntimeError("The container changed while preparing this edit. Try again.")
+        _note_stop(orig_name, target_name, backup_id, backup_name, was_running)
+        rename_attempted = False
+        try:
+            # Step 6: Stop old container gracefully
+            logger.info("[Container Recreate] Stopping old container '%s'...", orig_name)
+            _docker_request("POST", f"/containers/{backup_id}/stop?t=10", timeout=timeout)
 
-        # Step 7: Temporarily rename old container to free the original name
-        logger.info("[Container Recreate] Renaming '%s' -> '%s'...", orig_name, backup_name)
-        status, rename_resp = _docker_request("POST", f"/containers/{backup_id}/rename?name={backup_name}")
-        if status != 204:
-            raise RuntimeError(f"Failed to rename old container: {rename_resp}")
+            # Step 7: Temporarily rename old container to free the original name
+            logger.info("[Container Recreate] Renaming '%s' -> '%s'...", orig_name, backup_name)
+            rename_attempted = True
+            status, rename_resp = _docker_request("POST", f"/containers/{backup_id}/rename?name={backup_name}")
+            if status != 204:
+                raise RuntimeError(f"Failed to rename old container: {rename_resp}")
 
-        # Step 8: Create new container with target name and updated configuration
-        logger.info("[Container Recreate] Creating new container '%s' with updated config...", target_name)
-        status, create_resp = _docker_request(
-            "POST", f"/containers/create?name={target_name}", body=create_body, timeout=timeout, headers=create_headers
-        )
-        if status != 201:
-            raise RuntimeError(f"Failed to create new container: {create_resp}")
+            new_id = _create_replacement(target_name, create_body, timeout, create_headers)
+            update_journal.note(orig_name, new_id=new_id)  # Step 9: start the new container, its id noted first
+            logger.info("[Container Recreate] Starting new container '%s' (ID: %s)...", target_name, new_id[:12])
+            status, start_resp = _docker_request("POST", f"/containers/{new_id}/start", timeout=timeout)
+            if status != 204:
+                raise RuntimeError(f"Failed to start newly created container: {start_resp}")
 
-        new_id = create_resp.get("Id")
-        if not new_id:
-            raise RuntimeError(f"Docker did not return ID for created container: {create_resp}")
+            # Step 9b: liveness and health check over the grace period before removing the backup
+            if grace_period_seconds > 0:
+                _verify_live(new_id, target_name, grace_period_seconds, timeout, was_running, starting_ok)
 
-        update_journal.note(orig_name, new_id=new_id)  # Step 9: start the new container, its id noted first
-        logger.info("[Container Recreate] Starting new container '%s' (ID: %s)...", target_name, new_id[:12])
-        status, start_resp = _docker_request("POST", f"/containers/{new_id}/start", timeout=timeout)
-        if status != 204:
-            raise RuntimeError(f"Failed to start newly created container: {start_resp}")
+            # Step 10: Success! Cleanup or retain backup
+            if not keep_backup:
+                logger.info("[Container Recreate] Removing backup container '%s'...", backup_name)
+                _docker_request("DELETE", f"/containers/{backup_id}?v=false&force=true")
+                update_journal.end(orig_name)  # with it kept, the caller ends it (the way back)
 
-        # Step 9b: liveness and health check over the grace period before removing the backup
-        if grace_period_seconds > 0:
-            _verify_live(new_id, target_name, grace_period_seconds, timeout, was_running, starting_ok)
+            return {
+                "status": "success",
+                "message": f"Container '{target_name}' successfully recreated with updated configuration.",
+                "old_id": backup_id[:12],
+                "new_id": new_id[:12],
+                "target_name": target_name,
+                "target_image": target_image,
+                "retained_backup": keep_backup,
+                "backup_name": backup_name if keep_backup else None,
+            }
 
-        # Step 10: Success! Cleanup or retain backup
-        if not keep_backup:
-            logger.info("[Container Recreate] Removing backup container '%s'...", backup_name)
-            _docker_request("DELETE", f"/containers/{backup_id}?v=false&force=true")
-            update_journal.end(orig_name)  # with it kept, the caller ends it (the way back)
+        except Exception as exc:
+            _rollback_recreate_container(new_id, backup_id, backup_name, orig_name, exc, was_running, rename_attempted)
+            raise RuntimeError(
+                f"Container mutation aborted. Automatic rollback restored original state. Reason: {exc}"
+            ) from exc
 
-        return {
-            "status": "success",
-            "message": f"Container '{target_name}' successfully recreated with updated configuration.",
-            "old_id": backup_id[:12],
-            "new_id": new_id[:12],
-            "target_name": target_name,
-            "target_image": target_image,
-            "retained_backup": keep_backup,
-            "backup_name": backup_name if keep_backup else None,
-        }
 
-    except Exception as exc:
-        _rollback_recreate_container(new_id, backup_id, backup_name, orig_name, exc, was_running)
-        raise RuntimeError(
-            f"Container mutation aborted. Automatic rollback restored original state. Reason: {exc}"
-        ) from exc
+def _create_replacement(
+    target_name: str, create_body: dict[str, Any], timeout: float, create_headers: dict[str, str] | None
+) -> str:
+    # Step 8: Create new container with target name and updated configuration
+    logger.info("[Container Recreate] Creating new container '%s' with updated config...", target_name)
+    status, create_resp = _docker_request(
+        "POST",
+        f"/containers/create?name={target_name}",
+        body=create_body,
+        timeout=timeout,
+        headers=create_headers,
+    )
+    if status != 201:
+        raise RuntimeError(f"Failed to create new container: {create_resp}")
+
+    new_id = create_resp.get("Id")
+    if not new_id:
+        raise RuntimeError(f"Docker did not return ID for created container: {create_resp}")
+    return new_id
 
 
 def recreate_container_ports(

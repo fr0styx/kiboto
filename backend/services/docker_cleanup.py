@@ -58,10 +58,6 @@ def _rollback_image(img: dict[str, Any]) -> bool:
     return any(str(t).startswith((ROLLBACK_REPO + ":", OLD_ROLLBACK_REPO + ":")) for t in img.get("RepoTags") or [])
 
 
-def _kept_for_going_back(cid: str, kept: set[str]) -> bool:
-    return any(len(k) >= 12 and (cid.startswith(k) or k.startswith(cid)) for k in kept)
-
-
 def prune_stopped_containers(timeout: float = 300.0) -> tuple[list[str], int]:
     """Removes the stopped containers one by one: (their ids, the bytes freed). Unlike Docker's
     /containers/prune it leaves the old containers an app's "Go back" needs (app_way_back), every
@@ -69,14 +65,13 @@ def prune_stopped_containers(timeout: float = 300.0) -> tuple[list[str], int]:
     restart may not be recorded yet, and may be the app's only container, A11-REL-9), and Kiboto's
     own (OS10-APPSVM-3)."""
     from backend import product
-    from backend.services.app_way_back import kept_old_ids
+    from backend.services.app_way_back import prune_candidate
     from backend.services.way_back_names import is_kept_copy
 
     filters = urllib.parse.quote(json.dumps({"status": ["exited", "created", "dead"]}))
     status, listed = _docker_request("GET", f"/containers/json?all=true&size=true&filters={filters}", timeout=timeout)
     if status != 200 or not isinstance(listed, list):
         raise RuntimeError(f"could not list the stopped containers (HTTP {status})")
-    kept = kept_old_ids()
     deleted, freed = [], 0
     for c in listed:
         # The ID survives the upgrade rename. Protect both names even in a stale listing,
@@ -88,11 +83,14 @@ def prune_stopped_containers(timeout: float = 300.0) -> tuple[list[str], int]:
             continue
         cid = str(c.get("Id") or "")
         name = str((c.get("Names") or [""])[0]).lstrip("/")
-        if c.get("State") in ("running", "paused", "restarting") or not cid or _kept_for_going_back(cid, kept):
+        if c.get("State") in ("running", "paused", "restarting") or not cid:
             continue
         if is_self_container(cid, name) or product.is_part(name) or is_kept_copy(name):
             continue
-        st, _res = _docker_request("DELETE", f"/containers/{cid}?v=false", timeout=timeout)
+        with prune_candidate(name, cid) as allowed:
+            if not allowed:
+                continue
+            st, _res = _docker_request("DELETE", f"/containers/{cid}?v=false", timeout=timeout)
         if st == 204:
             deleted.append(cid)
             freed += int(c.get("SizeRw") or 0)
