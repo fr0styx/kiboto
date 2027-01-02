@@ -147,6 +147,7 @@ function usablePool(pool) {
   return (
     pool?.id &&
     pool.pool_type &&
+    pool.share_eligible === true &&
     pool.mountpoint?.startsWith('/') &&
     pool.mountpoint.length > 1 &&
     !pool.mountpoint.split('/').some((part) => part === '.' || part === '..') &&

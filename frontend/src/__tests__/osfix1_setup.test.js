@@ -45,6 +45,7 @@ const pool = {
   pool_type: 'data',
   status: 'HEALTHY',
   mountpoint: '/mnt/main',
+  share_eligible: true,
   free_bytes: 100,
   locked: false,
   read_only: false,
@@ -112,6 +113,8 @@ describe('the storage step', () => {
         { locked: true },
         { read_only: true },
         { mountpoint: null },
+        { share_eligible: undefined },
+        { share_eligible: false },
         { free_bytes: 0 },
       ].map((extra) => ({ ...storage, pools: [{ ...pool, ...extra }] })),
     ]) {
@@ -154,6 +157,32 @@ describe('the storage step', () => {
     $('setup-share-retry').click();
     await vi.waitFor(() => expect($('setup-share-form').hidden).toBe(false));
     expect($('setup-share-retry').hidden).toBe(true);
+  });
+
+  it('skips an unmounted array with a display path and uses only a confirmed share destination', async () => {
+    const array = {
+      ...pool,
+      id: 'md0',
+      name: 'Array',
+      pool_type: 'md_raid1',
+      mountpoint: '/md0',
+      share_eligible: false,
+    };
+    answers({ ...storage, pools: [array] });
+    await loadStorageStep();
+    await saveSetupExtras();
+    expect(api.post).not.toHaveBeenCalled();
+    expect($('setup-share-form').hidden).toBe(true);
+
+    answers({ ...storage, pools: [array, pool] });
+    await loadStorageStep();
+    await saveSetupExtras();
+    expect($('setup-storage-info').textContent).toBe('Storage ready: main.');
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/api/storage/shares', {
+      name: 'Family',
+      path: '/mnt/main/Family',
+      security: 'private',
+    });
   });
 
   it('targets the usable pool explicitly when an older mounted pool is full or read-only', async () => {

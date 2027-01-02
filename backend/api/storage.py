@@ -195,6 +195,28 @@ def _with_savings(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+def _mark_share_destinations(rows: list[dict[str, Any]]) -> None:
+    """Only live writable mounts accepted by the share service. A healthy array can have a
+    display path like /md0 without a mounted filesystem, even while it reports free space."""
+    from backend import door_places
+    from backend.hardware import share_compression
+    from backend.services.samba_engine import validate_share_path
+
+    options = {m["mountpoint"]: m["options"].split(",") for m in share_compression.read_mounts()}
+    writable = {mp for mp, flags in options.items() if "rw" in flags and "ro" not in flags}
+    if system_disk.applies():
+        writable.intersection_update(door_places.live_pools())
+    for row in rows:
+        row["share_eligible"] = False
+        mp = (row.get("mountpoint") or "").rstrip("/")
+        if not mp or mp not in writable or row.get("locked") or row.get("read_only"):
+            continue
+        try:
+            row["share_eligible"] = validate_share_path(mp) == mp and not system_disk.new_share_problem(mp)
+        except (ValueError, OSError):
+            continue
+
+
 @router.get("/pools", dependencies=[Depends(require_scope("storage:read", "system:view"))])
 def get_storage_pools() -> dict[str, Any]:
     """
@@ -204,16 +226,19 @@ def get_storage_pools() -> dict[str, Any]:
     adapter = get_storage_platform()
     pools = cached_list_pools(adapter)
     rows = [_with_savings(_with_erasable(p.model_dump(), p, adapter)) for p in pools]
+    caps = adapter.get_capabilities()
+    if rows and not caps.is_observer_mode and caps.can_manage_shares:
+        _mark_share_destinations(rows)
     if any(r.get("encrypted") for r in rows) and _keys_unseen():
         for r in rows:  # why auto-unlock is off: the stored keys' place did not mount (OS10-STORAGE-9)
             if r.get("encrypted"):
                 r["keys_unseen"] = True
     return {
         "platform": adapter.get_platform_type().value,
-        "is_observer_mode": adapter.get_capabilities().is_observer_mode,
+        "is_observer_mode": caps.is_observer_mode,
         # what this platform can do with a pool: the page draws only those buttons (SET-06)
-        "can_trigger_scrub": bool(adapter.get_capabilities().can_trigger_scrub),
-        "can_export_pools": bool(adapter.get_capabilities().can_export_pools),
+        "can_trigger_scrub": bool(caps.can_trigger_scrub),
+        "can_export_pools": bool(caps.can_export_pools),
         "is_busy": adapter.is_storage_busy(),
         "pools": rows,
         "system_disk_kept_free": system_disk.applies(),  # no shares there: Setup asks for a pool
