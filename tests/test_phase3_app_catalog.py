@@ -336,6 +336,8 @@ def test_stream_deploy_catalog_app_replace_existing_proceeds(tmp_path):
     from backend.services.app_catalog import stream_deploy_catalog_app
 
     def fake_docker(method, path, *args, **kwargs):
+        if path.startswith("/images/"):
+            return 200, {"Id": "cached-image"}
         if path == "/containers/uptime-kuma.replaced/json":
             return 404, {}
         if path == "/containers/new_cid_123456/json":
