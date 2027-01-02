@@ -17,6 +17,22 @@ function offHtml(st) {
     <button type="button" class="btn-pill-toggle is-primary is-small" data-fs="on"${st.https_ready ? '' : ' disabled'}>${esc(t('fs.turn_on', 'Turn on family sign-in'))}</button>`;
 }
 
+function revocationWarning(app) {
+  if (!app.revocation_pending) return '';
+  const message = t(
+    'fs.revocation_pending',
+    'People may still sign in to {app} through the old Pocket ID connection. Kiboto will keep trying to disconnect it.',
+    { app: app.name }
+  );
+  return `<div class="pa-warn" id="fs-revoking-${esc(app.key)}" role="alert">${esc(message)}</div>`;
+}
+
+function connectButton(app) {
+  const label = app.revocation_pending ? t('fs.reconnect', 'Reconnect') : t('fs.connect', 'Connect');
+  const description = app.revocation_pending ? ` aria-describedby="fs-revoking-${esc(app.key)}"` : '';
+  return `<button type="button" class="btn-pill-toggle is-small is-primary" data-fs-connect="${esc(app.key)}"${description}>${esc(label)}</button>`;
+}
+
 function appsHtml(apps) {
   if (!apps.length)
     return `<div class="nsv-xs-muted-2">${esc(t('fs.no_apps', 'None of the apps it can connect is running here yet.'))}</div>`;
@@ -29,8 +45,8 @@ function appsHtml(apps) {
            <button type="button" class="btn-pill-toggle is-small" data-fs-connect="${esc(a.key)}">${esc(t('fs.new_secret', 'New secret'))}</button>
            <button type="button" class="btn-pill-toggle is-small is-danger" data-fs-disconnect="${esc(a.key)}">${esc(t('fs.disconnect', 'Disconnect'))}</button>
            <span data-fs-move="${esc(a.key)}"></span>`
-            : `<button type="button" class="btn-pill-toggle is-small is-primary" data-fs-connect="${esc(a.key)}">${esc(t('fs.connect', 'Connect'))}</button>`
-        }</li>`
+            : connectButton(a)
+        }${revocationWarning(a)}</li>`
     )
     .join('')}</ul>`;
 }
@@ -47,7 +63,7 @@ function peopleHtml(users) {
 
 /** The card's body. */
 export function familySigninHtml(st, users) {
-  if (!st.enabled) return offHtml(st);
+  if (!st.enabled) return offHtml(st) + (st.apps || []).map(revocationWarning).join('');
   const state = st.running ? t('fs.running', 'Running') : t('fs.starting', 'Starting…');
   const open = st.url
     ? ` · <a href="${esc(st.url)}" target="_blank" rel="noopener">${esc(t('fs.open', 'Open Pocket ID'))}</a>`

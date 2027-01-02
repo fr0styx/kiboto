@@ -69,6 +69,14 @@ def _refused(e: app_access.AccessError) -> ApiError:
     return ApiError(e.status, str(e), f"app_access_{e.code}", text=said(f"app_access_{e.code}", **e.params))
 
 
+async def _with_signin_status(view: dict[str, Any]) -> dict[str, Any]:
+    pending = await asyncio.to_thread(family_signin.app_pending, str(view["name"]))
+    view["pocket_id_pending"] = pending
+    if pending:
+        view["problems"].append({"code": "pocket_id_pending"})
+    return view
+
+
 @router.get(
     "/docker/apps/{name}/access",
     dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
@@ -81,7 +89,8 @@ async def get_app_access(
     For someone who may read the people list, also the people and groups to pick from."""
     _name_ok(name)
     try:
-        return await asyncio.to_thread(app_access.view, name, principal.has_scope("users:read"))
+        view = await asyncio.to_thread(app_access.view, name, principal.has_scope("users:read"))
+        return await _with_signin_status(view)
     except app_access.AccessError as e:
         raise _refused(e) from None
 
@@ -109,7 +118,7 @@ async def put_app_access(
     if who is not None or team is not None:
         # family sign-in lets into a connected app exactly whom it is shared with (ADR 0010)
         await asyncio.to_thread(family_signin.follow_shared_app, str(view["name"]))
-    return view
+    return await _with_signin_status(view)
 
 
 @router.put("/docker/apps/{name}/start", dependencies=[Depends(require_scope("system:config"))])

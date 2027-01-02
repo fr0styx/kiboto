@@ -145,6 +145,7 @@ export default {
   "jobs.t.copy": "Copy {n, plural, one {# item} other {# items}} to {dest}",
   "jobs.t.move": "Move {n, plural, one {# item} other {# items}} to {dest}",
   "jobs.t.transfer": "Transfer {n, plural, one {# item} other {# items}} to {dest}",
+  "jobsapp.w_retry": "The last try failed; it tries again shortly.",
   "kd.summary_counts": "{total, plural, one {# event} other {# events}} · {storage} storage · {memory} memory",
   "kibm.testing": "Testing the speed: {done} of {total, plural, one {# model} other {# models}}…",
   "kibs.asleep": "Kib is waiting for a drive to wake: {n, plural, one {# folder} other {# folders}}",

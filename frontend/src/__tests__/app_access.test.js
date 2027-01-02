@@ -83,6 +83,27 @@ describe('per-app access', () => {
     );
   });
 
+  it('keeps a Pocket ID retry visible after saving and reopening without claiming success', async () => {
+    const { openAppAccess } = await import('../components/app-access.js');
+    const { showToast } = await import('../toast.js');
+    vi.mocked(showToast).mockClear();
+    answer = view();
+    const dlg = await openAppAccess('jellyfin');
+    answer = view({ pocket_id_pending: true, problems: [{ code: 'pocket_id_pending' }] });
+    dlg.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(dlg.querySelector('.aa-problems')?.textContent).toContain('Pocket ID');
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Pocket ID'), 'warn');
+    expect(showToast).not.toHaveBeenCalledWith('Saved', 'success');
+    const reopened = await openAppAccess('jellyfin');
+    expect(reopened.querySelector('.aa-problems')?.textContent).toContain('again');
+    answer = view();
+    reopened.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(reopened.querySelector('.aa-problems')).toBeNull();
+    expect(showToast).toHaveBeenLastCalledWith('Saved', 'success');
+  });
+
   it('a choice the server refuses is disabled with the reason and the owner steps', async () => {
     const { openAppAccess } = await import('../components/app-access.js');
     answer = view({

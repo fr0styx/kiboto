@@ -96,6 +96,45 @@ describe('family sign-in (NFEAT-6)', () => {
     expect(api.put).toHaveBeenLastCalledWith('/api/family-signin', { enabled: false });
   });
 
+  it('keeps a failed disconnect visible after reopening and reconnecting until revocation succeeds', async () => {
+    const m = /** @type {HTMLElement} */ (document.getElementById('m'));
+    const state = (connected, pending) => ({
+      ...ON,
+      apps: [{ ...ON.apps[0], connected, revocation_pending: pending }, ON.apps[1]],
+    });
+    let current = state(true, false);
+    api.get.mockImplementation(async (url) => (url === '/api/users' ? { users: USERS } : current));
+    const warning = () => m.querySelector('.fs-apps [role="alert"]');
+    await renderFamilySignin(m);
+    expect(warning()).toBeNull();
+    current = state(false, true);
+    api.delete.mockResolvedValueOnce(current);
+    /** @type {HTMLElement} */ (m.querySelector('[data-fs-disconnect="immich"]')).click();
+    await tick();
+    expect(warning()?.textContent).toContain('may still');
+    expect(warning()?.textContent).toContain('Immich');
+    expect(familySigninHtml({ ...current, enabled: false }, USERS)).toContain('may still');
+    expect(m.querySelectorAll('.fs-apps [role="alert"]')).toHaveLength(1);
+    await renderFamilySignin(m);
+    expect(warning()).not.toBeNull();
+    const reconnect = /** @type {HTMLElement} */ (m.querySelector('[data-fs-connect="immich"]'));
+    expect(reconnect.textContent).toBe('Reconnect');
+    expect(reconnect.getAttribute('aria-describedby')).toBe(warning()?.id);
+    current = state(true, true);
+    api.post.mockResolvedValueOnce(CONNECTED);
+    reconnect.click();
+    await tick();
+    await tick();
+    expect(warning()?.textContent).toContain('may still');
+    expect(m.querySelector('[data-fs-disconnect="immich"]')).not.toBeNull();
+    await renderFamilySignin(m);
+    expect(warning()).not.toBeNull();
+    api.post.mockResolvedValueOnce(state(true, false));
+    /** @type {HTMLElement} */ (m.querySelector('[data-fs="sync"]')).click();
+    await tick();
+    expect(warning()).toBeNull();
+  });
+
   it('stays quiet on a confirmation and reports errors', async () => {
     const m = /** @type {HTMLElement} */ (document.getElementById('m'));
     api.get.mockImplementation(async (url) => (url === '/api/users' ? { users: USERS } : ON));

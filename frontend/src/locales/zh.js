@@ -2517,6 +2517,8 @@ export default {
   "fs.no_apps": "这里还没有运行可连接的应用。",
   "fs.connected": "已连接",
   "fs.new_secret": "新密钥",
+  "fs.reconnect": "重新连接",
+  "fs.revocation_pending": "用户可能仍能通过原来的 Pocket ID 连接登录 {app}。Kiboto 会继续尝试断开该连接。",
   "fs.disconnect": "断开",
   "fs.connect": "连接",
   "fs.link": "发送登录链接",
