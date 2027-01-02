@@ -294,6 +294,70 @@ def test_unraid_needs_disk_and_share_evidence(tmp_path, monkeypatch, filename, t
     files = _unraid_recording(tmp_path)
     (files / filename).write_text(text)
     assert not trains.recorded("unraid")
+    # Capture must reject the same originals before anonymization can repair them.
+    out = tmp_path / "capture"
+    with pytest.raises(SystemExit):
+        capture.capture_unraid(str(files), str(out))
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("missing", [None, *capture.FILES])
+def test_unraid_capture_rejects_missing_or_sectionless_inputs(tmp_path, monkeypatch, missing):
+    files = _unraid_recording(tmp_path / "private-source")
+    if missing:
+        (files / missing).unlink()
+    else:
+        (files / "disks.ini").write_text('device="sda"\n')
+        (files / "shares.ini").write_text('name=""\n')
+    root = tmp_path / "output"
+    monkeypatch.setattr(trains, "ROOT", root)
+    with pytest.raises(SystemExit) as error:
+        capture.main(["unraid", "--emhttp", str(files), "--out", str(root / "unraid")])
+    assert "private-source" not in str(error.value)
+    assert not trains.recorded("unraid")
+    assert not root.exists()
+
+
+def test_unraid_capture_qualifies_only_scrubbed_originals(tmp_path, monkeypatch):
+    files = _unraid_recording(tmp_path / "input")
+    (files / "var.ini").write_text('version="7.4.0"\nmdState="STARTED"\nNAME="private-host"\n')
+    (files / "disks.ini").write_text('["private-pool"]\ndevice="sda"\nid="private-serial"\n["disk2"]\ndevice=""\n')
+    (files / "shares.ini").write_text('["private-share"]\nname="private-share"\ncomment="private-comment"\n')
+    root = tmp_path / "output"
+    monkeypatch.setattr(trains, "ROOT", root)
+    folder = Path(capture.capture_unraid(str(files), str(root / "unraid")))
+    assert trains.recorded("unraid") == {"7.4"}
+    text = "".join((folder / name).read_text() for name in capture.FILES)
+    assert "private" not in text
+    assert 'NAME="tower"' in text and 'id="DISK-' in text
+    assert '["pool_1"]' in text and 'name="share_1"' in text
+
+
+def test_unraid_mountpoints_use_pool_aliases_before_the_pool_section(tmp_path):
+    files = _unraid_recording(tmp_path / "input")
+    (files / "disks.ini").write_text(
+        '["cache"]\nfsMountpoint="/mnt/private-unlisted"\n'
+        '["flash"]\ndevice="sda"\nfsMountpoint="/mnt/private-pool"\n'
+        '["private-pool"]\ndevice="sdb"\nname="private-pool"\n'
+        '["disk1"]\ndevice="sdc"\nfsMountpoint="/mnt/disk1"\n'
+    )
+    folder = Path(capture.capture_unraid(str(files), str(tmp_path / "output")))
+    disks = (folder / "disks.ini").read_text()
+    assert "private" not in disks
+    assert 'fsMountpoint="/mnt/pool_2"' in disks
+    assert 'fsMountpoint="/mnt/pool_1"' in disks and '["pool_1"]' in disks
+    assert 'fsMountpoint="/mnt/disk1"' in disks
+
+
+def test_unraid_usage_is_scrubbed_without_size_fields(tmp_path):
+    files = _unraid_recording(tmp_path / "input")
+    (files / "shares.ini").write_text('["photos"]\nname="photos"\nfree="1234567"\nused="7654321"\n')
+    (files / "disks.ini").write_text("""["disk1"]\ndevice="sda"\nfsFree='1234567'\nfsUsed='7654321'\n""")
+    folder = Path(capture.capture_unraid(str(files), str(tmp_path / "output")))
+    for filename, keys in (("shares.ini", ("free", "used")), ("disks.ini", ("fsFree", "fsUsed"))):
+        text = (folder / filename).read_text()
+        assert "1234567" not in text and "7654321" not in text
+        assert all(f'{key}="1953494006"' in text for key in keys)
 
 
 def test_checked_in_unraid_recordings_qualify():

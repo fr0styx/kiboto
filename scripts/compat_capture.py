@@ -31,6 +31,7 @@ import math
 import os
 import re
 import sys
+from pathlib import Path
 
 FILES = ("var.ini", "disks.ini", "shares.ini")
 KEEP = {
@@ -129,40 +130,112 @@ def _fake_id(value: str) -> str:
     return "DISK-" + hashlib.sha256(value.encode()).hexdigest()[:8].upper() if value else ""
 
 
-def _read(path: str) -> configparser.RawConfigParser:
-    cp = configparser.RawConfigParser(strict=False, interpolation=None)
-    cp.optionxform = str  # Unraid's keys are case-sensitive
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        text = fh.read()
-    if not text.lstrip().startswith("["):
-        text = "[global]\n" + text  # var.ini has no section header
-    cp.read_string(text)
-    return cp
+def read_unraid(directory: Path) -> tuple[str, dict[str, configparser.RawConfigParser]]:
+    """Validate the same emhttp snapshot for capture and offline qualification."""
+    # var.ini is flat. Read the same physical assignments as the host, so a
+    # section header or alternate delimiter cannot hide a parity counter.
+    status = {}
+    with (directory / "var.ini").open(encoding="utf-8") as stream:
+        for raw in stream:
+            line = raw.strip()
+            if not line or line.startswith(("#", ";")):
+                continue
+            key, eq, value = line.partition("=")
+            key = key.strip()
+            if not eq or not key or key in status or not raw.removesuffix("\n").isprintable():
+                raise ValueError("Invalid emhttp assignment")
+            status[key] = value.strip().strip('"').strip("'")
+    version = status.get("version", "")
+    if not re.fullmatch(r"[0-9][0-9A-Za-z.\-]{0,30}", version) or not status.get("mdState", "").strip():
+        raise ValueError("Missing or invalid Unraid version or array state")
+    for key in ("mdResyncPos", "mdResyncSize"):
+        if status.get(key) and not 0 <= int(status[key]) < 1 << 64:
+            raise ValueError("Invalid parity counter")
+
+    var = configparser.RawConfigParser()
+    var.optionxform = str
+    var.read_dict({"global": status})
+    records = {"var.ini": var}
+
+    def rows(filename, field, counters):
+        # Unlike var.ini these files must have real sections. The host parser reads key=value.
+        data = configparser.RawConfigParser(delimiters=("=",))
+        data.optionxform = str
+        # Emhttp writes one assignment per line. Reject continuations in
+        # any key and trailing header text before ConfigParser interprets it.
+        with (directory / filename).open(encoding="utf-8") as stream:
+            lines = stream.readlines()
+        for line in lines:
+            if not line.removesuffix("\n").isprintable():
+                raise ValueError("Invalid control character in emhttp data")
+            if not line.strip() or line.lstrip().startswith(("#", ";")):
+                continue
+            if line[0].isspace() or (line.startswith("[") and not re.fullmatch(r"\[[^\[\]]+\]", line.rstrip())):
+                raise ValueError("Invalid emhttp line")
+        data.read_file(lines)
+        if data.defaults():
+            raise ValueError("Unexpected defaults in an emhttp recording")
+        found = {}
+        for section in data.sections():
+            # The adapter converts digit-like counters with int(). Some Unicode
+            # digits pass isdigit() but cannot be converted. Keep "*" (asleep).
+            for key in counters:
+                counter = data.get(section, key, fallback="").strip().strip('"').strip("'")
+                if counter.isdigit() and int(counter) >= 1 << 64:
+                    raise ValueError("Counter exceeds the unsigned 64-bit range")
+            value = data.get(section, field, fallback="")
+            # Match the host parser: whitespace inside quotes is significant.
+            name = section.strip('"').strip("'")
+            if not name.strip() or name in found:
+                raise ValueError("Invalid or duplicate emhttp section")
+            found[name] = value.strip().strip('"').strip("'")
+        records[filename] = data
+        return found
+
+    # Empty disk slots are common. At least one disk must have a device.
+    disk_counters = ("temp", "size", "numReads", "numWrites", "numErrors", "fsUsed", "fsFree", "fsSize")
+    disks = rows("disks.ini", "device", disk_counters)
+    if not any(device.strip() for device in disks.values()):
+        raise ValueError("Missing disk device")
+    shares = rows("shares.ini", "name", ("free", "used", "floor"))
+    if not shares or any(name != value for name, value in shares.items()):
+        raise ValueError("Missing or inconsistent share name")
+    return version, records
 
 
 def _q(v: str) -> str:
     return v if v.startswith('"') else f'"{v}"'
 
 
+def _pool_name(value: str, names: dict[str, str]) -> str:
+    if not value or GENERIC_POOLS.fullmatch(value):
+        return value
+    key = "pool:" + value
+    if key not in names:
+        names[key] = f"pool_{sum(k.startswith('pool:') for k in names) + 1}"
+    return names[key]
+
+
 def scrub(name: str, cp: configparser.RawConfigParser, names: dict[str, str]) -> str:
     """The file's text with only KEEP's keys, scrubbed (names maps real share/pool names to fakes)."""
     out = io.StringIO()
-    flat = name == "var.ini"
+    # A mountpoint can refer to a pool whose section comes later in the file.
+    sections = {}
     for section in cp.sections():
-        sec = section
-        if name == "shares.ini":
-            sec = names.setdefault(
-                "share:" + section.strip('"'), f"share_{sum(k.startswith('share:') for k in names) + 1}"
+        label = section.strip('"').strip("'")
+        if name == "disks.ini":
+            sections[section] = _pool_name(label, names)
+        elif name == "shares.ini":
+            sections[section] = names.setdefault(
+                "share:" + label, f"share_{sum(k.startswith('share:') for k in names) + 1}"
             )
-        elif name == "disks.ini" and not GENERIC_POOLS.match(section.strip('"')):
-            sec = names.setdefault(
-                "pool:" + section.strip('"'), f"pool_{sum(k.startswith('pool:') for k in names) + 1}"
-            )
-        if not flat:
-            out.write(f'["{sec.strip(chr(34))}"]\n')
-        values = {k: v.strip().strip('"') for k, v in cp.items(section) if k in KEEP[name]}
-        if "size" in values or "fsSize" in values:
-            values.update(_sizes(values))
+        else:
+            sections[section] = label
+    for section, sec in sections.items():
+        if name != "var.ini":
+            out.write(f'["{sec}"]\n')
+        values = {k: v.strip().strip('"').strip("'") for k, v in cp.items(section) if k in KEEP[name]}
+        values.update(_sizes(values))
         for key, value in values.items():
             if key == "NAME":
                 value = "tower"
@@ -171,21 +244,17 @@ def scrub(name: str, cp: configparser.RawConfigParser, names: dict[str, str]) ->
             elif key == "id":
                 value = _fake_id(value)
             elif key in ("name", "nameOrig") and name == "shares.ini":
-                value = names.get("share:" + value, sec.strip('"'))
-            elif (
-                key in ("name", "nameOrig", "cachePool", "cachePool2", "shareCachePool")
-                and value
-                and not GENERIC_POOLS.match(value)
-            ):
-                value = names.setdefault("pool:" + value, f"pool_{sum(k.startswith('pool:') for k in names) + 1}")
+                value = names.get("share:" + value, sec)
+            elif key in ("name", "nameOrig", "cachePool", "cachePool2", "shareCachePool"):
+                value = _pool_name(value, names)
             elif key == "mdResyncSize" and value.isdigit():
                 value = "7814037064"  # the array's size: a neutral two-disk figure
             elif key == "temp" and value.isdigit():
                 value = "35"
             elif key in ZERO_KEYS and value.lstrip("-").isdigit():
                 value = "0"
-            elif key in ("fsMountpoint",) and value:
-                value = "/mnt/" + names.get("pool:" + os.path.basename(value), os.path.basename(value))
+            elif key == "fsMountpoint" and value:
+                value = "/mnt/" + _pool_name(os.path.basename(value.rstrip("/")), names)
             out.write(f"{key}={_q(value)}\n")
     return out.getvalue()
 
@@ -208,19 +277,17 @@ def _sizes(values: dict[str, str]) -> dict[str, str]:
 
 
 def capture_unraid(emhttp: str, out_root: str) -> str:
-    cps = {f: _read(os.path.join(emhttp, f)) for f in FILES if os.path.exists(os.path.join(emhttp, f))}
-    if "var.ini" not in cps:
-        raise SystemExit(f"no var.ini in {emhttp}")
-    version = cps["var.ini"].get("global", "version", fallback="unknown").strip('"')
-    if not re.fullmatch(r"[0-9][0-9A-Za-z.\-]{0,30}", version):
-        raise SystemExit(f"odd version {version!r}")
+    try:
+        version, cps = read_unraid(Path(emhttp))
+    except (configparser.Error, OSError, ValueError):
+        # Parser errors can include private input lines, names or paths.
+        raise SystemExit("Missing or invalid Unraid emhttp data") from None
     folder = os.path.join(out_root, version, "emhttp")
     os.makedirs(folder, exist_ok=True)
     names: dict[str, str] = {}
     for f in ("disks.ini", "shares.ini", "var.ini"):  # pools first, so var.ini's cache pool maps the same
-        if f in cps:
-            with open(os.path.join(folder, f), "w", encoding="utf-8") as fh:
-                fh.write(scrub(f, cps[f], names))
+        with open(os.path.join(folder, f), "w", encoding="utf-8") as fh:
+            fh.write(scrub(f, cps[f], names))
     return folder
 
 

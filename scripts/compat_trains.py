@@ -118,73 +118,8 @@ def replay_truenas(folder: pathlib.Path) -> list[dict]:
     return snapshots
 
 
-def _unraid_evidence(directory: pathlib.Path) -> bool:
-    """Check the sectioned emhttp files even when the nightly job has no app dependencies."""
-
-    # var.ini is flat. Read the same physical assignments as the host, so a
-    # section header or alternate delimiter cannot hide a parity counter.
-    status = {}
-    with (directory / "var.ini").open(encoding="utf-8") as stream:
-        for raw in stream:
-            line = raw.strip()
-            if not line or line.startswith(("#", ";")):
-                continue
-            key, eq, value = line.partition("=")
-            key = key.strip()
-            if not eq or not key or key in status or not raw.removesuffix("\n").isprintable():
-                return False
-            status[key] = value.strip().strip('"').strip("'")
-    if status.get("version") != directory.parent.name or not status.get("mdState", "").strip():
-        return False
-    for key in ("mdResyncPos", "mdResyncSize"):
-        if status.get(key) and not 0 <= int(status[key]) < 1 << 64:
-            return False
-
-    def rows(filename, field, counters):
-        # Unlike var.ini these files must have real sections. The host parser reads key=value.
-        data = configparser.RawConfigParser(delimiters=("=",))
-        data.optionxform = str
-        # Emhttp writes one assignment per line. Reject continuations in
-        # any key and trailing header text before ConfigParser interprets it.
-        with (directory / filename).open(encoding="utf-8") as stream:
-            lines = stream.readlines()
-        for line in lines:
-            if not line.removesuffix("\n").isprintable():
-                raise ValueError("Invalid control character in emhttp data")
-            if not line.strip() or line.lstrip().startswith(("#", ";")):
-                continue
-            if line[0].isspace() or (line.startswith("[") and not re.fullmatch(r"\[[^\[\]]+\]", line.rstrip())):
-                raise ValueError("Invalid emhttp line")
-        data.read_file(lines)
-        if data.defaults():
-            raise ValueError("Unexpected defaults in an emhttp recording")
-        found = {}
-        for section in data.sections():
-            # The adapter converts digit-like counters with int(). Some Unicode
-            # digits pass isdigit() but cannot be converted. Keep "*" (asleep).
-            for key in counters:
-                counter = data.get(section, key, fallback="").strip().strip('"').strip("'")
-                if counter.isdigit() and int(counter) >= 1 << 64:
-                    raise ValueError("Counter exceeds the unsigned 64-bit range")
-            value = data.get(section, field, fallback="")
-            # Match the host parser: whitespace inside quotes is significant.
-            name = section.strip('"').strip("'")
-            if not name.strip() or name in found:
-                raise ValueError("Invalid or duplicate emhttp section")
-            found[name] = value.strip().strip('"').strip("'")
-        return found
-
-    # Empty disk slots are common. At least one disk must have a device.
-    disk_counters = ("temp", "size", "numReads", "numWrites", "numErrors", "fsUsed", "fsFree", "fsSize")
-    disks = rows("disks.ini", "device", disk_counters)
-    if not any(device.strip() for device in disks.values()):
-        return False
-    shares = rows("shares.ini", "name", ("free", "used", "floor"))
-    return bool(shares) and all(name and name == value for name, value in shares.items())
-
-
 def recorded(platform: str) -> set[str]:
-    from scripts.compat_capture import FILES
+    from scripts.compat_capture import FILES, read_unraid
 
     folder = ROOT / platform
     if folder.is_symlink() or not folder.is_dir():
@@ -202,7 +137,8 @@ def recorded(platform: str) -> set[str]:
                     path = directory / name
                     if path.is_symlink() or not path.is_file():
                         return False
-                return _unraid_evidence(directory)
+                version, _ = read_unraid(directory)
+                return version == p.name
             replay_truenas(p)
         except (
             configparser.Error,
