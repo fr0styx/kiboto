@@ -372,23 +372,24 @@ recovery record or force a restart. If power fails during a restore, the web ser
 waits at boot while the recovery helper puts the release and its settings back together.
 Older releases may lack this safeguard.
 
-If the page does not come back after an update, use the machine's console (its own screen, or SSH as root or
-`kibadmin`): `sudo kiboto update-status` says how the last update or revert ended, and `sudo kiboto revert` goes back
-to the version before the last update, with its settings as they were then and today's people and passwords. (The
-version before does this work itself. 2.1.6 and older put the people and passwords of that day back too, and that
-day's lists of encrypted folders and of virtual machines: a shared folder encrypted since then can't be opened any
-more, one encrypted inside a shared folder has to be added again with its password, a machine made since then is off
-the list, and one moved since then looks for its disk at the old place.) It says which version it goes to. From the
-next version on it also asks for a typed `yes` before one older than the lowest version Kiboto installs without a
-password: such a version may have security faults that were fixed since. (2.1.6 and older do not ask.)
-The command in `/usr/local/sbin` is the one the machine was first installed with. On a machine first installed with 2.1.3
-or older it is missing, or cannot go back when the version in use is broken: type
-`sudo sh /opt/kiboto/current/packaging/kiboto-cli.sh revert` there.
-With a monitor and a keyboard, **5** in [Help and repair](#help-and-repair) goes back too.
+If the page does not come back after an update, sign in at the machine or over SSH as root or
+`kibadmin`. Use `sudo kiboto update-status` to see how the last update or revert ended.
 
-Going back under Updates is done by the version gone back to only when it has all of today's checks. Otherwise, as with
-2.1.6 and older, the version being left does it. If that one is too broken to do it, `sudo kiboto revert` at the
-console remains, and so does a copy of the system from the start menu
+**On a machine installed with 2.1.6 or earlier, or if you are unsure**, use
+`sudo sh /opt/kiboto/current/packaging/kiboto-cli.sh revert` from this release.
+The installed `/usr/local/sbin/kiboto` command dates from the first install. An old command can
+put back old passwords, accounts, and lists of encrypted folders and virtual machines. That
+can block access to a folder or point a machine at the wrong disk. On a fresh install of this
+release, use `sudo kiboto revert`. With a monitor and keyboard you can also choose **5** in
+[Help and repair](#help-and-repair).
+
+Like Updates, this release's console command uses the previous version to restore settings only
+if it can keep today's accounts, passwords and disk records and check the chosen release.
+If the target is too old, the checked release running the command handles the restore.
+This also applies to a second rollback, when the running system may already be an older
+release. The command names the version and asks
+for a typed `yes` before going below the release floor or restoring an unknown version.
+If neither version can safely do the work, try a saved system from the start menu
 ([Starting from before an update](#starting-from-before-an-update)).
 
 Debian's security fixes are installed by themselves every day (Debian's `unattended-upgrades`, set

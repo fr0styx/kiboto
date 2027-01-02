@@ -195,6 +195,16 @@ def test_the_line_to_type_is_one_that_works_there(machine, tmp_path, monkeypatch
         assert checks.typed_line(NEW) == ""  # no line at all rather than one that does nothing
 
 
+def test_legacy_installed_command_is_superseded_by_the_checked_one(machine):
+    machine.command.write_text(f"{machine.prefix}/previous")
+    own = machine.prefix / "releases" / NEW / "packaging/kiboto-cli.sh"
+    own.parent.mkdir()
+    own.write_text(checks.small(guard.REVERT[1]))
+    assert machine.look().typed == f"sh {machine.prefix}/current/packaging/kiboto-cli.sh revert"
+    machine.command.write_text(f"{machine.prefix}/previous records_carry")
+    assert machine.look().typed == "kiboto revert"
+
+
 def test_the_line_and_this_release_and_its_own_command():
     """What typed_line counts on, in the command this release brings."""
     command = checks.small(guard.REVERT[1])

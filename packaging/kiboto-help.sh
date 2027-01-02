@@ -36,7 +36,8 @@ cat <<'TEXT'
 TEXT
 # as help_checks.typed_line: the installed command is as old as the machine's first version
 type=
-if grep -qs /opt/kiboto/previous "$C"; then
+if grep -qs /opt/kiboto/previous "$C" &&
+   { grep -qs records_carry "$C" || ! grep -qs records_carry "$now/packaging/kiboto-cli.sh"; }; then
   type='kiboto revert'
 elif grep -qs revert "$now/packaging/kiboto-cli.sh"; then
   type="sh $P/current/packaging/kiboto-cli.sh revert"

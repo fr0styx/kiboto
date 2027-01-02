@@ -79,6 +79,32 @@ def test_a_second_going_back_still_works(console, monkeypatch):
     assert console.revert() == 0 and f"--setenv={nu.CHECKED_RELEASE}={OLD}" in console.handed()[0]
 
 
+@pytest.mark.parametrize("damaged", [False, True])
+def test_second_rollback_uses_the_checked_console_helper(console, monkeypatch, damaged):
+    # C launched the console after a rollback to B. Neither B nor the target A
+    # knows how to carry current accounts and disk records through the restore.
+    nu.point_at(str(console.prefix / "releases" / KEPT), str(console.prefix))
+    driver = console.prefix / "releases" / NOW
+    services = driver / "backend" / "services"
+    services.mkdir()
+    (services / "native_update.py").write_text("\n".join(UPDATE))
+    (services / "data_snapshot.py").write_text("\n".join(SNAPSHOT))
+    (driver / "venv" / "bin").mkdir()
+    python = driver / "venv" / "bin" / "python"
+    python.touch(mode=0o755)
+    monkeypatch.setattr(nu, "__file__", str(services / "native_update.py"))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("yes\n"))
+    if damaged:
+        (services / "data_snapshot.py").unlink()
+        assert console.revert() == 1 and not console.handed()
+        return
+    assert console.revert() == 0
+    (cmd,) = console.handed()
+    assert f"--setenv={nu.CHECKED_RELEASE}={OLD}" in cmd
+    assert f"--working-directory={driver}" in cmd
+    assert cmd[cmd.index("-m") - 1] == str(python)
+
+
 def test_help_and_repair_gets_the_version_it_showed(console, monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", None)  # it asks nothing
     reads = _one_reading(monkeypatch, lambda: None)
@@ -132,7 +158,11 @@ def test_the_helpers_entry_for_help_and_repair(monkeypatch):
     assert nu.main(["x", "back-shown", "/data", KEPT]) == 3 and seen == [("/data", KEPT)]
 
 
-def _cli(tmp_path, *args):
+UPDATE = ("def _root_for_older", '"back-latest"', '"recovery_pending"', nu.CHECKED_RELEASE)
+SNAPSHOT = ("protect=protect", "signin_carry", "records_carry")
+
+
+def _cli(tmp_path, *args, missing="", legacy=False, broken=False):
     """kiboto-cli.sh with its folders in a test's own, the running version and the one before both there."""
     root = tmp_path / "root"
     log = tmp_path / "log"
@@ -143,7 +173,20 @@ def _cli(tmp_path, *args):
         python.write_text(f'#!/bin/sh\necho "{name}: $*" >> "{log}"\nexit 3\n')
         python.chmod(0o755)
         (rel / "backend" / "services").mkdir(parents=True)
-        (rel / "backend" / "services" / "native_update.py").write_text('"back-latest"\n')
+        services = rel / "backend" / "services"
+        for filename, markers in (("native_update.py", UPDATE), ("data_snapshot.py", SNAPSHOT)):
+            words = list(markers)
+            if filename == "native_update.py":
+                words.append("def _rollback_driver")
+            if name == "before":
+                words = [w for w in words if w != missing]
+                if legacy:  # 2.1.6 supported the command before it could keep today's records
+                    words = ['"back-latest"'] if filename == "native_update.py" else []
+            (services / filename).write_text("\n".join(words))
+        if broken == "venv" and name == "now":
+            python.unlink()
+        elif broken and name == "now":
+            (services / "native_update.py").unlink()
     (root / "opt" / "current").symlink_to(root / "opt" / "releases" / "now")
     (root / "opt" / "previous").write_text(str(root / "opt" / "releases" / "before"))
     (root / "data").mkdir()
@@ -164,5 +207,36 @@ def test_the_typed_command_still_uses_the_version_before(tmp_path):
     assert ran == f"before: -m backend.services.native_update back-latest {data}\n"
 
 
+@pytest.mark.parametrize("missing", [*UPDATE, *SNAPSHOT])
+def test_console_and_web_reject_the_same_incomplete_helpers(tmp_path, missing):
+    _, ran, data = _cli(tmp_path, "revert", missing=missing)
+    prefix = tmp_path / "root/opt"
+    assert nu._code_for_going_back({"from_release": "before"}, str(prefix)) == str((prefix / "current").resolve())
+    assert ran == f"now: -m backend.services.native_update back-latest {data}\n"
+
+
+def test_legacy_216_cannot_run_the_rollback(tmp_path):
+    _, ran, data = _cli(tmp_path, "revert", legacy=True)
+    assert ran == f"now: -m backend.services.native_update back-latest {data}\n"
+
+
+def test_no_legacy_fallback_when_current_is_broken(tmp_path):
+    assert _cli(tmp_path, "revert", legacy=True, broken=True)[:2] == (1, "")
+
+
+def test_help_cannot_delegate_a_named_revert_when_current_is_broken(tmp_path):
+    assert _cli(tmp_path, "revert", f"--shown={KEPT}", broken=True)[:2] == (nu.NOT_BEGUN, "")
+
+
+@pytest.mark.parametrize("broken", ["updater", "venv"])
+def test_compatible_release_can_still_rescue_a_broken_current(tmp_path, broken):
+    _, ran, data = _cli(tmp_path, "revert", broken=broken)
+    assert ran == f"before: -m backend.services.native_update back-latest {data}\n"
+
+
 def test_the_script_takes_no_other_word_after_revert(tmp_path):
     assert _cli(tmp_path, "revert", KEPT)[:2] == (2, "")
+
+
+def test_previous_driver_without_safe_fallback_cannot_rescue_broken_current(tmp_path):
+    assert _cli(tmp_path, "revert", missing="def _rollback_driver", broken=True)[:2] == (1, "")
