@@ -8,6 +8,8 @@ vi.mock('../api.js', () => ({
   auth: { setToken: vi.fn(), whileSigningInAgain: (work) => work() },
 }));
 vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
+vi.mock('../components/restore-box.js', () => ({ openRestoreBox: vi.fn() }));
+vi.mock('../components/pool-copy-card.js', () => ({ lookWhenShown: vi.fn() }));
 
 const order = vi.hoisted(() => []);
 vi.mock('../management-dom.js', () => ({
@@ -24,6 +26,7 @@ vi.mock('../styles/management-lazy.css', () => (order.push('styles'), { default:
 const openCreate = vi.hoisted(() => ({ made: null }));
 
 import { api } from '../api.js';
+import { signIn } from './helpers/signed-in.js';
 import { showToast } from '../toast.js';
 import { initSetupWizard, loadStorageStep, openSetupWizard, saveSetupExtras } from '../components/setup-wizard.js';
 import {
@@ -36,28 +39,139 @@ import {
   wireAddressLine,
 } from '../components/setup-network-name.js';
 
-const systemDisk = { id: 'system_flash', name: 'System disk (NVMe)', pool_type: 'os_boot' };
-const answers = (pools, observer = false) => {
+const pool = {
+  id: 'main',
+  name: 'main',
+  pool_type: 'data',
+  status: 'HEALTHY',
+  mountpoint: '/mnt/main',
+  free_bytes: 100,
+  locked: false,
+  read_only: false,
+};
+const systemDisk = { ...pool, id: 'system_flash', name: 'System disk (NVMe)', pool_type: 'os_boot' };
+const platform = {
+  platform: 'linux',
+  capabilities: { is_observer_mode: false, can_manage_shares: true, can_create_pools: true },
+};
+const storage = { system_disk_kept_free: true, pools: [pool] };
+const answers = (pools, host = platform) => {
   api.get.mockImplementation(async (url) =>
-    url === '/api/storage/platform'
-      ? { platform: 'linux', capabilities: { is_observer_mode: observer } }
-      : url === '/api/storage/pools'
-        ? pools
-        : {}
+    url === '/api/storage/platform' ? host : url === '/api/storage/pools' ? pools : {}
   );
 };
 const $ = (id) => document.getElementById(id);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  signIn();
   setNetworkName(null);
   document.body.innerHTML = `<div id="setup-storage-info"></div><button id="setup-make-pool" hidden></button>
+    <button id="setup-storage-retry" hidden></button><button id="setup-share-retry" hidden></button>
     <div id="setup-share-host" hidden></div>
     <div id="setup-share-form"><input type="checkbox" id="setup-share-create" checked><input id="setup-share-name" value="Family"></div>
     <input id="setup-server-name"><div id="setup-server-address" hidden></div>`;
 });
 
 describe('the storage step', () => {
+  it('never saves a share based on visible markup alone', async () => {
+    await saveSetupExtras();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('requires both the platform capability and permission, even after a successful check', async () => {
+    for (const host of [
+      {},
+      { capabilities: { is_observer_mode: false } },
+      { ...platform, capabilities: { ...platform.capabilities, can_manage_shares: false } },
+      { ...platform, capabilities: { ...platform.capabilities, is_observer_mode: true } },
+    ]) {
+      answers(storage, host);
+      await loadStorageStep();
+      expect($('setup-share-form').hidden).toBe(true);
+      await saveSetupExtras();
+    }
+    answers(storage);
+    await loadStorageStep();
+    expect($('setup-share-form').hidden).toBe(false);
+    signIn({ scopes: ['system:view'] });
+    await saveSetupExtras();
+    await loadStorageStep();
+    expect($('setup-share-form').hidden).toBe(true);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('refuses missing, unusable and unconfirmed storage', async () => {
+    for (const pools of [
+      {},
+      { pools: [systemDisk] },
+      { ...storage, pools: [] },
+      ...[
+        { status: 'MISSING' },
+        { status: 'OFFLINE' },
+        { locked: true },
+        { read_only: true },
+        { mountpoint: null },
+        { free_bytes: 0 },
+      ].map((extra) => ({ ...storage, pools: [{ ...pool, ...extra }] })),
+    ]) {
+      answers(pools);
+      await loadStorageStep();
+      expect($('setup-share-form').hidden).toBe(true);
+      expect($('setup-storage-info').textContent).not.toContain('Storage ready');
+      await saveSetupExtras();
+    }
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('revokes readiness immediately, offers retry on either failure and ignores superseded results', async () => {
+    answers(storage);
+    await loadStorageStep();
+    let finish;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    answers(pending);
+    const old = loadStorageStep();
+    expect($('setup-share-form').hidden).toBe(true);
+    await saveSetupExtras();
+    expect(api.post).not.toHaveBeenCalled();
+    for (const failed of ['/api/storage/pools', '/api/storage/platform']) {
+      api.get.mockImplementation(async (url) => {
+        if (url === failed) throw new Error('offline');
+        return url === '/api/storage/platform' ? platform : storage;
+      });
+      await loadStorageStep();
+      expect($('setup-make-pool').hidden).toBe(true);
+      expect($('setup-share-retry').hidden).toBe(false);
+      expect($('setup-storage-retry').hidden).toBe(false);
+      expect($('setup-storage-info').textContent).toContain('could not be read');
+    }
+    finish(storage);
+    await old;
+    expect($('setup-share-form').hidden).toBe(true);
+    answers(storage);
+    $('setup-share-retry').click();
+    await vi.waitFor(() => expect($('setup-share-form').hidden).toBe(false));
+    expect($('setup-share-retry').hidden).toBe(true);
+  });
+
+  it('targets the usable pool explicitly when an older mounted pool is full or read-only', async () => {
+    const older = { ...pool, id: 'older', mountpoint: '/mnt/older' };
+    answers({ ...storage, pools: [{ ...older, read_only: true }, { ...older, free_bytes: 0 }, pool] });
+    await loadStorageStep();
+    expect($('setup-storage-info').textContent).toBe('Storage ready: main.');
+    await saveSetupExtras();
+    expect(api.post).toHaveBeenCalledWith('/api/storage/shares', {
+      name: 'Family',
+      path: '/mnt/main/Family',
+      security: 'private',
+    });
+    $('setup-share-name').value = '../other';
+    await saveSetupExtras();
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
   it('does not call the system disk ready storage, and offers to make a pool', async () => {
     answers({ system_disk_kept_free: true, pools: [systemDisk] });
     await loadStorageStep();
@@ -71,7 +185,7 @@ describe('the storage step', () => {
   });
 
   it('says the pool once it is made, and lets the folder be made', async () => {
-    answers({ system_disk_kept_free: true, pools: [{ id: 'main', name: 'main', pool_type: 'data' }] });
+    answers({ system_disk_kept_free: true, pools: [pool] });
     await loadStorageStep();
     expect($('setup-storage-info').textContent).toBe('Storage ready: main.');
     expect($('setup-make-pool').hidden).toBe(true);
@@ -87,7 +201,7 @@ describe('the storage step', () => {
     // the dialog is Settings' own, not loaded in a first setup; without its styles the drives' boxes run together
     expect([...order].sort()).toEqual(['dialog', 'markup', 'styles']);
     expect(order.at(-1)).toBe('dialog');
-    answers({ system_disk_kept_free: true, pools: [systemDisk, { id: 'main', name: 'main', pool_type: 'data' }] });
+    answers({ system_disk_kept_free: true, pools: [systemDisk, pool] });
     await openCreate.made();
     expect($('setup-storage-info').textContent).toBe('Storage ready: main.');
   });
@@ -263,14 +377,20 @@ describe('the whole setup', () => {
     const fresh = await import('../components/setup-wizard.js');
     const { api } = await import('../api.js');
     api.get.mockImplementation(async (url) =>
-      url === '/api/auth/me'
-        ? { id: 'admin', role: 'superadmin', is_default_password: true }
-        : url === '/api/system/machine'
-          ? machine
-          : url === '/api/notifications/config'
-            ? { apprise_urls: [] }
-            : {}
+      url === '/api/storage/platform'
+        ? platform
+        : url === '/api/storage/pools'
+          ? storage
+          : url === '/api/auth/me'
+            ? { id: 'admin', role: 'superadmin', is_default_password: true }
+            : url === '/api/system/machine'
+              ? machine
+              : url === '/api/notifications/config'
+                ? { apprise_urls: [] }
+                : {}
     );
+    const { signIn } = await import('./helpers/signed-in.js');
+    signIn();
     fresh.initSetupWizard();
     fresh.openSetupWizard(null, false);
     await vi.waitFor(() => expect($('setup-server-address').textContent).toContain('kiboto.local'));
@@ -294,7 +414,8 @@ describe('the whole setup', () => {
       ['setup-notif-url', 'ntfy://example.org/home'],
     ])
       $(id).value = value;
-    $('setup-share-form').hidden = false;
+    const fresh = await import('../components/setup-wizard.js');
+    await fresh.loadStorageStep();
     $('setup-share-create').checked = true;
     $('setup-wizard-submit').click();
     await vi.waitFor(() => expect(calls).toContain('/api/network/nas-name'));
@@ -302,6 +423,141 @@ describe('the whole setup', () => {
       expect.arrayContaining(['/api/storage/shares', '/api/users', '/api/notifications/config', '/api/system/identity'])
     );
     expect(calls.at(-1)).toBe('/api/network/nas-name');
+  });
+
+  it('builds the structured address only when saving and clears secrets on completion', async () => {
+    const api = await wizard();
+    api.post.mockResolvedValue({ tested_channels: { apprise: true } });
+    api.put.mockResolvedValue({});
+    const fields = ['setup-current-pwd', 'setup-new-pwd', 'setup-confirm-pwd', 'setup-person-pwd'];
+    fields.forEach((id) => {
+      $(id).value = 'w'.repeat(12);
+    });
+    document.querySelector('[data-alert-preset^="mailto"]').click();
+    const password = $('setup-alert-mailto-pass');
+    $('setup-alert-mailto-email').value = 'sam@example.org';
+    password.value = 'p@ss';
+    password.dispatchEvent(new Event('input'));
+    expect($('setup-notif-url').value).toBe('');
+    expect($('setup-notif-url').hidden).toBe(true);
+    $('setup-wizard-submit').click();
+    await vi.waitFor(() => expect($('setup-wizard-modal').classList.contains('open')).toBe(false));
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/notifications/test',
+      expect.objectContaining({ apprise_urls: ['mailto://sam:p%40ss@example.org'] })
+    );
+    expect(password.value).toBe('');
+    fields.forEach((id) => expect($(id).value).toBe(''));
+  });
+
+  it('masks credentials and clears them on preset switches and dismiss, including a later reopen', async () => {
+    await wizard();
+    const choose = (scheme) => document.querySelector('[data-alert-preset^="' + scheme + '"]').click();
+    const input = $('setup-notif-url');
+    expect(input.type).toBe('password');
+    for (const [scheme, id] of [
+      ['tgram', 'token'],
+      ['discord', 'hook'],
+      ['ntfy', 'topic'],
+    ]) {
+      choose(scheme);
+      const field = $('setup-alert-' + scheme + '-' + id);
+      expect(field.type).toBe('password');
+      field.value = 'private';
+      choose('json');
+      expect(field.value).toBe('');
+      expect(input.hidden).toBe(false);
+    }
+    input.value = 'ntfy://private';
+    $('setup-person-pwd').value = 'private';
+    $('setup-wizard-skip').click();
+    expect(input.value).toBe('');
+    expect($('setup-person-pwd').value).toBe('');
+    const fresh = await import('../components/setup-wizard.js');
+    fresh.openSetupWizard(null, true);
+    choose('tgram');
+    $('setup-alert-tgram-token').value = 'private';
+    $('setup-wizard-close').click();
+    expect($('setup-alert-structured').childElementCount).toBe(0);
+    expect(input.hidden).toBe(false);
+  });
+
+  it('ignores a pending storage success after leaving the folder step or closing setup', async () => {
+    const api = await wizard();
+    const fresh = await import('../components/setup-wizard.js');
+    const word = 'w'.repeat(12);
+    for (const id of ['setup-current-pwd', 'setup-new-pwd', 'setup-confirm-pwd']) $(id).value = word;
+    const next = () => $('setup-wizard-next').click();
+    next();
+    next();
+    await vi.waitFor(() => expect($('setup-storage-info').textContent).toContain('Storage ready'));
+    let finish;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    api.get.mockImplementation(async (url) => (url === '/api/storage/platform' ? platform : pending));
+    next();
+    expect($('setup-share-form').hidden).toBe(true);
+    next();
+    finish(storage);
+    await pending;
+    await fresh.saveSetupExtras();
+    expect(api.post).not.toHaveBeenCalledWith('/api/storage/shares', expect.anything());
+    const loading = fresh.loadStorageStep();
+    $('setup-wizard-close').click();
+    await loading;
+    expect($('setup-share-form').hidden).toBe(true);
+  });
+
+  it.each(['box', 'drives'])('Back cancels the %s shortcut without dismissing first setup', async (which) => {
+    const api = await wizard();
+    const { state } = await import('../state.js');
+    const previous = state.stats;
+    state.stats = { security: { is_default_password: true } };
+    try {
+      $('setup-restore-' + which).click();
+      expect($('setup-restore-note').hidden).toBe(false);
+      $('setup-wizard-back').click();
+      $('setup-wizard-next').click();
+      expect($('setup-restore-note').hidden).toBe(true);
+      expect($('setup-wizard-next').textContent).toBe('Next');
+      for (const id of ['setup-current-pwd', 'setup-new-pwd', 'setup-confirm-pwd']) $(id).value = 'w'.repeat(12);
+      $('setup-wizard-next').click();
+      await vi.waitFor(() => expect($('setup-storage-info').textContent).toContain('Storage ready'));
+      expect($('setup-wizard-modal').classList.contains('open')).toBe(true);
+      expect(api.post).toHaveBeenCalledWith('/api/security', expect.anything(), { signsIn: true });
+    } finally {
+      state.stats = previous;
+    }
+  });
+
+  it.each(['box', 'drives'])('clears the %s restore shortcut on dismiss and keeps it on success', async (which) => {
+    const api = await wizard();
+    const fresh = await import('../components/setup-wizard.js');
+    const { openRestoreBox } = await import('../components/restore-box.js');
+    const { lookWhenShown } = await import('../components/pool-copy-card.js');
+    const launch = () => $('setup-restore-' + which).click();
+    const advance = () => {
+      for (const id of ['setup-current-pwd', 'setup-new-pwd', 'setup-confirm-pwd']) $(id).value = 'w'.repeat(12);
+      $('setup-wizard-next').click();
+    };
+    launch();
+    expect($('setup-restore-note').hidden).toBe(false);
+    $('setup-wizard-close').click();
+    fresh.openSetupWizard(null, true);
+    $('setup-wizard-next').click();
+    expect($('setup-restore-note').hidden).toBe(true);
+    expect($('setup-wizard-next').textContent).toBe('Next');
+    advance();
+    await vi.waitFor(() => expect($('setup-storage-info').textContent).toContain('Storage ready'));
+    expect(api.post).not.toHaveBeenCalled();
+    $('setup-wizard-skip').click();
+    fresh.openSetupWizard(null, true);
+    launch();
+    advance();
+    await vi.waitFor(() => expect(which === 'box' ? openRestoreBox : lookWhenShown).toHaveBeenCalledTimes(1));
+    expect(which === 'box' ? lookWhenShown : openRestoreBox).not.toHaveBeenCalled();
+    expect($('setup-wizard-modal').classList.contains('open')).toBe(false);
   });
 
   it('stays when Escape is meant for a dialog on top of it', async () => {
