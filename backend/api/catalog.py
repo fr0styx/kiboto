@@ -452,13 +452,17 @@ def _sso_plan(app_id: str, req: AppDeployRequest | None, principal: Any) -> Any:
 def _with_sso_after(events: Any, plan: Any) -> Any:
     """The install's events; with Kiboto's sign-in, its commands run before the last one (and an
     install that failed after its client was made gives the client back)."""
-    for event in events:
-        if plan is not None and event.get("done") and plan.name:
-            from backend.services import sso_apps
+    try:
+        for event in events:
+            if plan is not None and event.get("done") and plan.name:
+                from backend.services import sso_apps
 
-            ok = event.get("step") == "success" and event.get("container_name") == plan.name
-            yield from sso_apps.after_install(plan.name, ok)
-        yield event
+                ok = event.get("step") == "success" and event.get("container_name") == plan.name
+                yield from sso_apps.after_install(plan, ok)
+            yield event
+    finally:
+        if close := getattr(events, "close", None):
+            close()
 
 
 @router.get(

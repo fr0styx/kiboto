@@ -19,19 +19,28 @@ _STEP_ENV = {"KB_ID": _ID, "KB_SECRET": _SECRET, "KB_DISCOVERY": "{{sso:discover
 
 def _forge(tool: str, prefix: str, ssh_port: str) -> dict[str, Any]:
     """Gitea and Forgejo: an OAuth2 source made with the app's own admin command, run as git."""
+    find = (
+        f"sources=$({tool} admin auth list) || exit 1; "
+        'id=$(printf "%s\\n" "$sources" | awk \'$1 ~ /^[0-9]+$/ && $2 == "kiboto" {print $1; exit}\'); '
+    )
+    oauth = (
+        '--name kiboto --provider openidConnect --key "$KB_ID" --secret "$KB_SECRET" '
+        '--auto-discover-url "$KB_DISCOVERY" --scopes openid --scopes profile --scopes email --scopes groups '
+        "--group-claim-name groups --admin-group kiboto-admins --restricted-group kiboto-kids --skip-local-2fa"
+    )
     add = (
-        f"{tool} admin auth list | grep -qw kiboto || {tool} admin auth add-oauth --name kiboto --provider openidConnect "
-        '--key "$KB_ID" --secret "$KB_SECRET" --auto-discover-url "$KB_DISCOVERY" --scopes openid --scopes profile '
-        "--scopes email --scopes groups --group-claim-name groups --admin-group kiboto-admins "
-        "--restricted-group kiboto-kids --skip-local-2fa"
+        f'{find}if [ -n "$id" ]; then {tool} admin auth update-oauth --id "$id" {oauth}; '
+        f"else {tool} admin auth add-oauth {oauth}; fi"
     )
     admin = (
         f"{tool} admin user list --admin | grep -qw kiboto-admin || {tool} admin user create --admin "
         '--username kiboto-admin --email admin@kiboto.home.arpa --password "$KB_PASSWORD" --must-change-password=false'
     )
-    remove = f'id=$({tool} admin auth list | grep -w kiboto | cut -f1 | head -n 1); [ -z "$id" ] || {tool} admin auth delete --id "$id"'  # fmt: skip
+    remove = f'{find}[ -z "$id" ] || {tool} admin auth delete --id "$id"'
     return {
         "configure": "after_start",
+        # A container swap cannot roll back auth changes in a reused database.
+        "disconnect_before_replace": True,
         "redirects": ["{base}/user/oauth2/kiboto/callback"],
         "post_logout": ["{base}/"],
         "env": {

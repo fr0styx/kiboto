@@ -16,7 +16,7 @@ import platform
 import re
 import socket
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from backend import product
@@ -129,6 +129,7 @@ def run_steps(
     port: int = 0,
     sleep: Any = time.sleep,
     ctx: dict[str, str] | None = None,
+    check_owner: Callable[[], None] | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Runs the template's steps, yielding progress. Returns the labels of steps that didn't finish;
     the app is installed either way, and those are named to the person."""
@@ -145,6 +146,8 @@ def run_steps(
         tries, every = max(1, int(step.get("tries", 1))), float(step.get("every", 5))
         expect = str(step.get("expect") or "")
         for attempt in range(tries):
+            if check_owner:
+                check_owner()
             more = {"env": env} if env else {}  # only a step with its own environment passes one
             code, out = exec_in(container, cmd, str(step.get("user") or ""), float(step.get("timeout", 300)), **more)
             if code == 0 and (not expect or expect in out):

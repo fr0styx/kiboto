@@ -1177,15 +1177,73 @@ class _ComposeDraft:
     path: str
     destination: str
     yaml: str
+    name: str
+    sso: Any
+
+    def save_credentials(self, app_dir: str, secrets_map: dict[str, str]) -> None:
+        if self.sso.stage_replacement(self.name, secrets_map):
+            # Removing the old client can leave an empty credentials file.
+            atomic_write_json(os.path.join(os.path.dirname(self.path), APP_MADE_FILE), secrets_map)
+            secrets_map = self.sso.live_secrets(secrets_map)
+        _save_stack_secrets(app_dir, secrets_map)
+
+    def publish(self, *, write_compose: bool = True) -> None:
+        if not self.sso.staged:
+            if write_compose:
+                os.replace(self.path, self.destination)
+            return
+        # Keep live files recoverable until the new app record has been saved.
+        folder = os.path.dirname(self.path)
+        live = os.path.dirname(self.destination)
+        targets = [(os.path.join(folder, APP_MADE_FILE), os.path.join(live, APP_MADE_FILE))]
+        if write_compose:
+            targets.append((self.path, self.destination))
+        with contextlib.ExitStack() as rollback:
+            for source, target in targets:
+                backup = source + ".before"
+                exists = os.path.lexists(target)
+                if exists:
+                    os.link(target, backup, follow_symlinks=False)
+                os.replace(source, target)
+                if exists:
+                    rollback.callback(os.replace, backup, target)
+                else:
+                    rollback.callback(os.unlink, target)
+            self.sso.commit()
+            rollback.pop_all()
+
+
+@contextlib.contextmanager
+def _install_draft(folder: str, app_dir: str, compose_yaml: str, sso: Any, name: str) -> Iterator[_ComposeDraft | None]:
+    from backend.services.sso_install import Plan, install_lock
+
+    # A paused stream must not tie up other workers waiting to replace the same app.
+    lock = install_lock(name)
+    if not lock.acquire(blocking=False):
+        yield None
+        return
+    with contextlib.ExitStack() as cleanup:
+        cleanup.callback(lock.release)
+        plan = sso if isinstance(sso, Plan) else Plan(lambda *_: {})
+        cleanup.callback(plan.finish)
+        yield _ComposeDraft(
+            os.path.join(folder, "candidate"), os.path.join(app_dir, "docker-compose.yml"), compose_yaml, name, plan
+        )
 
 
 def _stage_install_files(app_dir: str, secrets_map: dict[str, str], draft: _ComposeDraft | None) -> str:
     """Save credentials before starting any container. Leave the live Compose file alone."""
     from backend.fsutil import atomic_write_text
+    from backend.services.sso_install import AppSsoError
 
     filled = _fill_secrets(draft.yaml, secrets_map) if draft else ""
     try:
-        _save_stack_secrets(app_dir, secrets_map)
+        if draft:
+            draft.save_credentials(app_dir, secrets_map)
+        else:
+            _save_stack_secrets(app_dir, secrets_map)
+    except AppSsoError as e:
+        return str(e)
     except OSError:
         return "Could not save the app's credentials."
     if draft:
@@ -1861,12 +1919,12 @@ def _set_aside(service_name: str, old_c: dict[str, Any]) -> dict[str, Any] | Non
 
 
 def _put_back(service_name: str, aside: dict[str, Any] | None, new_cid: str | None) -> bool:
-    """Undoes a replace that did not work: the new container goes, the old one gets its name back
-    and is started if it ran before. Without an old app nothing is touched."""
-    if not aside:
-        return False
+    """Undoes a create or replace that did not work: any new container goes, and if an old app
+    was set aside it gets its name back and is started if it ran before."""
     if new_cid:
         _docker_request("DELETE", f"/containers/{new_cid}?force=true&v=false")
+    if not aside:
+        return False
     status, _ = _docker_request("POST", f"/containers/{aside['name']}/rename?name={service_name}")
     if status not in (200, 204):
         logger.warning("app_catalog: could not restore the name of %s", service_name)
@@ -1999,23 +2057,24 @@ def _swap_in(
         key = "reverted" if restored else "check_previous"
         yield _err(INSTALL_SAID[key].format(name=service_name), "Stopped at once" if running is False else "Unverified")
         return None
-    if draft and (is_running or not os.path.lexists(draft.destination)):
-        # Keep the old container until the new Compose file is in place. A failed
-        # rename leaves the old file intact and the container can still go back.
+    write_compose = is_running or not os.path.lexists(draft.destination) if draft else False
+    if draft and (write_compose or draft.sso.staged):
+        # Keep the old container until the new configuration is in place. A failed
+        # publish leaves the old files intact and the container can still go back.
+        from backend.services.sso_install import AppSsoError
+
         try:
-            os.replace(draft.path, draft.destination)
-        except OSError:
+            draft.publish(write_compose=write_compose)
+        except (OSError, AppSsoError) as exc:
+            message = str(exc) if isinstance(exc, AppSsoError) else "Could not save the app's Compose file."
+            restored = _put_back(service_name, aside, cid)
             if aside:
-                restored = _put_back(service_name, aside, cid)
-                message = "Could not save the app's Compose file. " + (
-                    "The previous app is back."
+                message += (
+                    " The previous app is back."
                     if restored
-                    else "Could not restore the previous app. Check both containers."
+                    else " Could not restore the previous app. Check both containers."
                 )
-            else:
-                _docker_request("DELETE", f"/containers/{cid}?force=true&v=false")
-                message = "Could not save the app's Compose file."
-            yield _err(message, "Compose file unavailable")
+            yield _err(message, exc.code if isinstance(exc, AppSsoError) else "Compose file unavailable")
             return None
     if aside:
         _docker_request("DELETE", f"/containers/{aside['name']}?v=false")
@@ -2339,19 +2398,19 @@ def _deploy_steps(
 
     # 3b. Companion containers (database, cache, …) on a private network (M3)
     try:
-        secrets_map = _stack_secrets(app_dir)
-    except (OSError, ValueError):
-        yield _err("Could not read the app's saved credentials.", "Credentials unavailable")
-        return
-    try:
         staging = tempfile.TemporaryDirectory(prefix=".kiboto-install-", dir=app_dir)
     except OSError:
         yield _err("Could not prepare the app's Compose file.", "Storage setup failed")
         return
-    with staging as folder:
-        draft = _ComposeDraft(
-            os.path.join(folder, "candidate"), os.path.join(app_dir, "docker-compose.yml"), compose_yaml
-        )
+    with staging as folder, _install_draft(folder, app_dir, compose_yaml, sso, service_name) as draft:
+        if draft is None:
+            yield _err(f"'{service_name}' is still being set up. Try again when it finishes.", "Install in progress")
+            return
+        try:
+            secrets_map = _stack_secrets(app_dir)
+        except (OSError, ValueError):
+            yield _err("Could not read the app's saved credentials.", "Credentials unavailable")
+            return
         network_name = None
         if app.get("stack_services"):
             deployed = yield from _deploy_companions(

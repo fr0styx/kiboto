@@ -97,6 +97,13 @@ class FakeContainers:
     def inspect(self, name):
         return json.loads(json.dumps(self.info[name])) if name in self.info else {}
 
+    def request(self, method, path, body=None, timeout=15.0, headers=None):
+        if method == "GET" and path.startswith("/containers/") and path.endswith("/json"):
+            name = path[len("/containers/") : -len("/json")]
+            info = self.inspect(name)
+            return (200, info) if info else (404, {})
+        return 404, {}
+
     def recreate(self, cid, env=None, binds=None, extra_hosts=None, **kw):
         if self.fail:
             raise RuntimeError("did not start")
@@ -125,7 +132,7 @@ def apps(monkeypatch, tmp_path):
     immich = tmp_path / "apps" / "immich"
     (immich / "library").mkdir(parents=True)
     fake.add("immich", "ghcr.io/immich-app/immich-server:release", [], [f"{immich}/library:/data"], 2283, 2283)
-    monkeypatch.setattr("backend.services.compose_synthesizer.fetch_container_raw_inspect", fake.inspect)
+    monkeypatch.setattr("backend.docker_client.request", fake.request)
     monkeypatch.setattr(container_mutator, "recreate_container", fake.recreate)
     return fake
 

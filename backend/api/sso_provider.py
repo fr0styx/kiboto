@@ -731,18 +731,13 @@ def sso_provider_client_remove(
     if client.get("source") == "catalog":  # the app's own settings are put back too (sso-3)
         from backend.services import sso_apps
 
-        found = sso_apps.record_of_client(client_id)
-        if found is not None:
-            try:
-                sso_apps.turn_off(found[0], p.username)
-            except sso_apps.AppSsoError as e:
-                if e.code != "not_found":
-                    return error_response(e.status, str(e), error=e.code)
-                # the app is gone: nothing to put back in it, its client goes all the same
-                logger.warning("[SSO] %s is not installed any more: its client is removed without it", found[0])
-                sso_apps.app_removed(found[0], p.username)
-    sso_clients.remove(client_id)
-    sso_store.revoke_client(client_id)
+        try:
+            sso_apps.disconnect_client(client_id, p.username)
+        except sso_apps.AppSsoError as e:
+            return error_response(e.status, str(e), error=e.code)
+    else:
+        sso_clients.remove(client_id)
+        sso_store.revoke_client(client_id)
     op.log("sso.client.removed", "success", _actor(p), client_id=client_id, app=client.get("app"))
     return {"ok": True}
 
