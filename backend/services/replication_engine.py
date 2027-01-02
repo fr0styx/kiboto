@@ -1566,12 +1566,27 @@ def overdue(now: float | None = None) -> list[dict[str, Any]]:
     """Scheduled jobs that failed or have no success within twice their interval (backup_watch)."""
     now = now or time.time()
     out = []
-    for job in get_replication_engine().list_jobs():
+    engine = get_replication_engine()
+    history = None
+    for job in engine.list_jobs():
         interval = INTERVALS.get(str(job.get("schedule") or ""))
         if not interval:
             continue
         base = {"id": job.get("id"), "name": job.get("name"), "kind": "replication"}
-        if job.get("last_status") == "error":
+        status = job.get("last_status")
+        if status == "running":
+            status = job.get("last_completed_status")
+            if "last_completed_status" not in job:  # already running at upgrade
+                if history is None:
+                    history = {
+                        run.get("job_id"): run
+                        for run in engine.get_history(limit=100)
+                        if run.get("status") in ("success", "error")
+                    }
+                previous = history.get(job.get("id"))
+                if previous and float(previous.get("timestamp") or 0) >= float(job.get("last_success") or 0):
+                    status = previous["status"]
+        if status == "error":
             out.append({**base, "why": "its last run failed"})
         elif now - max(float(job.get("last_success") or 0), float(job.get("created_at") or now)) > 2 * interval:
             out.append({**base, "why": "it hasn't run lately"})

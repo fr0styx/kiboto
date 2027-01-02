@@ -247,11 +247,12 @@ def test_replication_failure_survives_an_unreadable_protection_table(replication
 def test_running_replication_keeps_last_completed_result_until_success(replications, monkeypatch):
     from types import SimpleNamespace
 
-    from backend.services import protection_jobs, protection_status
+    from backend.services import backup_watch, protection_jobs, protection_status
 
     job = {
         "id": "r1",
         "name": "Photos",
+        "schedule": "daily",
         "target_type": "remote_ssh",
         "last_status": "running",
         "last_success": NOW - 60,
@@ -268,7 +269,9 @@ def test_running_replication_keeps_last_completed_result_until_success(replicati
     st = protection_status.status(NOW)
     assert st["level"] == "stale" and st["last_good"] == NOW - 60
     assert "private detail" not in str(st) and job["last_status"] == "running"
+    assert backup_watch.overdue_backups(NOW)[0]["why"] == "its last run failed"
     history.append({"job_id": "r1", "timestamp": NOW, "status": "success"})
+    assert backup_watch.overdue_backups(NOW) == []
     assert bv.verdict(NOW)["level"] == "fine"
     assert protection_status.status(NOW)["level"] == "good"
 
@@ -342,3 +345,24 @@ def test_retry_preserves_a_failure_saved_before_per_job_outcomes(replications, m
     replication_engine.atomic_write_json(path, [job])
     engine.update_job_status("old", "running")
     assert bv.verdict(NOW)["level"] == "failed"
+
+
+def test_scheduled_retry_keeps_failure_in_backup_watch_and_overview_until_success(replications, monkeypatch, tmp_path):
+    from backend.services import backup_watch, replication_engine, status_summary
+
+    monkeypatch.setattr(replication_engine, "REPLICATION_JOBS_FILE", str(tmp_path / "jobs.json"))
+    monkeypatch.setattr(replication_engine, "REPLICATION_HISTORY_FILE", str(tmp_path / "history.json"))
+    engine = replication_engine.ReplicationEngine()
+    monkeypatch.setattr(replication_engine, "get_replication_engine", lambda: engine)
+    engine.create_job({"id": "photos", "name": "Photos", "schedule": "daily"})
+    now = replication_engine.time.time()
+    engine.update_job_status("photos", "success", last_success=now - 60)
+    for status in ("error", "running"):
+        engine.update_job_status("photos", status)
+        assert backup_watch.overdue_backups(now) == [
+            {"id": "photos", "name": "Photos", "kind": "replication", "why": "its last run failed"}
+        ]
+        assert [row["id"] for row in status_summary._backups()] == ["backup:photos"]
+    engine.update_job_status("photos", "success", last_success=now)
+    assert backup_watch.overdue_backups(now) == []
+    assert status_summary._backups() == []
