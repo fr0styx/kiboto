@@ -22,9 +22,17 @@ passkey.
 
 ## People
 
-Kiboto keeps Pocket ID's people in step with its own when it is turned on and whenever you press
-**Update people now**: new users are added, changed names and e-mail addresses follow, and a user
-turned off or removed in Kiboto is turned off in Pocket ID.
+Kiboto updates Pocket ID when you turn it on, change a person's account or press **Update people now**.
+It adds new users, updates names and e-mail addresses, and turns off the accounts of people you
+disable or remove.
+
+Kiboto keeps each Pocket ID account linked to the person who first used it. If you give a new
+person a former user’s sign-in name, Kiboto will not give them the former user’s account or passkeys.
+Choose a different username for the new person, then press **Update people now**.
+
+Kiboto checks for changes to people and group membership every minute. If Pocket ID cannot apply a
+change, Kiboto retries with the latest access list, even after a restart. While the app's access
+dialog shows a Pocket ID warning, someone you removed may still be able to sign in through Pocket ID.
 
 Pocket ID has no passwords. **Send a sign-in link** copies a link that signs that person in once
 (it works for 24 hours); there they add a passkey on their phone or computer.
@@ -32,12 +40,15 @@ Pocket ID has no passwords. **Send a sign-in link** copies a link that signs tha
 ## Connecting an app
 
 Kiboto has presets for Immich, Nextcloud, Paperless-ngx, Audiobookshelf and Jellyfin. For an app
-running here with its HTTPS address, **Connect** (confirmed) makes it a client in Pocket ID that only
-the family group may use, with the callback addresses that app expects. It then shows the issuer URL,
-the client ID and the client secret, and where they go in that app's settings. The secret is shown
-only then and Kiboto doesn't keep it; **New secret** makes a new client if it is lost.
-**Disconnect** removes the client from Pocket ID; the app's own sign-in settings stay until you
-change them there.
+running here with its HTTPS address, **Connect** (confirmed) makes it a client in Pocket ID with
+the callback addresses the app expects. Administrators and the people who can open or look after
+the app can sign in. Older connections that let the whole family in keep that setting.
+
+Kiboto shows you the issuer URL, client ID and client secret and where to enter them in the app.
+It shows the secret only once and does not keep it. **New secret** makes a new client if you lose it.
+**Disconnect** asks Pocket ID to remove the client. If Pocket ID is unavailable, the old client
+may still let people sign in. Kiboto keeps trying to revoke that client, even if you reconnect the
+app in the meantime. The app's own sign-in settings stay until you change them there.
 
 ## Moving an app to Kiboto's own sign-in
 

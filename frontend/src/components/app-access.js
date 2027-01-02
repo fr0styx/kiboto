@@ -78,6 +78,10 @@ export function whyText(code, params = {}) {
 /** A warning about how things are now, from the server's code. */
 export function problemText(p) {
   const texts = {
+    pocket_id_pending: `Pocket ID · ${t('appaccess.who_use', 'Who can open it')} — ${t(
+      'jobsapp.w_retry',
+      'The last try failed. Kiboto will try again shortly.'
+    )}`,
     home_not_enforced: t(
       'appaccess.problem.home_not_enforced',
       "Devices in your private network can still reach it at its home address while Kiboto's firewall is off."
@@ -324,7 +328,8 @@ export async function openAppAccess(appName) {
           }
         }
         draw(saved);
-        showToast(t('appaccess.saved', 'Saved'), 'success');
+        if (saved.pocket_id_pending) showToast(problemText({ code: 'pocket_id_pending' }), 'warn');
+        else showToast(t('appaccess.saved', 'Saved'), 'success');
       } catch (err) {
         const e2 = /** @type {any} */ (err);
         q('#aa-save').disabled = false;

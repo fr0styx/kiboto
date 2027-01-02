@@ -2489,6 +2489,8 @@ export default {
   "fs.no_apps": "Aún no se ejecuta aquí ninguna de las apps que puede conectar.",
   "fs.connected": "conectada",
   "fs.new_secret": "Nuevo secreto",
+  "fs.reconnect": "Volver a conectar",
+  "fs.revocation_pending": "Es posible que aún se pueda iniciar sesión en {app} con la conexión anterior de Pocket ID. Kiboto seguirá intentando desconectarla.",
   "fs.disconnect": "Desconectar",
   "fs.connect": "Conectar",
   "fs.link": "Enviar un enlace de acceso",

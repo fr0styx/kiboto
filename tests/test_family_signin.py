@@ -195,6 +195,127 @@ def test_the_people_follow_kiboto(env):
     assert fs.status()["people"] == 0
 
 
+@pytest.mark.parametrize("when", ["same_sync", "after_revocation", "failed_sync"])
+def test_reusing_a_username_never_reassigns_a_pocket_identity(apps, monkeypatch, when):
+    from backend.services import app_access_store
+
+    fs.enable()
+    app_access_store.share("immich-server", "everyone", {}, False, None)
+    fs.connect_app("immich")
+    data = fs.config()
+    data.pop("identities", None)  # existing installations only recorded active accounts
+    fs._save(data)
+    old = data["users"]["u1"]
+    former = apps["users"].pop(0)
+    if when == "after_revocation":
+        fs.sync()
+    elif when == "failed_sync":
+        real = fs.api
+
+        def reject(method, path, body=None):
+            if path == f"/api/users/{data['users']['u2']}":
+                raise fs.SignInError("another account failed")
+            return real(method, path, body)
+
+        with monkeypatch.context() as m:
+            m.setattr(fs, "api", reject)
+            with pytest.raises(fs.SignInError, match="another account failed"):
+                fs.sync()
+    apps["users"].append({**former, "id": "replacement", "role_id": "admin"})
+    fs.reconcile()
+    assert apps["pid"].users[old]["disabled"]
+    assert not apps["pid"].users[old]["isAdmin"]
+    assert old not in _members(apps) and old not in apps["pid"].groups[data["group"]]["members"]
+    assert "replacement" not in fs.config()["users"]
+    assert fs.status()["sync_pending"]
+    with pytest.raises(fs.SignInError, match="username"):
+        fs.sign_in_link("replacement")
+    assert not any(c[1].endswith("one-time-access-token") for c in apps["pid"].calls)
+    apps["users"][-1]["username"] = "newname"
+    fs.reconcile()
+    assert fs.config()["users"]["replacement"] != old and apps["pid"].users[old]["disabled"]
+
+
+@pytest.mark.parametrize("own_collision", [False, True])
+def test_username_collision_cannot_delay_an_admin_demotion(apps, own_collision):
+    apps["users"].append({"id": "owner", "username": "owner", "role_id": "admin", "status": "active"})
+    fs.enable()
+    fs.connect_app("immich")
+    ids = fs.config()["users"]
+    users = apps["users"]
+    users[1]["role_id"] = "user"
+    if own_collision:
+        users[1]["username"] = "gran"  # the demotion itself must not try to rename the remote account
+    else:
+        users[0]["id"] = "replacement"  # a conflicting account earlier in the same sync
+    for _ in range(2):
+        fs.reconcile()
+        assert fs.status()["sync_pending"]
+        former = apps["pid"].users[ids["u2"]]
+        assert not former["isAdmin"] and not former["disabled"] and former["username"] == "admin"
+        assert _members(apps) == [ids["owner"]]
+        assert apps["pid"].users[ids["owner"]]["isAdmin"]
+    users[1 if own_collision else 0]["username"] = "different"
+    fs.reconcile()
+    assert not fs.status()["sync_pending"]
+    assert not apps["pid"].users[ids["u2"]]["isAdmin"]
+
+
+def test_failed_demotion_does_not_block_other_demotions(env, monkeypatch):
+    env["users"][0]["role_id"] = "admin"
+    fs.enable()
+    ids = fs.config()["users"]
+    for user in env["users"][:2]:
+        user["role_id"] = "user"
+    real = fs.api
+
+    def reject(method, path, body=None):
+        if path == f"/api/users/{ids['u1']}":
+            raise fs.SignInError("first demotion refused")
+        return real(method, path, body)
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "api", reject)
+        with pytest.raises(fs.SignInError, match="first demotion refused"):
+            fs.sync()
+    assert fs.status()["sync_pending"]
+    assert not env["pid"].users[ids["u2"]]["isAdmin"]
+    fs.reconcile()
+    assert not env["pid"].users[ids["u1"]]["isAdmin"]
+    assert not fs.status()["sync_pending"]
+
+
+def test_original_user_keeps_their_identity_across_disable_and_rename(env):
+    fs.enable()
+    first = fs.config()["users"]["u1"]
+    env["users"][0]["status"] = "disabled"
+    fs.sync()
+    assert "u1" not in fs.config()["users"]
+    env["users"][0].update(status="active", username="renamed")
+    fs.sync()
+    assert fs.config()["users"]["u1"] == first
+    assert env["pid"].users[first]["username"] == "renamed"
+    assert not env["pid"].users[first]["disabled"]
+
+
+def test_partial_creation_does_not_leave_a_reusable_identity(env, monkeypatch):
+    real = fs.api
+
+    def reject(method, path, body=None):
+        if method == "POST" and path == "/api/users" and body["username"] == "admin":
+            raise fs.SignInError("another account failed")
+        return real(method, path, body)
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "api", reject)
+        assert fs.enable()["sync_pending"]
+    former = next(iter(env["pid"].users))
+    env["users"][0]["id"] = "replacement"
+    fs.reconcile()
+    assert env["pid"].users[former]["disabled"]
+    assert "replacement" not in fs.config()["users"]
+
+
 def test_a_sign_in_link(env):
     with pytest.raises(fs.SignInError, match="Turn on"):
         fs.sign_in_link("u1")
@@ -370,4 +491,228 @@ def test_following_is_quiet_when_off_or_when_pocket_id_does_not_answer(apps, mon
         raise fs.SignInError("Pocket ID isn't answering yet")
 
     monkeypatch.setattr(fs, "api", down)
-    assert fs.follow_shared_app("immich-server") == ["immich"]  # logged, not raised
+    assert fs.follow_shared_app("immich-server") == []  # logged, never claimed as completed
+
+    assert fs.status()["sync_pending"] and fs.app_pending("immich-server")
+    assert not fs.app_pending("other")
+    fs.reconcile()
+    assert fs.app_pending("immich-server")
+    fs.disable()
+    fs.reconcile()
+    assert not fs.app_pending("immich-server")
+
+
+def test_people_retry_uses_the_current_accounts_after_an_outage(apps, monkeypatch):
+    from backend.services import scheduler
+
+    def down(req, timeout=10):
+        raise urllib.error.URLError("connection refused")
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "_open", down)
+        assert fs.enable()["sync_pending"]
+        assert fs.config()["people_pending"]
+        fs.reconcile()
+        assert fs.status()["sync_pending"]
+    apps["users"][0]["status"] = "disabled"
+    monkeypatch.setattr(scheduler, "on_its_own", lambda name, fn: fn())
+    scheduler._run_family_signin()
+    assert list(fs.config()["users"]) == ["u2"]
+    assert not fs.status()["sync_pending"]
+    apps["users"][1]["status"] = "disabled"  # a change just before a restart, before the hook ran
+    fs.reconcile()
+    assert fs.status()["people"] == 0
+
+
+def test_group_membership_is_reconciled_without_rewriting_unchanged_apps(apps, monkeypatch):
+    from backend.services import app_access_store
+
+    fs.enable()
+    app_access_store.share("immich-server", {"mode": "some", "groups": ["family"]}, {}, False, None)
+    fs.connect_app("immich")
+    pids = fs.config()["users"]
+    assert _members(apps) == sorted(pids.values())
+    monkeypatch.setattr("backend.services.people_groups.list_groups", lambda: {"family": []})
+    assert fs.app_pending("immich-server") and fs.status()["sync_pending"]
+    fs.reconcile()
+    assert _members(apps) == [pids["u2"]]
+    apps["pid"].calls.clear()
+    fs.reconcile()
+    assert not apps["pid"].calls
+
+
+def test_partial_sync_retries_only_failed_clients_and_never_audits_success(apps, monkeypatch):
+    fs.enable()
+    cid = fs.connect_app("immich")["client_id"]
+    fs.connect_app("nextcloud")
+    events = []
+    monkeypatch.setattr(fs, "audit", lambda event, *_: events.append(event))
+    real = fs.api
+
+    def fail_last(method, path, body=None):
+        if path == f"/api/oidc/clients/{cid}/allowed-user-groups":
+            raise fs.SignInError("private upstream error")
+        return real(method, path, body)
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "api", fail_last)
+        with pytest.raises(fs.SignInError, match="retry"):
+            fs.sync()
+        assert "family_signin.sync" not in events
+        assert [a["key"] for a in fs.status()["apps"] if a["sync_pending"]] == ["immich"]
+        assert "private upstream error" not in Path(fs.CONFIG_FILE).read_text()
+    apps["pid"].calls.clear()
+    fs.reconcile()
+    assert [c[1] for c in apps["pid"].calls if c[0] == "PUT"] == [
+        f"/api/user-groups/{fs.config()['app_groups']['immich']}/users",
+        f"/api/oidc/clients/{cid}/allowed-user-groups",
+    ]
+    assert not fs.status()["sync_pending"]
+
+
+def test_access_routes_report_pending_until_the_latest_membership_is_applied(client, auth_headers, apps, monkeypatch):
+    from backend.services import app_access, app_access_store
+
+    fs.enable()
+    fs.connect_app("immich")
+    name = "immich-server"
+    url = f"/api/docker/apps/{name}/access"
+    monkeypatch.setattr(app_access, "view", lambda *a: {"name": name, "problems": []})
+
+    def change(key, mode, who, *args):
+        app_access_store.share(key, who, {}, False, None)
+        return app_access.view(key)
+
+    monkeypatch.setattr(app_access, "change", change)
+    real = fs.api
+
+    def fail_last(method, path, body=None):
+        if path.endswith("/allowed-user-groups"):
+            raise fs.SignInError("private upstream error")
+        return real(method, path, body)
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "api", fail_last)
+        put = client.put(url, headers=auth_headers, json={"mode": "home", "who": "everyone"})
+        assert put.status_code == 200
+        assert _members(apps) == sorted(fs.config()["users"].values())  # first PUT succeeded
+        for reply in (put, client.get(url, headers=auth_headers)):
+            assert reply.json()["pocket_id_pending"]
+            assert [p["code"] for p in reply.json()["problems"]] == ["pocket_id_pending"]
+            assert "private upstream error" not in reply.text
+    app_access_store.share(name, {"mode": "admins"}, {}, False, None)  # undo before retry
+    fs.reconcile()
+    assert _members(apps) == [fs.config()["users"]["u2"]]
+    assert not client.get(url, headers=auth_headers).json()["pocket_id_pending"]
+
+
+def test_retry_rediscovers_a_replaced_group_and_disconnect_cancels_pending_work(apps, monkeypatch):
+    fs.enable()
+    cid = fs.connect_app("immich")["client_id"]
+    old_group = fs.config()["app_groups"]["immich"]
+    del apps["pid"].groups[old_group]
+
+    def down(*args):
+        raise fs.SignInError("group missing")
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "api", down)
+        assert fs.follow_shared_app("immich-server") == []
+    fs.reconcile()
+    new_group = fs.config()["app_groups"]["immich"]
+    assert new_group != old_group and apps["pid"].clients[cid]["groups"] == [new_group]
+    with monkeypatch.context() as m:
+        m.setattr(fs, "api", down)
+        assert fs.follow_shared_app("immich-server") == []
+    assert not fs.disconnect_app("immich")["sync_pending"]
+    apps["pid"].calls.clear()
+    fs.reconcile()
+    assert not apps["pid"].calls
+
+
+@pytest.mark.parametrize("already_gone", [True, False])
+def test_disconnect_retries_the_old_id_until_deleted_or_confirmed_gone(apps, monkeypatch, already_gone):
+    fs.enable()
+    cid = fs.connect_app("immich")["client_id"]
+    events = []
+    monkeypatch.setattr(fs, "audit", lambda event, *_: events.append(event))
+    pid = apps["pid"]
+
+    def down(req, timeout=10):
+        if req.get_method() == "DELETE":
+            assert fs.config()["pending_deletes"] == {cid: "immich"}
+            raise urllib.error.URLError("offline")
+        return pid(req)
+
+    with monkeypatch.context() as m:
+        m.setattr(fs, "_open", down)
+        st = fs.disconnect_app("immich")
+        assert st["sync_pending"] and fs.app_pending("immich-server")
+        assert next(a for a in st["apps"] if a["key"] == "immich")["revocation_pending"]
+        assert "family_signin.disconnect" not in events
+        fs.reconcile()
+        assert cid in pid.clients and fs.status()["sync_pending"]
+    new = fs.connect_app("immich")["client_id"]
+    assert fs.app_pending("immich-server")
+
+    def back(req, timeout=10):
+        if req.get_method() == "DELETE" and already_gone:
+            del pid.clients[cid]
+            raise urllib.error.HTTPError(req.full_url, 404, "gone", {}, io.BytesIO(b""))
+        return pid(req)
+
+    monkeypatch.setattr(fs, "_open", back)
+    fs.reconcile()
+    assert not fs.status()["sync_pending"] and not fs.app_pending("immich-server")
+    assert set(pid.clients) == {new}
+    assert not fs.config()["pending_deletes"]
+    fs.reconcile()  # no more DELETEs
+
+
+def test_bad_account_does_not_block_revocations_or_allow_new_grants(apps, monkeypatch):
+    from backend.services import app_access_store
+
+    name = "immich-server"
+    fs.enable()
+    app_access_store.share(name, "everyone", {}, False, None)
+    fs.connect_app("immich")
+    pids = fs.config()["users"]
+    assert _members(apps) == sorted(pids.values())
+    apps["users"].append({"id": "u4", "username": "bad", "status": "active", "role_id": "user"})
+    real = fs.api
+
+    def reject(method, path, body=None):
+        if method == "POST" and path == "/api/users":
+            raise fs.SignInError("bad account")
+        return real(method, path, body)
+
+    monkeypatch.setattr(fs, "api", reject)
+    fs.reconcile()
+    assert fs.config()["people_pending"]
+    app_access_store.share(name, "admins", {}, False, None)
+    fs.follow_shared_app(name)
+    assert _members(apps) == [pids["u2"]]
+    app_access_store.share(name, "everyone", {}, False, None)
+    assert not fs.follow_shared_app(name) and _members(apps) == [pids["u2"]]
+    apps["users"][1]["status"] = "disabled"
+    fs.reconcile()
+    assert not _members(apps)
+    assert apps["pid"].users[pids["u2"]]["disabled"]
+    assert pids["u2"] not in apps["pid"].groups[fs.config()["group"]]["members"]
+    assert fs.app_pending(name)
+    monkeypatch.setattr(fs, "api", real)
+    fs.reconcile()
+    assert _members(apps) == sorted(fs.config()["users"].values())
+    assert not fs.app_pending(name)
+
+
+def test_share_edit_is_pending_before_its_hook_or_scheduler_runs(apps):
+    from backend.services import app_access_store
+
+    fs.enable()
+    fs.connect_app("immich")
+    app_access_store.share("immich-server", "everyone", {}, False, None)
+    assert fs.app_pending("immich-server")
+    assert fs.status()["sync_pending"]
+    fs.reconcile()
+    assert not fs.app_pending("immich-server")

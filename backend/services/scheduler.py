@@ -562,6 +562,14 @@ def _run_music_accounts(now: float) -> None:
         logger.warning("[Scheduler] Music accounts failed: %s", e)
 
 
+def _run_family_signin() -> None:
+    """Check Pocket ID rights once a minute, off the scheduler thread and never in parallel."""
+    from backend.services import family_signin
+
+    if family_signin.config().get("enabled"):
+        on_its_own("Pocket ID access", family_signin.reconcile)
+
+
 def _run_desktop_sync_rights(now: float) -> None:
     """Each person's Syncthing computers keep only folders the person may still change, every hour
     while Kiboto is connected to Syncthing (desktop_sync; a change to people's rights goes sooner)."""
@@ -1179,6 +1187,7 @@ def _run_scheduled_tasks():
         _run_tv_sync(now)
         _run_music_accounts(now)
         _run_desktop_sync_rights(now)
+        _run_family_signin()
         _run_route_check(now)
         _run_user_scripts(now)
         _run_smb_hours()
