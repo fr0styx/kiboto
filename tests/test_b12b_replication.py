@@ -97,8 +97,6 @@ elif args[:3] == ["subvolume", "delete", "--subvolid"]:
     known = json.load(open(ids))
     shutil.rmtree(next(p for p, i in known.items() if i == args[3]))
 elif args[:2] == ["subvolume", "delete"]:
-    if os.environ.get("FAKE_CLEANUP_FAIL"):
-        sys.exit("cleanup unavailable")
     shutil.rmtree(args[-1])
 elif args[0] == "send":
     parent = os.path.basename(os.path.realpath(args[args.index("-p") + 1])) if "-p" in args else ""
@@ -494,26 +492,26 @@ def test_btrfs_refuses_incomplete_coverage_at_any_depth(fakes, btrfs_job, monkey
     assert not local.exists() and not replica.exists()
 
 
-def test_btrfs_failed_cleanup_does_not_displace_a_recovery_point(fakes, btrfs_job, monkeypatch):
+def test_btrfs_interrupted_receive_does_not_displace_a_recovery_point(fakes, btrfs_job, monkeypatch):
     job, _, local, replica = btrfs_job
     first = re_.replicate(job, fakes.adapter)["snapshot"]
     job["last_snapshot"] = first
     with monkeypatch.context() as m:
         m.setenv("FAKE_INTERRUPTED", "1")
-        m.setenv("FAKE_CLEANUP_FAIL", "1")
         with pytest.raises(re_.ReplicationError, match="interrupted"):
             re_.replicate(job, fakes.adapter)
     assert re_.copies(job, fakes.adapter) == [first]
-    # A killed worker can also leave both the local snapshot and a writable receive in place.
+    # A snapshot still waiting to be sent can also have a same-name writable entry.
     orphan = re_._tag(job) + "20261027-0230"
-    (local / orphan).mkdir()
-    (replica / orphan).mkdir()
     engine = re_._Btrfs(dict(job, last_snapshot=orphan), re_._Side(job), fakes.adapter)
+    engine.snapshot(orphan)
+    (replica / orphan).mkdir()
     engine.check()
     assert not engine.has_base and orphan in engine.unsent()
     next_copy = re_.replicate(job, fakes.adapter)["snapshot"]
     assert re_.copies(job, fakes.adapter) == [next_copy, first]
     assert (local / first).is_dir() and (replica / first).is_dir()
+    assert not (local / orphan).exists()
 
 
 @pytest.mark.parametrize("problem", ["FAKE_INCOMPLETE", "FAKE_SHOW_FAIL", "FAKE_NO_FLAGS", "FAKE_WRITABLE"])
@@ -526,7 +524,9 @@ def test_btrfs_unconfirmed_receive_cannot_trigger_pruning(fakes, btrfs_job, monk
         re_.replicate(job, fakes.adapter)
     assert (local / first).is_dir() and (replica / first).is_dir()
     if problem == "FAKE_INCOMPLETE":
+        # This fresh local receive had a private stage. It was safe to clean up.
         assert os.listdir(replica) == [first] and os.listdir(local) == [first]
+        assert re_.copies(job, fakes.adapter) == [first]
     if problem == "FAKE_WRITABLE":
         # A received UUID without the final read-only flag is ambiguous. Keep both sides.
         assert len(os.listdir(replica)) == len(os.listdir(local)) == 2
@@ -592,3 +592,189 @@ def test_btrfs_checks_immutable_snapshot_for_omitted_subvolumes(fakes, btrfs_job
             re_.replicate(job, fakes.adapter)
     assert not os.listdir(replica)
     assert not any(c[1] == "send" for c in fakes.calls("btrfs"))
+
+
+def test_btrfs_renamed_receives_cannot_displace_restorable_copies(fakes, btrfs_job):
+    job, _, local, replica = btrfs_job
+    first = re_.replicate(job, fakes.adapter)["snapshot"]
+    job["last_snapshot"] = first
+    saved = re_.replicate(job, fakes.adapter)["snapshot"]
+    (replica / saved).rename(replica / (saved + " (saved)"))
+    (local / saved).rmdir()
+    newest = re_.replicate(job, fakes.adapter)["snapshot"]
+    assert re_.copies(job, fakes.adapter) == [newest, first]
+    assert (replica / first).is_dir() and (replica / (saved + " (saved)")).is_dir()
+    re_.replicate(job, fakes.adapter)
+    assert (replica / (saved + " (saved)")).is_dir()
+
+
+def test_btrfs_next_run_cleans_unsent_snapshots_after_failed_listings(fakes, btrfs_job, monkeypatch):
+    job, _, local, replica = btrfs_job
+    first = re_.replicate(job, fakes.adapter)["snapshot"]
+    job["last_snapshot"] = first
+    with monkeypatch.context() as m:
+        _target_list_fails(m, "")
+        for _ in range(2):
+            with pytest.raises(re_.ReplicationError, match="timed out"):
+                re_.replicate(job, fakes.adapter)
+    assert len(os.listdir(local)) == 3 and os.listdir(replica) == [first]
+    with monkeypatch.context() as m:
+        m.setenv("FAKE_FOREIGN", "1")
+        with pytest.raises(re_.ReplicationError, match="could not be confirmed"):
+            re_.replicate(job, fakes.adapter)
+    (foreign,) = set(os.listdir(replica)) - {first}
+    newest = re_.replicate(job, fakes.adapter)["snapshot"]
+    assert set(os.listdir(local)) == set(os.listdir(replica)) == {first, foreign, newest}
+    assert re_.copies(job, fakes.adapter) == [newest, first]
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_btrfs_local_history_follows_retention_after_target_replacement(fakes, btrfs_job, split):
+    job, _, local, replica = btrfs_job
+    job["retention_count"] = 4
+    history = []
+    for _ in range(3):
+        job["last_snapshot"] = re_.replicate(job, fakes.adapter)["snapshot"]
+        history.append(job["last_snapshot"])
+
+    replica.rename(replica.with_name("previous"))
+    replica.mkdir()
+    if split:
+        # Losing the job's bookkeeping cannot turn a completed send into an orphan.
+        job.pop("last_snapshot")
+        made = re_.replicate(dict(job, step="snapshot"), fakes.adapter)["snapshot"]
+        assert sorted(os.listdir(local)) == [*history, made]
+        fourth = re_.replicate(dict(job, step="send", snapshot=made), fakes.adapter)
+    else:
+        fourth = re_.replicate(job, fakes.adapter)
+    assert sorted(os.listdir(local)) == [*history, fourth["snapshot"]]
+    assert fourth["pruned"] == 0
+    job["last_snapshot"] = fourth["snapshot"]
+    fifth = re_.replicate(job, fakes.adapter)
+    assert sorted(os.listdir(local)) == [*history[1:], fourth["snapshot"], fifth["snapshot"]]
+    assert re_.copies(job, fakes.adapter) == [fifth["snapshot"], fourth["snapshot"]]
+    assert fifth["pruned"] == 1
+
+
+def test_btrfs_lost_ack_is_not_proof_of_an_unsent_snapshot_after_target_loss(fakes, btrfs_job, monkeypatch):
+    job, _, local, replica = btrfs_job
+    with monkeypatch.context() as m:
+        m.setenv("FAKE_LOST_ACK", "1")
+        with pytest.raises(re_.ReplicationError, match="lost acknowledgement"):
+            re_.replicate(job, fakes.adapter)
+    (arrived,) = os.listdir(replica)
+    replica.rename(replica.with_name("previous"))
+    newest = re_.replicate(job, fakes.adapter)["snapshot"]
+    assert sorted(os.listdir(local)) == [arrived, newest]
+
+
+@pytest.mark.parametrize("collision", [False, True])
+def test_btrfs_target_replaced_before_lost_ack_cleanup_keeps_local_snapshot(fakes, btrfs_job, monkeypatch, collision):
+    job, _, local, replica = btrfs_job
+    previous = replica.with_name("previous")
+    pipe = re_._pipe
+
+    def replace_on_error(*args, **kwargs):
+        try:
+            return pipe(*args, **kwargs)
+        except re_.ReplicationError:
+            replica.rename(previous)
+            replica.mkdir()
+            if collision:
+                (arrived,) = os.listdir(local)
+                (replica / arrived).mkdir()
+                (replica / arrived / "unrelated").write_text("keep")
+            raise
+
+    with monkeypatch.context() as m:
+        m.setattr(re_, "_pipe", replace_on_error)
+        m.setenv("FAKE_LOST_ACK", "1")
+        with pytest.raises(re_.ReplicationError, match="lost acknowledgement"):
+            re_.replicate(job, fakes.adapter)
+    (arrived,) = os.listdir(previous)
+    assert (local / arrived).is_dir()
+    newest = re_.replicate(job, fakes.adapter)["snapshot"]
+    assert sorted(os.listdir(local)) == [arrived, newest]
+    assert re_.copies(job, fakes.adapter) == [newest]
+    if collision:
+        assert (replica / arrived / "unrelated").read_text() == "keep"
+
+
+@pytest.mark.parametrize("lose_proc", [False, True])
+def test_btrfs_partial_cleanup_uses_the_original_held_source(fakes, btrfs_job, monkeypatch, lose_proc):
+    from backend import fsutil
+
+    job, _, local, replica = btrfs_job
+    pipe = re_._pipe
+    previous = local.with_name("previous")
+
+    def swap_source(*args, **kwargs):
+        try:
+            return pipe(*args, **kwargs)
+        finally:
+            local.rename(previous)
+            if lose_proc:
+                monkeypatch.setattr(fsutil, "held_path", lambda fd, fallback: fallback)
+            (name,) = os.listdir(previous)
+            (local / name).mkdir(parents=True)
+            (local / name / "unrelated").write_text("keep")
+
+    monkeypatch.setenv("FAKE_INTERRUPTED", "1")
+    monkeypatch.setattr(re_, "_pipe", swap_source)
+    with pytest.raises(re_.ReplicationError, match="interrupted"):
+        re_.replicate(job, fakes.adapter)
+    (name,) = os.listdir(local)
+    assert (local / name / "unrelated").read_text() == "keep"
+    if lose_proc:
+        assert (previous / name).is_dir()
+    else:
+        assert not os.listdir(replica) and not os.listdir(previous)
+
+
+def test_btrfs_full_receive_never_overwrites_a_late_collision(fakes, btrfs_job, monkeypatch):
+    job, _, local, replica = btrfs_job
+    pipe = re_._pipe
+
+    def collide(*args, **kwargs):
+        sent = pipe(*args, **kwargs)
+        (name,) = os.listdir(local)
+        (replica / name).mkdir()
+        return sent
+
+    monkeypatch.setattr(re_, "_pipe", collide)
+    with pytest.raises(re_.ReplicationError, match="Could not receive"):
+        re_.replicate(job, fakes.adapter)
+    (name,) = os.listdir(local)
+    assert not os.listdir(replica / name)
+    assert re_.copies(job, fakes.adapter) == []
+
+
+def test_btrfs_failed_resend_after_target_loss_preserves_the_original(fakes, btrfs_job, monkeypatch):
+    job, _, local, replica = btrfs_job
+    original = re_.replicate(job, fakes.adapter)["snapshot"]
+    replica.rename(replica.with_name("previous"))
+    monkeypatch.setenv("FAKE_INTERRUPTED", "1")
+    with pytest.raises(re_.ReplicationError, match="interrupted"):
+        re_.replicate(dict(job, step="send", snapshot=original), fakes.adapter)
+    assert (local / original).is_dir() and (replica / original).is_dir()
+    assert re_.copies(job, fakes.adapter) == []
+
+
+def test_btrfs_pending_marker_cannot_delete_a_different_local_snapshot(fakes, btrfs_job, monkeypatch):
+    job, _, local, _ = btrfs_job
+    made = re_.replicate(dict(job, step="snapshot"), fakes.adapter)["snapshot"]
+    monkeypatch.setattr(re_._Btrfs, "_source_uuid", staticmethod(lambda held: "replacement"))
+    next_snap = re_.replicate(dict(job, step="snapshot"), fakes.adapter)["snapshot"]
+    assert sorted(os.listdir(local)) == [made, next_snap]
+
+
+def test_btrfs_unidentified_target_entry_is_not_proof_of_a_failed_send(fakes, btrfs_job):
+    job, _, local, replica = btrfs_job
+    first = re_.replicate(job, fakes.adapter)["snapshot"]
+    job["last_snapshot"] = re_.replicate(job, fakes.adapter)["snapshot"]
+    job["retention_count"] = 4
+    replica.rename(replica.with_name("previous"))
+    (replica / first).mkdir(parents=True)
+    newest = re_.replicate(job, fakes.adapter)["snapshot"]
+    assert sorted(os.listdir(local)) == [first, job["last_snapshot"], newest]
+    assert re_.copies(job, fakes.adapter) == [newest]

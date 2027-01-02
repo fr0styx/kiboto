@@ -93,3 +93,53 @@ def test_held_top_walks_up_and_gives_the_path_with_it(tmp_path, monkeypatch):
             os.close(tfd)
     finally:
         os.close(fd)
+
+
+@pytest.mark.parametrize("lose_after_id", [False, True])
+def test_delete_requires_a_held_path_even_after_walking_up(tmp_path, progs, monkeypatch, lose_after_id):
+    pool = tmp_path / "pool"
+    job = pool / "jobs" / "test"
+    snap = job / SNAP
+    snap.mkdir(parents=True)
+    progs.tops.update({_key(os.stat(pool)), _key(os.stat(snap)), _key(os.stat("/"))})
+    fd = os.open(job, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        if lose_after_id:
+            sfd = os.open(snap, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                sid = held_subvolume.subvolume_id(sfd, str(snap))
+            finally:
+                os.close(sfd)
+            assert sid == "300"
+        monkeypatch.setattr(held_subvolume.fsutil, "held_path", lambda fd, fallback: fallback)
+        with pytest.raises(OSError, match="held"):
+            if lose_after_id:
+                held_subvolume.delete_by_id(fd, sid, "")
+            else:
+                held_subvolume.delete_at(fd, SNAP, str(job))
+        assert progs.deleted == []
+    finally:
+        os.close(fd)
+
+
+@pytest.mark.parametrize("operation", ["home", "move"])
+def test_unavailable_held_identity_is_never_an_ordinary_folder(tmp_path, progs, monkeypatch, operation):
+    from backend.hardware.pal import held_places
+    from backend.services import door_homes
+
+    snap = tmp_path / SNAP
+    snap.mkdir()
+    progs.tops.update({_key(os.stat(snap)), _key(os.stat(tmp_path))})
+    monkeypatch.setattr(held_subvolume.fsutil, "held_path", lambda fd, fallback: fallback)
+    monkeypatch.setattr(door_homes, "_dataset_of", lambda *_: None)
+    monkeypatch.setattr(held_places, "dataset_at", lambda *_: None)
+    fd = os.open(tmp_path if operation == "home" else snap, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with pytest.raises(OSError, match="held"):
+            if operation == "home":
+                door_homes._remove(fd, str(tmp_path), SNAP)
+            else:
+                held_places.id_of(lambda *_: (0, "", ""), fd, str(snap))
+        assert snap.is_dir() and not progs.deleted
+    finally:
+        os.close(fd)
