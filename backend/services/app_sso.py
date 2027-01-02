@@ -133,6 +133,7 @@ def build_oidc_env(app_id: str, *, issuer: str, client_id: str, client_secret: s
 #   after_start      commands run to connect it (install and switch), each with its own "env" so a
 #                    secret is never in a command line; "when": "ca" runs only with Kiboto's own CA
 #   undo             commands run when it is turned off, before its variables are put back
+#   disconnect_before_replace  the app cannot update an existing sign-in source in place
 #   install_credentials  the sign-in shown after an install with it (the app's own administrator)
 #   api              which app's API Kiboto talks to (sso-4: "immich", "audiobookshelf")
 #   ca               variables given the path of Kiboto's CA (only for the .local issuer)
@@ -162,7 +163,7 @@ BLOCK_KEYS = frozenset(
     {
         "configure", "redirects", "post_logout", "env", "install_env", "install_steps", "after_start",
         "undo", "install_credentials", "api", "ca", "roles", "role_claim", "role_claim_list",
-        "placeholder_email", "pkce", "refresh", "keeps_local_login", "verified",
+        "placeholder_email", "pkce", "refresh", "keeps_local_login", "verified", "disconnect_before_replace",
     }
 )  # fmt: skip
 STEP_KEYS = frozenset({"cmd", "label", "user", "tries", "every", "expect", "timeout", "env", "when"})

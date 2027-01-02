@@ -30,10 +30,11 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import closing, contextmanager
 from typing import Any
 
-from backend import config, legacy_names
+from backend import legacy_names
 from backend.config import logger
 from backend.fsutil import (
     atomic_write_json,
@@ -44,49 +45,24 @@ from backend.fsutil import (
     locked_json,
     read_json,
 )
-from backend.services import app_sso, sso_clients, sso_store
+from backend.services import app_sso, sso_clients
 from backend.services import sso_provider as op
+from backend.services.sso_install import (
+    SECRET_NAME,
+    AppSsoError,
+    Plan,
+    forget_client,
+    install_lock,
+    put,
+    record,
+    records,
+    records_path,
+)
 
 SECRETS_FILE = ".kiboto-secrets.json"  # app_catalog.APP_MADE_FILE (a file name) gitleaks:allow (no secret)
-SECRET_NAME = "sso_client_secret"
 CA_FOLDER = ".kiboto-sso"
 REFRESH_SECS = 30.0
 _LAST_REFRESH: dict[str, float] = {}
-
-
-class AppSsoError(Exception):
-    """A switch that can't be done: the English sentence, a code the page words, the HTTP status."""
-
-    def __init__(self, code: str, text: str, status: int = 400) -> None:
-        super().__init__(text)
-        self.code, self.status = code, status
-
-
-# --- what Kiboto remembers per app (DATA_DIR/sso/apps.json) -------------------------------------
-
-
-def _path() -> str:
-    return os.path.join(config.DATA_DIR, "sso", "apps.json")
-
-
-def records() -> dict[str, dict[str, Any]]:
-    data = read_json(_path(), {})
-    apps = data.get("apps") if isinstance(data, dict) else None
-    return {str(k): v for k, v in (apps or {}).items() if isinstance(v, dict)}
-
-
-def record(name: str) -> dict[str, Any] | None:
-    return records().get(name)
-
-
-def _put(name: str, rec: dict[str, Any] | None) -> None:
-    with locked_json(_path()):
-        apps = records()
-        if rec is None:
-            apps.pop(name, None)
-        else:
-            apps[name] = rec
-        atomic_write_json(_path(), {"apps": apps})
 
 
 def record_of_client(client_id: str) -> tuple[str, dict[str, Any]] | None:
@@ -272,19 +248,9 @@ def _app_name(app_id: str) -> str:
 # --- at install ---------------------------------------------------------------------------------
 
 
-class Plan:
-    """The install's hook (app_catalog._deploy_steps calls it just before the container is made):
-    makes the app's client and returns the variables, ExtraHosts and binds to add, and the sign-in
-    to show after the install ({} when the provider is off or there is no issuer). `name` is the
-    container's name once it was called."""
-
-    def __init__(self, fn: Callable[..., dict[str, Any]]) -> None:
-        self.fn, self.name = fn, ""
-
-    def __call__(self, app: dict[str, Any], app_dir: str, name: str, port: int, secrets_map: dict[str, str]) -> dict[str, Any]:  # fmt: skip
-        out = self.fn(app, app_dir, name, port, secrets_map)
-        self.name = name if out else ""
-        return out
+def _log_connected(name: str, rec: dict[str, Any]) -> None:
+    user = {"username": rec["by"]} if rec["by"] else None
+    op.log("sso.app.connected", "success", user, app=name, client_id=rec["client_id"])
 
 
 def plan_install(app_id: str, host: str, by: str = "") -> Plan:
@@ -302,68 +268,106 @@ def plan_install(app_id: str, host: str, by: str = "") -> Plan:
         rec["base"] = _base(name, rec)
         uris, after = addresses_of(block, rec, name)
         old = record(name)
-        if old and sso_clients.get(str(old.get("client_id"))):  # installed again over itself
-            sso_clients.remove(str(old["client_id"]))
-            sso_store.revoke_client(str(old["client_id"]))
+        way = channel(block, issuer, app_dir)
         client, secret = sso_clients.add_catalog(
             str(app.get("name") or app_id), name, app_id, uris, issuer, post_logout_uris=after, extra=_extra(block), by=by
         )  # fmt: skip
+        hook.client_id = client["client_id"]
+        hook.previous = old
+        hook.previous_secret = secrets_map.get(SECRET_NAME)
+        hook.candidate = rec
+        rec["client_id"] = hook.client_id
         secrets_map[SECRET_NAME] = secret  # kept with the app's other secrets by the install
-        way = channel(block, issuer, app_dir)
         ctx = app_sso.sso_context(issuer, client["client_id"], "{{secret:" + SECRET_NAME + "}}", rec["base"], way["ca"])
         env = {k: app_sso.fill_sso(v, ctx) for k, v in {**(block.get("env") or {}), **(block.get("install_env") or {})}.items()}  # fmt: skip
         rec.update(client_id=client["client_id"], issuer=issuer, on=False, installing=True, installed_with=True, ca=way["ca"], at=time.time(), by=by)  # fmt: skip
         rec.update(env_set=dict.fromkeys(block.get("env") or {}) | dict.fromkeys(way["env"]), hosts=way["hosts"], binds=way["binds"])  # fmt: skip
-        _put(name, rec)
-        op.log("sso.app.connected", "success", {"username": by} if by else None, app=name, client_id=client["client_id"])  # fmt: skip
         out: dict[str, Any] = {"env": {**env, **way["env"]}, "hosts": way["hosts"], "binds": way["binds"]}
         if block.get("install_credentials"):
             out["credentials"] = dict(block["install_credentials"])
         return out
 
-    return Plan(plan)
+    hook = Plan(plan, _log_connected)
+    return hook
 
 
-def after_install(name: str, succeeded: bool) -> Iterator[dict[str, Any]]:
-    """After the install's own steps: the block's commands (or the app's API, sso-4), then the app is
-    marked as signing in with Kiboto. An install that failed gives its client back."""
-    rec = record(name)
-    if not rec or not rec.get("installing"):
-        return
-    if not succeeded:
-        abandon(name)
-        return
+def _pending_install(plan: Plan) -> dict[str, Any] | None:
+    """An interrupted install can leave a working client marked as installing under the same name."""
+    rec = record(plan.name)
+    if plan.client_id and rec and rec.get("installing") and rec.get("client_id") == plan.client_id:
+        return rec
+    return None
+
+
+def after_install(plan: Plan, succeeded: bool) -> Iterator[dict[str, Any]]:
+    """Finish only this install's client. Plan.finish handles unpublished clients."""
+    name = plan.name
+    with locked_json(records_path()):
+        rec = _pending_install(plan)
+        if not rec:
+            return
+        if not succeeded:
+            forget_client(plan.client_id)
+            put(name, None)
+            return
     block = app_sso.catalog_block(str(rec.get("app_id") or "")) or {}
+    # A progress event may suspend setup until after a replacement. Recheck ownership
+    # before each resume and exclude swaps through the API writes or container commands.
+    # Never hold the apps.json lock over I/O, or the install lock over a progress yield.
+    lock = install_lock(name)
+    # Closing a progress stream must leave the same client available for Turn on to retry.
+    unfinished = ["Sign-in setup was interrupted."]
     try:
-        unfinished = yield from _connect(block, name, rec, install=True)
-    except AppSsoError as e:
-        unfinished = [str(e)]
-    rec.update(on=True, installing=False, unfinished=unfinished)
-    _put(name, rec)
+        with closing(_connect(block, name, rec, install=True)) as setup:
+            while True:
+                # A paused replacement needs a streaming worker to finish or roll back.
+                if not lock.acquire(timeout=1):
+                    yield {"step": "sso", "percent": 97, "message": f"Waiting for {name}...", "done": False}
+                    continue
+                try:
+                    if not _pending_install(plan):
+                        return
+                    event = next(setup)
+                except StopIteration as done:
+                    unfinished = done.value
+                    break
+                except AppSsoError as e:
+                    unfinished = [str(e)]
+                    break
+                finally:
+                    lock.release()
+                yield event
+    finally:
+        with locked_json(records_path()):
+            pending = _pending_install(plan)
+            if pending:
+                pending.update(on=True, installing=False, unfinished=unfinished)
+                put(name, pending)
+    if not pending:
+        return
     yield {"step": "sso", "percent": 99, "message": SAID["on"].format(app=name), "sso": {"on": True, "unfinished": unfinished}, "done": False}  # fmt: skip
 
 
-def abandon(name: str) -> None:
-    """An install that did not finish: its client goes, nothing else was changed."""
-    rec = record(name)
-    if rec and rec.get("installing"):
-        _forget_client(str(rec.get("client_id") or ""))
-        _put(name, None)
-
-
-def _forget_client(client_id: str) -> None:
-    if client_id and sso_clients.remove(client_id) is not None:
-        sso_store.revoke_client(client_id)
+def _clear_secret(app_dir: str, name: str) -> None:
+    if not app_dir or os.path.islink(app_dir) or not os.path.isdir(app_dir):
+        return
+    try:
+        if SECRET_NAME in read_secrets(app_dir):
+            _write_secret(app_dir, SECRET_NAME, "")
+    except (AppSsoError, OSError):
+        logger.debug("[AppSSO] %s: could not clear saved client secret", name, exc_info=True)
 
 
 def app_removed(name: str, by: str = "") -> bool:
     """The app was removed (or is gone): its client and every sign-in it gave end, and Kiboto forgets
     what it changed in it (there is nothing left to put back). True when it had Sign in with Kiboto."""
-    rec = record(name)
-    if not rec:
-        return False
-    _forget_client(str(rec.get("client_id") or ""))
-    _put(name, None)
+    with locked_json(records_path()):
+        rec = record(name)
+        if not rec:
+            return False
+        put(name, None)
+        _clear_secret(str(rec.get("app_dir") or ""), name)
+    forget_client(str(rec.get("client_id") or ""))
     logger.info("[AppSSO] %s is gone: its Sign in with Kiboto client was removed", name)
     op.log("sso.app.off", "success", {"username": by} if by else None, app=name, client_id=rec.get("client_id"))
     return True
@@ -404,7 +408,7 @@ def _context(rec: dict[str, Any], secrets: dict[str, str]) -> dict[str, str]:
     return app_sso.sso_context(str(rec["issuer"]), str(rec["client_id"]), secrets.get(SECRET_NAME, ""), str(rec.get("base") or ""), bool(rec.get("ca")))  # fmt: skip
 
 
-def _connect(block: dict[str, Any], name: str, rec: dict[str, Any], install: bool) -> Iterator[dict[str, Any]]:
+def _connect(block: dict[str, Any], name: str, rec: dict[str, Any], install: bool) -> Generator[dict[str, Any], None, list[str]]:  # fmt: skip
     """Runs what connects the app (its steps, or its API); returns the labels that did not finish."""
     secrets = read_secrets(str(rec.get("app_dir") or ""))
     ctx = _context(rec, secrets)
@@ -415,11 +419,25 @@ def _connect(block: dict[str, Any], name: str, rec: dict[str, Any], install: boo
     return (yield from _run(steps, name, rec, secrets))
 
 
+def _check_owner(name: str, rec: dict[str, Any], *, require_client: bool = True) -> None:
+    current = record(name) or {}
+    if current.get("client_id") != rec["client_id"] or (require_client and not sso_clients.get(rec["client_id"])):
+        raise AppSsoError("bad_client", "The app's sign-in client is no longer available.", 409)
+
+
 def _connect_api(block: dict[str, Any], name: str, rec: dict[str, Any], ctx: dict[str, str], secrets: dict[str, str]) -> Iterator[dict[str, Any]]:  # fmt: skip
     from backend.services import sso_app_api
 
+    def keep(key: str, value: str) -> None:
+        _check_owner(name, rec)
+        _write_secret(rec["app_dir"], key, value)
+
     try:
-        return (yield from sso_app_api.connect(str(block.get("api")), name, rec, ctx, secrets, block, _keeper(rec)))
+        return (
+            yield from sso_app_api.connect(
+                str(block.get("api")), name, rec, ctx, secrets, block, keep, check_owner=lambda: _check_owner(name, rec)
+            )
+        )
     except sso_app_api.AppApiError as e:
         raise AppSsoError(e.code, str(e), 409) from e
 
@@ -429,14 +447,22 @@ def _keeper(rec: dict[str, Any]) -> Callable[[str, str], None]:
     return lambda key, value: _write_secret(app_dir, key, value)
 
 
-def _run(steps: list[dict[str, Any]], name: str, rec: dict[str, Any], secrets: dict[str, str]) -> Iterator[dict[str, Any]]:  # fmt: skip
+def _run(
+    steps: list[dict[str, Any]], name: str, rec: dict[str, Any], secrets: dict[str, str], *, undo: bool = False
+) -> Iterator[dict[str, Any]]:
     if not steps:
         return []
     from backend.services import app_after_start
 
     unfinished = yield from app_after_start.run_steps(
-        {"after_start": steps, "source_id": "builtin"}, name, secrets, str(rec.get("host") or ""), int(rec.get("port") or 0), sleep=_pause
-    )  # fmt: skip
+        {"after_start": steps, "source_id": "builtin"},
+        name,
+        secrets,
+        str(rec.get("host") or ""),
+        int(rec.get("port") or 0),
+        sleep=_pause,
+        check_owner=lambda: _check_owner(name, rec, require_client=not undo),
+    )
     return list(unfinished or [])
 
 
@@ -457,12 +483,21 @@ def _drain(gen: Iterator[dict[str, Any]]) -> Any:
 
 
 def _inspect(name: str) -> dict[str, Any]:
-    from backend.services.compose_synthesizer import fetch_container_raw_inspect
+    import http.client
+    import urllib.parse
 
-    info = fetch_container_raw_inspect(name)
-    if not info:
+    from backend import docker_client
+
+    path = f"/containers/{urllib.parse.quote(name, safe='')}/json"
+    try:
+        status, info = docker_client.request("GET", path, timeout=4.0)
+    except (docker_client.DockerUnavailable, http.client.HTTPException) as e:
+        raise AppSsoError("docker_unavailable", "Docker is not responding. Try again.", 503) from e
+    if status == 404:
         raise AppSsoError("not_found", "That app is not here.", 404)
-    return info
+    if status == 200 and isinstance(info, dict) and info:
+        return info
+    raise AppSsoError("docker_unavailable", "Docker could not inspect that app. Try again.", 503)
 
 
 def _catalog_entry(info: dict[str, Any]) -> dict[str, Any] | None:
@@ -595,15 +630,38 @@ def _recreate(name: str, info: dict[str, Any], env: list[str], binds: list[str],
         raise AppSsoError("restart_failed", f"The app could not be restarted with the change: {e}", 409) from e
 
 
+@contextmanager
+def _switch(name: str) -> Iterator[None]:
+    # A streamed replacement can own the lock between progress events. Never tie up
+    # workers waiting for it. Synchronous switches can keep it through their own I/O.
+    lock = install_lock(name)
+    if not lock.acquire(blocking=False):
+        raise AppSsoError("installing", "The app is still being set up. Try again when it finishes.", 409)
+    try:
+        yield
+    finally:
+        lock.release()
+
+
 def turn_on(name: str, host: str, by: str = "") -> dict[str, Any]:
     """Connects an installed app: its client, its variables (it restarts), then its commands."""
+    with _switch(name):
+        return _turn_on(name, host, by)
+
+
+def _turn_on(name: str, host: str, by: str) -> dict[str, Any]:
     if not op.enabled():
         raise AppSsoError("sso_off", "Turn on sign-in to apps first.", 409)
     old = record(name)
-    if old and old.get("on") and sso_clients.get(str(old.get("client_id"))) and not old.get("unfinished"):
+    if old and old.get("installing"):
+        raise AppSsoError("installing", "The app is still being set up. Try again when it finishes.", 409)
+    if old and old.get("on"):
+        if not sso_clients.get(str(old.get("client_id"))):
+            raise AppSsoError("bad_client", "The app's sign-in client is no longer available.", 409)
+        if old.get("unfinished"):
+            block = app_sso.catalog_block(str(old.get("app_id") or "")) or {}
+            _finish_switch(name, old, block)
         return state(name)
-    if old and old.get("on"):  # set up again: what did not finish, with the same client
-        return _again(name, old)
     info = _inspect(name)
     entry = _catalog_entry(info)
     block = (entry or {}).get("sso")
@@ -645,34 +703,71 @@ def turn_on(name: str, host: str, by: str = "") -> dict[str, Any]:
         if wanted or binds or hosts:
             _recreate(name, info, env, list(host_cfg.get("Binds") or []) + binds, list(host_cfg.get("ExtraHosts") or []) + hosts)  # fmt: skip
     except AppSsoError:
-        _forget_client(client["client_id"])
+        forget_client(client["client_id"])
         _write_secret(rec["app_dir"], SECRET_NAME, "")
         raise
     rec["on"] = True
-    _put(name, rec)
+    put(name, rec)
     try:
-        rec["unfinished"] = _drain(_connect(block, name, rec, install=False))
+        _finish_switch(name, rec, block)
     except AppSsoError:
-        turn_off(name, by)
+        if (record(name) or {}).get("client_id") == rec["client_id"]:
+            _turn_off(name, by)
         raise
-    _put(name, rec)
     op.log("sso.app.on", "success", {"username": by} if by else None, app=name, client_id=client["client_id"])
     return state(name)
 
 
-def _again(name: str, rec: dict[str, Any]) -> dict[str, Any]:
-    block = app_sso.catalog_block(str(rec.get("app_id") or "")) or {}
-    rec["unfinished"] = _drain(_connect(block, name, rec, install=bool(rec.get("installed_with"))))
-    _put(name, rec)
-    return state(name)
+def _finish_switch(name: str, rec: dict[str, Any], block: dict[str, Any]) -> None:
+    """Under the install lock, recheck ownership at each resume and before saving.
+    A removed app can lose its record even while a command or API call is in flight."""
+
+    with closing(_connect(block, name, rec, install=bool(rec.get("installed_with")))) as setup:
+        while True:
+            _check_owner(name, rec)
+            try:
+                next(setup)
+            except StopIteration as done:
+                rec["unfinished"] = done.value
+                break
+    with locked_json(records_path()):
+        _check_owner(name, rec)
+        put(name, rec)
+
+
+def disconnect_client(client_id: str, by: str) -> None:
+    """Resolve the client and discard an unpublished candidate atomically with Plan.commit."""
+    with locked_json(records_path()):
+        found = record_of_client(client_id)
+        if found is None:
+            forget_client(client_id)
+            return
+    name, _ = found
+    with _switch(name):
+        # A replacement may have won the lock after the lookup. Never disconnect its client.
+        if (record(name) or {}).get("client_id") != client_id:
+            forget_client(client_id)
+            return
+        try:
+            _turn_off(name, by)
+        except AppSsoError as e:
+            if e.code != "not_found":
+                raise
+            app_removed(name, by)
 
 
 def turn_off(name: str, by: str = "") -> dict[str, Any]:
     """Disconnects the app: its undo commands (or its API), every variable Kiboto set put back as it
     was (it restarts), and its client and every sign-in it was given are gone."""
+    with _switch(name):
+        return _turn_off(name, by)
+
+
+def _turn_off(name: str, by: str) -> dict[str, Any]:
     rec = record(name)
     if not rec:
         return state(name)
+    info = _inspect(name)
     block = app_sso.catalog_block(str(rec.get("app_id") or "")) or {}
     secrets = read_secrets(str(rec.get("app_dir") or ""))
     if block.get("configure") == "api":
@@ -680,8 +775,11 @@ def turn_off(name: str, by: str = "") -> dict[str, Any]:
 
         sso_app_api.disconnect(str(block.get("api")), name, rec, secrets, _keeper(rec))
     elif block.get("undo"):
-        _drain(_run(_filled_steps(block["undo"], _context(rec, secrets), bool(rec.get("ca"))), name, rec, secrets))
-    info = _inspect(name)
+        # Cleanup needs the same app record but no credentials, even after revocation.
+        steps = _filled_steps(block["undo"], _context(rec, {}), bool(rec.get("ca")))
+        if _drain(_run(steps, name, rec, {}, undo=True)) and block.get("disconnect_before_replace"):
+            _inspect(name)  # A missing app can still be forgotten by the provider.
+            raise AppSsoError("disconnect_failed", "The app could not remove Kiboto's sign-in. Try again.", 409)
     host_cfg = info.get("HostConfig") or {}
     before = rec.get("env_before") or dict.fromkeys(rec.get("env_set") or {})
     env = _env_back(list((info.get("Config") or {}).get("Env") or []), before)
@@ -689,8 +787,8 @@ def turn_off(name: str, by: str = "") -> dict[str, Any]:
     hosts = [h for h in host_cfg.get("ExtraHosts") or [] if h not in (rec.get("hosts") or [])]
     if env != list((info.get("Config") or {}).get("Env") or []) or binds != list(host_cfg.get("Binds") or []) or hosts != list(host_cfg.get("ExtraHosts") or []):  # fmt: skip
         _recreate(name, info, env, binds, hosts)
-    _forget_client(str(rec.get("client_id") or ""))
+    forget_client(str(rec.get("client_id") or ""))
     _write_secret(str(rec.get("app_dir") or ""), SECRET_NAME, "")
-    _put(name, None)
+    put(name, None)
     op.log("sso.app.off", "success", {"username": by} if by else None, app=name, client_id=rec.get("client_id"))
     return state(name)

@@ -85,7 +85,7 @@
   "backend.services.ai_pack": 1,
   "backend.services.alert_rules": 3,
   "backend.services.app_backup": 8,
-  "backend.services.app_catalog": 11,
+  "backend.services.app_catalog": 8,
   "backend.services.backup_engine": 16,
   "backend.services.backup_hooks": 1,
   "backend.services.backup_watch": 4,

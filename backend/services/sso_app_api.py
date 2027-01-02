@@ -214,11 +214,25 @@ def _before(secrets: dict[str, str]) -> Any:
         return None
 
 
-def connect(api: str, name: str, rec: dict[str, Any], ctx: dict[str, str], secrets: dict[str, str], block: dict[str, Any], keep: Callable[[str, str], None]) -> Iterator[dict[str, Any]]:  # fmt: skip
+def connect(
+    api: str,
+    name: str,
+    rec: dict[str, Any],
+    ctx: dict[str, str],
+    secrets: dict[str, str],
+    block: dict[str, Any],
+    keep: Callable[[str, str], None],
+    *,
+    check_owner: Callable[[], None] | None = None,
+) -> Iterator[dict[str, Any]]:
     """Waits for the app, then writes Kiboto's sign-in into it; returns what did not finish (the
     app never answered). AppApiError when the app refuses."""
     app = APPS[api]
     with _client(rec) as c:
+        # Readiness, login and configuration can all happen between progress events.
+        # App removal can revoke the client during any of those waits.
+        if check_owner is not None:
+            c.event_hooks["request"].append(lambda request: check_owner())
         if not (yield from _wait(c, app["wait"], app["label"])):
             return [app["label"]]
         try:

@@ -12,7 +12,7 @@ import os
 import socket
 import time
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any, Optional
 
 from backend import legacy_names, product, runtime
@@ -191,12 +191,8 @@ def update_container_resources(
         raise RuntimeError(f"Docker API resource update failed: {err_msg}")
 
 
-def _read_pull(res: Any, progress: Callable[[int], None] | None) -> None:
-    """Docker can return a registry error inside a successful HTTP response. Count only
-    actual download bytes, once per layer. Extraction is a different unit of work."""
-    layers: dict[str, int] = {}
-    total = 0
-    last = -1.0
+def pull_events(res: Any) -> Iterator[dict[str, Any]]:
+    """Read through EOF. A 200 response can still end in a registry error or an incomplete pull."""
     complete = False
     while chunk := res.readline():
         if not chunk.strip():
@@ -207,8 +203,24 @@ def _read_pull(res: Any, progress: Callable[[int], None] | None) -> None:
         # A layer finishing, or even every layer being cached, does not mean
         # the daemon has installed the image. Read through any trailing error.
         status = event.get("status")
-        if isinstance(status, str):
-            complete = status.startswith(("Status: Downloaded newer image for ", "Status: Image is up to date for "))
+        if not isinstance(status, str):
+            raise RuntimeError("Docker returned an invalid download status.")
+        complete = status.rstrip().startswith(
+            ("Status: Downloaded newer image for ", "Status: Image is up to date for ")
+        )
+        yield event
+    if not complete:
+        raise RuntimeError("Docker closed the download without confirming the image was ready.")
+
+
+def _read_pull(res: Any, progress: Callable[[int], None] | None) -> None:
+    """Docker can return a registry error inside a successful HTTP response. Count only
+    actual download bytes, once per layer. Extraction is a different unit of work."""
+    layers: dict[str, int] = {}
+    total = 0
+    last = -1.0
+    for event in pull_events(res):
+        status = event["status"]
         if progress is None or status != "Downloading":
             continue
         layer = event.get("id")
@@ -221,8 +233,6 @@ def _read_pull(res: Any, progress: Callable[[int], None] | None) -> None:
         if now - last >= 0.5:
             progress(total)
             last = now
-    if not complete:
-        raise RuntimeError("Docker closed the download without confirming the image was ready.")
 
 
 def pull_container_image(image: str, timeout: float = 180.0, *, progress: Callable[[int], None] | None = None) -> bool:

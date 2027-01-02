@@ -13,7 +13,7 @@ class FakeDocker:
 
     def __call__(self, method, path, body=None, timeout=15.0, headers=None):
         if method == "GET" and path.startswith("/images/"):
-            return 200, {}
+            return 200, {"Id": "cached-image"}
         if method == "GET" and path.startswith("/networks/"):
             return (200, {}) if path.split("/")[-1] in self.networks else (404, {})
         if method == "POST" and path == "/networks/create":

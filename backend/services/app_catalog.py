@@ -4,10 +4,13 @@ import json
 import os
 import re
 import secrets
+import tempfile
 import time
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from dataclasses import dataclass
+from http.client import HTTPException
 from typing import Any, Optional
 
 from backend import legacy_names, product
@@ -17,7 +20,12 @@ from backend.hardware.docker_stats import UnixHTTPConnection
 from backend.ignored_errors import ignored
 from backend.services import catalog_picks
 from backend.services.catalog_templates import CURATED_APP_CATALOG
-from backend.services.container_mutator import _docker_request, check_port_available, check_port_available_detailed
+from backend.services.container_mutator import (
+    _docker_request,
+    check_port_available,
+    check_port_available_detailed,
+    pull_events,
+)
 from backend.state import add_event, event_text
 
 CATALOG_SOURCES_FILE = os.path.join(DATA_DIR, "catalog_sources.json")
@@ -1125,8 +1133,10 @@ def _stack_secrets(app_dir: str) -> dict[str, str]:
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+        if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+            raise ValueError("Invalid saved credentials")
+        return data
+    except FileNotFoundError:
         return {}
 
 
@@ -1160,6 +1170,90 @@ def _save_stack_secrets(app_dir: str, secrets_map: dict[str, str]) -> None:
     atomic_write_json(path, secrets_map)  # owner-only (0600)
 
 
+@dataclass(frozen=True)
+class _ComposeDraft:
+    """A private candidate on the same filesystem as the working configuration."""
+
+    path: str
+    destination: str
+    yaml: str
+    name: str
+    sso: Any
+
+    def save_credentials(self, app_dir: str, secrets_map: dict[str, str]) -> None:
+        if self.sso.stage_replacement(self.name, secrets_map):
+            # Removing the old client can leave an empty credentials file.
+            atomic_write_json(os.path.join(os.path.dirname(self.path), APP_MADE_FILE), secrets_map)
+            secrets_map = self.sso.live_secrets(secrets_map)
+        _save_stack_secrets(app_dir, secrets_map)
+
+    def publish(self, *, write_compose: bool = True) -> None:
+        if not self.sso.staged:
+            if write_compose:
+                os.replace(self.path, self.destination)
+            return
+        # Keep live files recoverable until the new app record has been saved.
+        folder = os.path.dirname(self.path)
+        live = os.path.dirname(self.destination)
+        targets = [(os.path.join(folder, APP_MADE_FILE), os.path.join(live, APP_MADE_FILE))]
+        if write_compose:
+            targets.append((self.path, self.destination))
+        with contextlib.ExitStack() as rollback:
+            for source, target in targets:
+                backup = source + ".before"
+                exists = os.path.lexists(target)
+                if exists:
+                    os.link(target, backup, follow_symlinks=False)
+                os.replace(source, target)
+                if exists:
+                    rollback.callback(os.replace, backup, target)
+                else:
+                    rollback.callback(os.unlink, target)
+            self.sso.commit()
+            rollback.pop_all()
+
+
+@contextlib.contextmanager
+def _install_draft(folder: str, app_dir: str, compose_yaml: str, sso: Any, name: str) -> Iterator[_ComposeDraft | None]:
+    from backend.services.sso_install import Plan, install_lock
+
+    # A paused stream must not tie up other workers waiting to replace the same app.
+    lock = install_lock(name)
+    if not lock.acquire(blocking=False):
+        yield None
+        return
+    with contextlib.ExitStack() as cleanup:
+        cleanup.callback(lock.release)
+        plan = sso if isinstance(sso, Plan) else Plan(lambda *_: {})
+        cleanup.callback(plan.finish)
+        yield _ComposeDraft(
+            os.path.join(folder, "candidate"), os.path.join(app_dir, "docker-compose.yml"), compose_yaml, name, plan
+        )
+
+
+def _stage_install_files(app_dir: str, secrets_map: dict[str, str], draft: _ComposeDraft | None) -> str:
+    """Save credentials before starting any container. Leave the live Compose file alone."""
+    from backend.fsutil import atomic_write_text
+    from backend.services.sso_install import AppSsoError
+
+    filled = _fill_secrets(draft.yaml, secrets_map) if draft else ""
+    try:
+        if draft:
+            draft.save_credentials(app_dir, secrets_map)
+        else:
+            _save_stack_secrets(app_dir, secrets_map)
+    except AppSsoError as e:
+        return str(e)
+    except OSError:
+        return "Could not save the app's credentials."
+    if draft:
+        try:
+            atomic_write_text(draft.path, filled, mode=0o600)
+        except OSError:
+            return "Could not save the app's Compose file."
+    return ""
+
+
 def _pull_path(image: str) -> str:
     """The Docker request that pulls an image. A pinned one is "name:tag@sha256:...": it is pulled
     by its digest. Cut at the last colon it became "name:tag@sha256" and a bare hash, which
@@ -1170,27 +1264,33 @@ def _pull_path(image: str) -> str:
     return f"/images/create?fromImage={repo}&tag={tag}"
 
 
-def _pull_image_blocking(image: str) -> tuple[bool, str]:
-    st, _ = _docker_request("GET", f"/images/{image}/json")
-    if st == 200:
-        return True, ""
-    from backend.services.image_ref import pull_params
+def _local_image(image: str) -> bool:
+    """Inspect the exact requested reference, including any digest, before relying on it."""
+    status, info = _docker_request("GET", f"/images/{image}/json")
+    image_id = info.get("Id") if status == 200 and isinstance(info, dict) else None
+    return isinstance(image_id, str) and bool(image_id.strip())
 
-    repo, tag = pull_params(image)
-    conn = UnixHTTPConnection(docker_sock(), timeout=900.0)
-    try:
-        conn.request("POST", f"/images/create?fromImage={urllib.parse.quote(repo)}&tag={urllib.parse.quote(tag)}")
+
+def _download_image(image: str, timeout: float) -> Iterator[dict[str, Any]]:
+    """Both the main install and its dependencies need a complete stream and a local image."""
+    with contextlib.closing(UnixHTTPConnection(docker_sock(), timeout=timeout)) as conn:
+        conn.request("POST", _pull_path(image))
         res = conn.getresponse()
-        body = res.read().decode("utf-8", errors="replace")
         if res.status != 200:
-            return False, body[:300]
-        last = body.strip().splitlines()[-1] if body.strip() else "{}"
-        err = json.loads(last).get("error") if last.startswith("{") else None
-        return (False, str(err)[:300]) if err else (True, "")
-    except (OSError, ValueError) as e:
+            raise RuntimeError(f"Docker refused the download (HTTP {res.status}).")
+        yield from pull_events(res)
+    if not _local_image(image):
+        raise RuntimeError(f"Could not verify the downloaded image for {image}.")
+
+
+def _pull_image_blocking(image: str) -> tuple[bool, str]:
+    try:
+        if not _local_image(image):
+            for _ in _download_image(image, 900.0):
+                pass  # companions do not report individual layers
+        return True, ""
+    except (OSError, ValueError, RuntimeError, HTTPException) as e:
         return False, str(e)
-    finally:
-        conn.close()
 
 
 def _render_nodes() -> list[str]:
@@ -1598,12 +1698,51 @@ def _apply_runtime_options(create_body: dict[str, Any], app: dict[str, Any]) -> 
 
 
 def _deploy_companions(
-    app: dict[str, Any], service_name: str, app_dir: str, secrets_map: dict[str, str], replace_existing: bool
-) -> Iterator[dict[str, Any]]:
-    """Starts an app's companion containers (database, cache, …) on a private network (M3).
-
-    Yields progress events; the last one has "network" (or "error")."""
+    app: dict[str, Any],
+    service_name: str,
+    app_dir: str,
+    secrets_map: dict[str, str],
+    replace_existing: bool,
+    draft: _ComposeDraft | None = None,
+    *,
+    sso: Any = None,
+    port: int = 0,
+) -> Generator[dict[str, Any], None, tuple[str, dict[str, Any], dict[str, Any]] | None]:
+    """Verify all dependencies, stage the configured stack, then start its companions.
+    Yield progress only. Return the network and sign-in settings privately to the caller."""
     companions = app.get("stack_services") or {}
+    # Verify the entire stack before changing even the first dependency.
+    total = len(companions)
+    for i, (s_name, s_def) in enumerate(companions.items()):
+        image = s_def.get("image", "")
+        yield {
+            "step": "pull",
+            "percent": 75 + int(2 * i / total),
+            "message": f"Preparing {s_name} ({image})...",
+            "done": False,
+        }
+        ok, err = _pull_image_blocking(image)
+        if not ok:
+            yield _err(f"Failed to pull {image}: {err}", err)
+            return None
+
+    # Sign-in can add a client secret. Do this after the last pull but before publishing.
+    app, sso_more = with_sso(sso, app, app_dir, service_name, port, secrets_map)
+    # A failed later create must not strand a database with a password we cannot reuse.
+    environments = {
+        name: [f"{k}={_fill_secrets(str(v), secrets_map)}" for k, v in (service.get("env") or {}).items()]
+        for name, service in companions.items()
+    }
+    for field in ("env", "credentials"):
+        values = app.get(field)
+        if isinstance(values, dict):
+            for value in values.values():
+                _fill_secrets(str(value), secrets_map)
+    problem = _stage_install_files(app_dir, secrets_map, draft)
+    if problem:
+        yield _err(problem, "Could not save app configuration")
+        return None
+
     network = f"{service_name}_net"
     st, _ = _docker_request("GET", f"/networks/{network}")
     if st != 200:
@@ -1612,23 +1751,12 @@ def _deploy_companions(
         body = with_range({"Name": network, "Driver": "bridge"}, _docker_request)
         st, resp = _docker_request("POST", "/networks/create", body=body)
         if st not in (200, 201):
-            yield {"error": f"Could not create the network {network}: {resp}"}
-            return
-    total = len(companions)
+            yield _err(f"Could not create the network {network}: {resp}", "Network creation failed")
+            return None
     for i, (s_name, s_def) in enumerate(companions.items()):
         clean = re.sub(r"[^a-zA-Z0-9_.-]+", "_", s_name)
         cname = f"{service_name}_{clean}"
         image = s_def.get("image", "")
-        yield {
-            "step": "pull",
-            "percent": 30 + int(25 * i / max(total, 1)),
-            "message": f"Preparing {s_name} ({image})...",
-            "done": False,
-        }
-        ok, err = _pull_image_blocking(image)
-        if not ok:
-            yield {"error": f"Failed to pull {image}: {err}"}
-            return
         st_old, old = _docker_request("GET", f"/containers/{cname}/json")
         if st_old == 200:
             if product.is_headscale(old.get("Name") or cname, (old.get("Config") or {}).get("Labels")):
@@ -1655,7 +1783,7 @@ def _deploy_companions(
             host_cfg_cmd = None
         body = {
             "Image": image,
-            "Env": [f"{k}={_fill_secrets(str(v), secrets_map)}" for k, v in (s_def.get("env") or {}).items()],
+            "Env": environments[s_name],
             "HostConfig": host_cfg,
             "NetworkingConfig": {"EndpointsConfig": {network: {"Aliases": [s_name]}}},
             "Labels": {
@@ -1672,23 +1800,22 @@ def _deploy_companions(
             body["Healthcheck"] = _docker_healthcheck(s_def["healthcheck"])
         st, resp = _docker_request("POST", f"/containers/create?name={cname}", body=body)
         if st != 201:
-            yield {"error": f"Could not create {cname}: {resp}"}
-            return
+            yield _err(f"Could not create {cname}: {resp}", "Companion creation failed")
+            return None
         _docker_request("POST", f"/containers/{resp.get('Id')}/start")
         yield {
             "step": "create",
-            "percent": 30 + int(25 * (i + 1) / max(total, 1)),
+            "percent": 77 + int(2 * (i + 1) / total),
             "message": f"Started {s_name}.",
             "done": False,
         }
     for s_name, s_def in companions.items():
         if s_def.get("healthcheck"):
-            yield {"step": "create", "percent": 56, "message": f"Waiting for {s_name} to be ready...", "done": False}
+            yield {"step": "create", "percent": 79, "message": f"Waiting for {s_name} to be ready...", "done": False}
             cname = f"{service_name}_{re.sub(r'[^a-zA-Z0-9_.-]+', '_', s_name)}"
             if not _wait_healthy(cname, COMPANION_READY_SECONDS):
                 logger.warning("app_catalog: %s was not ready in time; the app starts anyway", cname)
-    _save_stack_secrets(app_dir, secrets_map)
-    yield {"network": network}
+    return network, app, sso_more
 
 
 # how long an install waits for a companion with a health check (a database) to answer, as
@@ -1798,12 +1925,12 @@ def _set_aside(service_name: str, old_c: dict[str, Any]) -> dict[str, Any] | Non
 
 
 def _put_back(service_name: str, aside: dict[str, Any] | None, new_cid: str | None) -> bool:
-    """Undoes a replace that did not work: the new container goes, the old one gets its name back
-    and is started if it ran before. Without an old app nothing is touched."""
-    if not aside:
-        return False
+    """Undoes a create or replace that did not work: any new container goes, and if an old app
+    was set aside it gets its name back and is started if it ran before."""
     if new_cid:
         _docker_request("DELETE", f"/containers/{new_cid}?force=true&v=false")
+    if not aside:
+        return False
     status, _ = _docker_request("POST", f"/containers/{aside['name']}/rename?name={service_name}")
     if status not in (200, 204):
         logger.warning("app_catalog: could not restore the name of %s", service_name)
@@ -1860,8 +1987,14 @@ def _password_refusal(service_name: str, create_body: dict[str, Any], reauth: An
 
 
 def _swap_in(
-    service_name: str, create_body: dict[str, Any], elevated: bool, old_c: dict[str, Any] | None, reauth: Any = None
-) -> Iterator[dict[str, Any]]:
+    service_name: str,
+    create_body: dict[str, Any],
+    elevated: bool,
+    old_c: dict[str, Any] | None,
+    reauth: Any = None,
+    *,
+    draft: _ComposeDraft | None = None,
+) -> Generator[dict[str, Any], None, tuple[str, bool] | None]:
     """Creates and starts the app and returns (container id, runs). An app that is being replaced
     is set aside first and removed only once the new one runs; it comes back when the new one can
     not be created or started, stops at once, or the install is abandoned in between (SET-07: it
@@ -1930,6 +2063,25 @@ def _swap_in(
         key = "reverted" if restored else "check_previous"
         yield _err(INSTALL_SAID[key].format(name=service_name), "Stopped at once" if running is False else "Unverified")
         return None
+    write_compose = is_running or not os.path.lexists(draft.destination) if draft else False
+    if draft and (write_compose or draft.sso.staged):
+        # Keep the old container until the new configuration is in place. A failed
+        # publish leaves the old files intact and the container can still go back.
+        from backend.services.sso_install import AppSsoError
+
+        try:
+            draft.publish(write_compose=write_compose)
+        except (OSError, AppSsoError) as exc:
+            message = str(exc) if isinstance(exc, AppSsoError) else "Could not save the app's Compose file."
+            restored = _put_back(service_name, aside, cid)
+            if aside:
+                message += (
+                    " The previous app is back."
+                    if restored
+                    else " Could not restore the previous app. Check both containers."
+                )
+            yield _err(message, exc.code if isinstance(exc, AppSsoError) else "Compose file unavailable")
+            return None
     if aside:
         _docker_request("DELETE", f"/containers/{aside['name']}?v=false")
     if reauth is not None:
@@ -2014,7 +2166,7 @@ def _deploy_steps(
     reauth: Any = None,
     extra_binds: list[str] | None = None,
     sso: Any = None,
-) -> Iterator[dict[str, Any]]:
+) -> Generator[dict[str, Any], None, None]:
     """
     Deploys a curated application stack from the catalog, streaming real-time progress
     events (pre-flight checks, storage creation, image pulling, container creation, and startup).
@@ -2075,16 +2227,17 @@ def _deploy_steps(
 
         vols: dict[str, Any] = {"volume_overrides": on_shares or None, "extra_volumes": extra_binds}
         comp_info = generate_compose_for_app(app_id, port, os.path.dirname(app_dir), service_name, **vols)
-        if "compose_yaml" in comp_info:
-            compose_file = os.path.join(app_dir, "docker-compose.yml")
-            with open(compose_file, "w", encoding="utf-8", opener=new_file) as f:
-                f.write(comp_info["compose_yaml"])
-            if not image_name:
-                m_img = re.search(r"image:\s*([^\s#]+)", comp_info["compose_yaml"])
-                if m_img:
-                    image_name = m_img.group(1).strip("'\"")
-    except Exception as e:
-        logger.warning(f"Storage setup notice for {app_id}: {e}")
+        compose_yaml = comp_info.get("compose_yaml")
+        if not isinstance(compose_yaml, str) or not compose_yaml.strip():
+            raise ValueError("No Compose file generated")
+        if not image_name:
+            m_img = re.search(r"image:\s*([^\s#]+)", compose_yaml)
+            if m_img:
+                image_name = m_img.group(1).strip("'\"")
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError) as e:
+        logger.warning("Storage setup failed for %s: %s", app_id, e)
+        yield _err("Could not prepare the app's folders and Compose file.", "Storage setup failed")
+        return
 
     if not image_name:
         yield {
@@ -2166,8 +2319,12 @@ def _deploy_steps(
         "done": False,
     }
 
-    st, _ = _docker_request("GET", f"/images/{image_name}/json")
-    if st == 200:
+    try:
+        cached = _local_image(image_name)
+    except (OSError, ValueError, RuntimeError, HTTPException) as e:
+        yield _err(f"Image pull error: {e}", str(e))
+        return
+    if cached:
         yield {
             "step": "pull",
             "percent": 70,
@@ -2193,68 +2350,45 @@ def _deploy_steps(
             }
             return
 
-        pull_conn = None
         try:
-            pull_conn = UnixHTTPConnection(sock_path, timeout=600.0)
-            pull_conn.request("POST", _pull_path(image_name))
-            pull_res = pull_conn.getresponse()
-
-            if pull_res.status != 200:
-                raw_err = pull_res.read().decode("utf-8", errors="replace")
-                yield {
-                    "step": "error",
-                    "percent": 0,
-                    "message": f"Failed to pull image {image_name}: {raw_err}",
-                    "error": raw_err,
-                    "done": True,
-                }
-                return
-
             layers = {}
-            last_yield_time = time.time()
+            last_yield_time = time.monotonic()
             last_percent = 32
 
-            while True:
-                line = pull_res.readline()
-                if not line:
-                    break
-                try:
-                    payload = json.loads(line.decode("utf-8", errors="ignore"))
-                    status_text = payload.get("status", "")
-                    layer_id = payload.get("id")
-                    progress_detail = payload.get("progressDetail", {})
+            for payload in _download_image(image_name, 600.0):
+                status_text = payload.get("status", "")
+                layer_id = payload.get("id")
+                progress_detail = payload.get("progressDetail", {})
 
-                    if layer_id and progress_detail.get("total", 0) > 0:
-                        layers[layer_id] = {
-                            "current": progress_detail.get("current", 0),
-                            "total": progress_detail.get("total", 0),
-                        }
+                if layer_id and progress_detail.get("total", 0) > 0:
+                    layers[layer_id] = {
+                        "current": progress_detail.get("current", 0),
+                        "total": progress_detail.get("total", 0),
+                    }
 
-                    now = time.time()
-                    if now - last_yield_time >= 0.5:
-                        if layers:
-                            total_bytes = sum(layer_data["total"] for layer_data in layers.values())
-                            cur_bytes = sum(layer_data["current"] for layer_data in layers.values())
-                            ratio = cur_bytes / max(total_bytes, 1)
-                            calc_pct = 32 + int(ratio * 38)
-                        else:
-                            calc_pct = min(70, last_percent + 2)
+                now = time.monotonic()
+                if now - last_yield_time >= 0.5:
+                    if layers:
+                        total_bytes = sum(layer_data["total"] for layer_data in layers.values())
+                        cur_bytes = sum(layer_data["current"] for layer_data in layers.values())
+                        ratio = cur_bytes / max(total_bytes, 1)
+                        calc_pct = 32 + int(ratio * 38)
+                    else:
+                        calc_pct = min(70, last_percent + 2)
 
-                        calc_pct = max(last_percent, min(72, calc_pct))
-                        last_percent = calc_pct
-                        last_yield_time = now
+                    calc_pct = max(last_percent, min(72, calc_pct))
+                    last_percent = calc_pct
+                    last_yield_time = now
 
-                        detail_msg = f"Pulling {image_name}: {status_text}"
-                        if layer_id:
-                            detail_msg += f" [{layer_id}]"
-                        yield {
-                            "step": "pull",
-                            "percent": calc_pct,
-                            "message": detail_msg,
-                            "done": False,
-                        }
-                except Exception:
-                    ignored("backend.services.app_catalog.stream_deploy_catalog_app")
+                    detail_msg = f"Pulling {image_name}: {status_text}"
+                    if layer_id:
+                        detail_msg += f" [{layer_id}]"
+                    yield {
+                        "step": "pull",
+                        "percent": calc_pct,
+                        "message": detail_msg,
+                        "done": False,
+                    }
 
             yield {
                 "step": "pull",
@@ -2271,86 +2405,89 @@ def _deploy_steps(
                 "done": True,
             }
             return
-        finally:
-            if pull_conn:
-                try:
-                    pull_conn.close()
-                except Exception:
-                    ignored("backend.services.app_catalog.stream_deploy_catalog_app")
 
     # 3b. Companion containers (database, cache, …) on a private network (M3)
-    secrets_map = _stack_secrets(app_dir)
-    network_name = None
-    if app.get("stack_services"):
-        for ev in _deploy_companions(app, service_name, app_dir, secrets_map, replace_existing):
-            if "error" in ev:
-                yield {"step": "error", "percent": 0, "message": ev["error"], "error": ev["error"], "done": True}
-                return
-            if "network" in ev:
-                network_name = ev["network"]
-            else:
-                yield ev
+    try:
+        staging = tempfile.TemporaryDirectory(prefix=".kiboto-install-", dir=app_dir)
+    except OSError:
+        yield _err("Could not prepare the app's Compose file.", "Storage setup failed")
+        return
+    with staging as folder, _install_draft(folder, app_dir, compose_yaml, sso, service_name) as draft:
+        if draft is None:
+            yield _err(f"'{service_name}' is still being set up. Try again when it finishes.", "Install in progress")
+            return
         try:
-            compose_file = os.path.join(app_dir, "docker-compose.yml")
-            if os.path.exists(compose_file):
-                with open(compose_file, encoding="utf-8") as f:
-                    filled = _fill_secrets(f.read(), secrets_map)
-                from backend.fsutil import atomic_write_text
+            secrets_map = _stack_secrets(app_dir)
+        except (OSError, ValueError):
+            yield _err("Could not read the app's saved credentials.", "Credentials unavailable")
+            return
+        network_name = None
+        if app.get("stack_services"):
+            deployed = yield from _deploy_companions(
+                app, service_name, app_dir, secrets_map, replace_existing, draft, sso=sso, port=port
+            )
+            if deployed is None:
+                return
+            network_name, app, sso_more = deployed
+        else:
+            app, sso_more = with_sso(sso, app, app_dir, service_name, port, secrets_map)
 
-                atomic_write_text(compose_file, filled, mode=0o600)  # never readable with its secrets
-        except OSError:
-            logger.debug("app_catalog: compose file not updated", exc_info=True)
+        # 4. Create container
+        yield {
+            "step": "create",
+            "percent": 80,
+            "message": f"Creating container '{service_name}' with port bindings...",
+            "done": False,
+        }
 
-    # 4. Create container
-    yield {
-        "step": "create",
-        "percent": 80,
-        "message": f"Creating container '{service_name}' with port bindings...",
-        "done": False,
-    }
+        env_list = [f"{k}={_fill_secrets(str(v), secrets_map)}" for k, v in app.get("env", {}).items()]
+        credentials = None
+        if isinstance(app.get("credentials"), dict):
+            credentials = {k: _fill_secrets(str(v), secrets_map) for k, v in app["credentials"].items()}
 
-    app, sso_more = with_sso(sso, app, app_dir, service_name, port, secrets_map)
-    env_list = [f"{k}={_fill_secrets(str(v), secrets_map)}" for k, v in app.get("env", {}).items()]
-    _save_stack_secrets(app_dir, secrets_map)
+        exposed_ports, port_bindings = _port_bindings(app, port)
 
-    exposed_ports, port_bindings = _port_bindings(app, port)
+        create_body = {
+            "Image": image_name,
+            "Env": env_list,
+            "ExposedPorts": exposed_ports,
+            "HostConfig": {
+                "PortBindings": port_bindings,
+                "Binds": binds,
+                "RestartPolicy": {"Name": "unless-stopped"},
+            },
+            "Labels": {
+                "com.docker.compose.project": service_name,
+                "com.docker.compose.service": service_name,
+                **product.managed_labels(),  # Kiboto stops only its own apps on a power cut (REL-10)
+                "net.unraid.docker.managed": "dockerman",
+                "net.unraid.docker.webui": f"{app.get('webui_scheme', 'http')}://[IP]:[PORT:{port}]{(app.get('webui_path') or '/')}",
+                "net.unraid.docker.icon": app.get("logo")
+                or f"https://raw.githubusercontent.com/fr0styx/kiboto/main/static/img/icons/{app_id}.png",
+            },
+        }
 
-    create_body = {
-        "Image": image_name,
-        "Env": env_list,
-        "ExposedPorts": exposed_ports,
-        "HostConfig": {
-            "PortBindings": port_bindings,
-            "Binds": binds,
-            "RestartPolicy": {"Name": "unless-stopped"},
-        },
-        "Labels": {
-            "com.docker.compose.project": service_name,
-            "com.docker.compose.service": service_name,
-            **product.managed_labels(),  # Kiboto stops only its own apps on a power cut (REL-10)
-            "net.unraid.docker.managed": "dockerman",
-            "net.unraid.docker.webui": f"{app.get('webui_scheme', 'http')}://[IP]:[PORT:{port}]{(app.get('webui_path') or '/')}",
-            "net.unraid.docker.icon": app.get("logo")
-            or f"https://raw.githubusercontent.com/fr0styx/kiboto/main/static/img/icons/{app_id}.png",
-        },
-    }
-
-    if "@" in image_name:
-        create_body["Labels"].update(product.follow_tag_labels())
-    if network_name:
-        create_body["HostConfig"]["NetworkMode"] = network_name
-    sso_host_config(create_body, sso_more)
-    _apply_runtime_options(create_body, app)
-    reasons, refusal = _host_access_check(app, create_body)
-    if refusal:
-        yield refusal
-        return
-    # Create, start, check. An app that is being replaced is set aside only now, after the
-    # download, and comes back if the new one does not start (SET-07).
-    replaced = old_c if (has_existing and replace_existing) else None
-    swapped = yield from _swap_in(service_name, create_body, bool(reasons), replaced, reauth)
-    if not swapped:
-        return
+        if "@" in image_name:
+            create_body["Labels"].update(product.follow_tag_labels())
+        if network_name:
+            create_body["HostConfig"]["NetworkMode"] = network_name
+        sso_host_config(create_body, sso_more)
+        _apply_runtime_options(create_body, app)
+        reasons, refusal = _host_access_check(app, create_body)
+        if refusal:
+            yield refusal
+            return
+        if not network_name:  # stacks staged their configuration before starting their dependencies
+            problem = _stage_install_files(app_dir, secrets_map, draft)
+            if problem:
+                yield _err(problem, "Could not save app configuration")
+                return
+        # Create, start, check. An app that is being replaced is set aside only now, after the
+        # download, and comes back if the new one does not start (SET-07).
+        replaced = old_c if (has_existing and replace_existing) else None
+        swapped = yield from _swap_in(service_name, create_body, bool(reasons), replaced, reauth, draft=draft)
+        if not swapped:
+            return
     cid, is_running = swapped
 
     try:
@@ -2362,11 +2499,6 @@ def _deploy_steps(
 
     unfinished = yield from app_after_start.run_steps(app, service_name, secrets_map, browser_host, port)
     webui_url = f"{app.get('webui_scheme', 'http')}://[HOST]:{port}{(app.get('webui_path') or '/')}"
-    credentials = None
-    if isinstance(app.get("credentials"), dict):
-        credentials = {k: _fill_secrets(str(v), secrets_map) for k, v in app["credentials"].items()}
-        _save_stack_secrets(app_dir, secrets_map)
-
     yield {
         "step": "success",
         "percent": 100,
@@ -2441,8 +2573,9 @@ def with_text(event: dict[str, Any]) -> dict[str, Any]:
 def stream_deploy_catalog_app(*args: Any, **kwargs: Any) -> Iterator[dict[str, Any]]:
     """Deploys a curated app (see _deploy_steps), each progress event carrying how it was said."""
     try:
-        for event in _deploy_steps(*args, **kwargs):
-            yield with_text(event)
+        with contextlib.closing(_deploy_steps(*args, **kwargs)) as steps:
+            for event in steps:
+                yield with_text(event)
     except AddressNeeded as e:  # raised before anything is made
         yield with_text({"step": "error", "percent": 0, "message": str(e), "error": "Address needed", "done": True})
 

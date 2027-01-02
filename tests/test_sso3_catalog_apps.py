@@ -276,6 +276,8 @@ def _install(tmp_path, app_id="grafana", name="grafana", port=3005, host="nas.lo
     secrets_map: dict[str, str] = {}
     plan = sso_apps.plan_install(app_id, host, by="admin")
     merged, more = app_catalog.with_sso(plan, app, app_dir, name, port, secrets_map)
+    if not plan.previous:
+        plan.commit()  # simulate publication of the first install before setup
     return plan, merged, more, secrets_map, app_dir
 
 
@@ -314,7 +316,7 @@ def test_an_install_with_it_gets_a_client_and_its_settings(tmp_path, caplog):
     app_catalog.sso_host_config(body, more)
     assert body["HostConfig"] == {"Binds": ["/a:/b", f"{app_dir}/.kiboto-sso:/kiboto-sso:ro"], "ExtraHosts": ["nas.local:host-gateway"]}  # fmt: skip
     assert secret not in caplog.text
-    events, _ = _drain(sso_apps.after_install("grafana", True))
+    events, _ = _drain(sso_apps.after_install(plan, True))
     assert events[-1]["sso"] == {"on": True, "unfinished": []}
     assert sso_apps.record("grafana")["on"] is True and sso_apps.state("grafana")["on"] is True
     assert all(secret not in json.dumps(e) for e in events)
@@ -333,19 +335,487 @@ def test_no_install_hook_without_the_provider_or_an_issuer(tmp_path, monkeypatch
 
 
 def test_a_failed_install_gives_its_client_back(tmp_path):
-    _install(tmp_path)
+    plan, *_ = _install(tmp_path)
     client_id = sso_apps.record("grafana")["client_id"]
-    _drain(sso_apps.after_install("grafana", False))
+    _drain(sso_apps.after_install(plan, False))
     assert sso_apps.record("grafana") is None and sso_clients.get(client_id) is None
-    _drain(sso_apps.after_install("grafana", True))  # nothing pending: nothing happens
+    _drain(sso_apps.after_install(plan, True))  # nothing pending: nothing happens
 
 
 def test_installed_again_over_itself_gets_a_new_client(tmp_path):
-    _install(tmp_path)
+    plan, *_ = _install(tmp_path)
     first = sso_apps.record("grafana")["client_id"]
-    _drain(sso_apps.after_install("grafana", True))
-    _install(tmp_path)
+    _drain(sso_apps.after_install(plan, True))
+    plan, *_ = _install(tmp_path)
+    assert sso_clients.get(first) and sso_apps.record("grafana")["client_id"] == first
+    plan.commit()
+    plan.finish()
     assert sso_clients.get(first) is None and sso_apps.record("grafana")["client_id"] != first
+
+
+def test_late_install_completion_cannot_overwrite_a_replacement(tmp_path, monkeypatch):
+    first, *_ = _install(tmp_path)
+    replacement, *_ = _install(tmp_path)
+
+    def connect(*args, **kwargs):
+        yield {"step": "sso"}
+        replacement.commit()
+        replacement.finish()
+        return []
+
+    monkeypatch.setattr(sso_apps, "_connect", connect)
+    events, _ = _drain(sso_apps.after_install(first, True))
+    assert events == [{"step": "sso"}]
+    rec = sso_apps.record(first.name)
+    assert rec["client_id"] == replacement.client_id and rec["installing"]
+
+
+@pytest.mark.parametrize(
+    "failure", ["credentials", "network", "interrupted", "companion", "cancel", "publish", "success"]
+)
+def test_catalog_replacement_preserves_working_sign_in_until_commit(tmp_path, monkeypatch, failure):
+    from backend.api.catalog import _with_sso_after
+    from tests.test_m3_immich_stack import FakeDocker
+
+    name = "paperless-ngx"
+    plan, _, _, saved, folder = _install(tmp_path, name, name, 8000)
+    compose = tmp_path / name / "docker-compose.yml"
+    compose.write_text("working compose")
+    saved.update(admin_password="original-password", secret_key="original-key")
+    app_catalog._save_stack_secrets(folder, saved)
+    if failure == "interrupted":
+        # The app already has working credentials, but the first install stopped before its final event.
+        failure = "network"
+    else:
+        _drain(sso_apps.after_install(plan, True))
+    old = sso_apps.record(name)
+    first = old["client_id"]
+    original = sso_clients.all_clients()
+    docker = FakeDocker()
+    docker.created[name] = {}
+    revoked = []
+    monkeypatch.setattr(sso_store, "revoke_client", revoked.append)
+    monkeypatch.setattr(app_catalog, "check_port_available_detailed", lambda *a, **kw: (True, None))
+    monkeypatch.setattr(app_catalog.time, "sleep", lambda seconds: None)
+    plan = sso_apps.plan_install(name, "nas.local", by="admin")
+    reached = []
+
+    def request(method, path, **kw):
+        if path in ("/networks/create", f"/containers/create?name={name}_broker"):
+            reached.append("network" if path == "/networks/create" else "companion")
+            assert sso_apps.record(name) == old and sso_clients.get(first)
+            assert app_catalog._stack_secrets(folder) == saved and not revoked
+            if failure == reached[-1]:
+                return 500, {}
+        if path == f"/containers/id-{name}/json":
+            return 200, {"State": {"Running": True}}
+        return docker(method, path, **kw)
+
+    def full(*args, **kwargs):
+        reached.append(failure)
+        raise OSError("full")
+
+    monkeypatch.setattr(app_catalog, "_docker_request", request)
+    if failure == "credentials":
+        monkeypatch.setattr(app_catalog, "_save_stack_secrets", full)
+    if failure == "publish":
+        monkeypatch.setattr("backend.services.sso_install.put", full)
+    events = app_catalog.stream_deploy_catalog_app(name, storage_root=str(tmp_path), replace_existing=True, sso=plan)
+    if failure == "cancel":
+        next(e for e in events if e["step"] == "create")
+        events.close()
+    else:
+        last = list(_with_sso_after(events, plan))[-1]
+        if failure == "success":
+            assert last["step"] == "success"
+            assert revoked == [first] and sso_clients.get(first) is None
+            new = sso_apps.record(name)
+            secret = app_catalog._stack_secrets(folder)[sso_apps.SECRET_NAME]
+            assert new["on"] and sso_clients.secret_ok(sso_clients.get(new["client_id"]), secret)
+            return
+        assert last["step"] == "error" and reached[-1] == failure
+    assert sso_apps.record(name) == old and sso_clients.all_clients() == original
+    assert revoked == [plan.client_id] and first not in revoked
+    assert compose.read_text() == "working compose"
+    assert app_catalog._stack_secrets(folder) == saved
+
+
+class _StatefulCatalogDocker:
+    def __init__(self, *, runs=True, fail_start=False):
+        from tests.test_m3_immich_stack import FakeDocker
+
+        self._inner = FakeDocker()
+        self.created = self._inner.created
+        self.networks = self._inner.networks
+        self.runs = runs
+        self.fail_start = fail_start
+
+    def __call__(self, method, path, body=None, timeout=15.0, headers=None):
+        if method == "GET" and path.startswith("/containers/") and path.endswith("/json"):
+            key = path.split("/")[2]
+            name = key.removeprefix("id-")
+            if name in self.created:
+                return 200, {"State": {"Running": self.runs}}
+            return 404, {}
+        if method == "POST" and path.startswith("/containers/create"):
+            name = path.split("name=")[1]
+            if name in self.created:
+                return 409, {"message": "name already in use"}
+            return self._inner(method, path, body=body, timeout=timeout, headers=headers)
+        if method == "POST" and "/rename?name=" in path:
+            old = path.split("/")[2]
+            new = path.split("name=", 1)[1]
+            if old in self.created:
+                self.created[new] = self.created.pop(old)
+            return 204, {}
+        if method == "POST" and path.endswith("/start"):
+            if self.fail_start:
+                return 500, {"message": "start failed"}
+            return 204, {}
+        if method == "DELETE" and path.startswith("/containers/"):
+            key = path.split("/")[2].split("?", 1)[0]
+            self.created.pop(key.removeprefix("id-"), None)
+            return 204, {}
+        return self._inner(method, path, body=body, timeout=timeout, headers=headers)
+
+
+def _catalog_stream(tmp_path, monkeypatch, name, *, replace=False, docker=None, sso=True):
+    from backend.api.catalog import _with_sso_after
+
+    docker = docker if docker is not None else _StatefulCatalogDocker()
+    if replace and name not in docker.created:
+        docker.created[name] = {}
+    requests = []
+
+    def request(method, path, **kw):
+        requests.append((method, path))
+        return docker(method, path, **kw)
+
+    monkeypatch.setattr(app_catalog, "_docker_request", request)
+    monkeypatch.setattr(app_catalog, "check_port_available_detailed", lambda *a, **kw: (True, None))
+    monkeypatch.setattr(app_catalog.time, "sleep", lambda seconds: None)
+    plan = sso_apps.plan_install(name, "nas.local") if sso else None
+    events = app_catalog.stream_deploy_catalog_app(
+        name, storage_root=str(tmp_path), replace_existing=replace, sso=plan, browser_host="nas.local"
+    )
+    return plan, _with_sso_after(events, plan), requests
+
+
+@pytest.mark.parametrize("percent", [80, 88])
+def test_closed_first_install_discards_uncommitted_client(tmp_path, monkeypatch, percent):
+    docker = _StatefulCatalogDocker()
+    plan, events, requests = _catalog_stream(tmp_path, monkeypatch, "grafana", docker=docker)
+    next(e for e in events if e["step"] == "create" and e["percent"] == percent)
+    assert sso_clients.get(plan.client_id)
+    events.close()
+    assert (("DELETE", "/containers/id-grafana?force=true&v=false") in requests) is (percent == 88)
+    assert "grafana" not in docker.created
+    assert sso_apps.record("grafana") is None and sso_clients.get(plan.client_id) is None
+    assert sso_apps.SECRET_NAME not in sso_apps.read_secrets(str(tmp_path / "grafana"))
+    retry, events, _ = _catalog_stream(tmp_path, monkeypatch, "grafana", docker=docker)
+    assert list(events)[-1]["step"] == "success"
+    rec = sso_apps.record("grafana")
+    assert rec["on"] and rec["client_id"] == retry.client_id and sso_clients.get(retry.client_id)
+
+
+def test_failed_first_install_start_deletes_container_and_allows_retry(tmp_path, monkeypatch):
+    docker = _StatefulCatalogDocker(fail_start=True)
+    plan, events, requests = _catalog_stream(tmp_path, monkeypatch, "grafana", docker=docker)
+    last = list(events)[-1]
+    assert last["step"] == "error" and "previous app is back" not in last["message"]
+    assert ("DELETE", "/containers/id-grafana?force=true&v=false") in requests
+    assert "grafana" not in docker.created
+    assert sso_apps.record("grafana") is None and sso_clients.get(plan.client_id) is None
+    assert sso_apps.SECRET_NAME not in sso_apps.read_secrets(str(tmp_path / "grafana"))
+    docker.fail_start = False
+    retry, events, _ = _catalog_stream(tmp_path, monkeypatch, "grafana", docker=docker)
+    assert list(events)[-1]["step"] == "success"
+    rec = sso_apps.record("grafana")
+    assert rec["on"] and rec["client_id"] == retry.client_id and sso_clients.get(retry.client_id)
+
+
+def test_unverified_fresh_install_over_retained_compose_commits_sso_state(tmp_path, monkeypatch):
+    folder = tmp_path / "grafana"
+    folder.mkdir(parents=True)
+    compose = folder / "docker-compose.yml"
+    compose.write_text("retained compose")
+
+    # SSO-on fresh install over retained compose with unverified start keeps valid credentials.
+    docker = _StatefulCatalogDocker(runs=False)
+    plan, events, _ = _catalog_stream(tmp_path, monkeypatch, "grafana", docker=docker)
+    last = list(events)[-1]
+    assert last["step"] == "success" and last["is_running"] is False
+    assert "grafana" in docker.created
+    rec = sso_apps.record("grafana")
+    client = sso_clients.get(plan.client_id)
+    secret = sso_apps.read_secrets(str(folder)).get(sso_apps.SECRET_NAME, "")
+    assert rec and rec["on"] and rec["client_id"] == plan.client_id and client is not None
+    assert sso_clients.secret_ok(client, secret)
+    assert f"GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET={secret}" in docker.created["grafana"]["Env"]
+    assert compose.read_text() == "retained compose"
+
+    # SSO-off fresh install over retained compose + orphaned apps.json revokes the old client.
+    first_id = plan.client_id
+    docker_off = _StatefulCatalogDocker(runs=False)
+    _, events, _ = _catalog_stream(tmp_path, monkeypatch, "grafana", docker=docker_off, sso=False)
+    last = list(events)[-1]
+    assert last["step"] == "success" and last["is_running"] is False
+    assert sso_apps.record("grafana") is None and sso_clients.get(first_id) is None
+    assert sso_apps.SECRET_NAME not in sso_apps.read_secrets(str(folder))
+    assert compose.read_text() == "retained compose"
+
+    # Failed publish during unverified SSO-on fresh install deletes the container and revokes client.
+    docker_fail = _StatefulCatalogDocker(runs=False)
+    with monkeypatch.context() as m:
+        m.setattr("backend.services.sso_install.put", lambda *a, **kw: (_ for _ in ()).throw(OSError("full")))
+        failed_plan, events, requests = _catalog_stream(tmp_path, monkeypatch, "grafana", docker=docker_fail)
+        last = list(events)[-1]
+    assert last["step"] == "error"
+    assert ("DELETE", "/containers/id-grafana?force=true&v=false") in requests
+    assert "grafana" not in docker_fail.created
+    assert sso_apps.record("grafana") is None and sso_clients.get(failed_plan.client_id) is None
+    assert sso_apps.SECRET_NAME not in sso_apps.read_secrets(str(folder))
+    assert compose.read_text() == "retained compose"
+
+
+@pytest.mark.parametrize("app_name", ["grafana", "gitea"])
+@pytest.mark.parametrize("fault", ["500", "unavailable"])
+def test_disconnect_client_preserves_active_client_when_docker_fails(tmp_path, monkeypatch, docker, app_name, fault):
+    from backend import docker_client
+
+    plan, events, _ = _catalog_stream(tmp_path, monkeypatch, app_name)
+    assert list(events)[-1]["step"] == "success"
+    rec = sso_apps.record(app_name)
+    client_id = rec["client_id"]
+    folder = str(tmp_path / app_name)
+    saved = sso_apps.read_secrets(folder)
+    docker.ran.clear()
+
+    def broken(method, path, *args, **kw):
+        if fault == "unavailable":
+            raise docker_client.DockerUnavailable(503, "socket unreachable", path)
+        return 500, {"message": "daemon error"}
+
+    monkeypatch.setattr("backend.docker_client.request", broken)
+    with pytest.raises(sso_apps.AppSsoError) as exc:
+        sso_apps.disconnect_client(client_id, "admin")
+    assert exc.value.code == "docker_unavailable" and exc.value.status == 503
+    tc = _tc()
+    r = tc.delete(f"/api/sso-provider/clients/{client_id}", headers=_admin(tc))
+    assert r.status_code == 503 and r.json()["error"] == "docker_unavailable"
+    assert sso_clients.get(client_id) is not None
+    assert sso_apps.record(app_name) == rec
+    assert sso_apps.read_secrets(folder) == saved
+    assert docker.ran == []
+
+    # Confirmed HTTP 404 still cleans up the orphaned client and saved secret.
+    monkeypatch.setattr("backend.docker_client.request", lambda method, path, *a, **kw: (404, {"message": "no such"}))
+    sso_apps.disconnect_client(client_id, "admin")
+    assert sso_clients.get(client_id) is None and sso_apps.record(app_name) is None
+    assert sso_apps.SECRET_NAME not in sso_apps.read_secrets(folder)
+
+
+@pytest.mark.parametrize("name", ["gitea", "forgejo"])
+def test_forge_reinstall_over_retained_data_updates_stale_oauth_source(tmp_path, monkeypatch, name):
+    import shutil
+    import subprocess
+    import sys
+
+    db_file = tmp_path / f"{name}_auth.json"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    cli = bin_dir / name
+    cli_lines = [
+        f"#!{sys.executable}",
+        "import json, os, sys",
+        f"db = {str(db_file)!r}",
+        "args = sys.argv[1:]",
+        "data = json.load(open(db)) if os.path.exists(db) else {'next': 2, 'sources': [{'id': 1, 'name': 'my-kiboto', 'key': 'other', 'secret': 'other', 'discovery': ''}]}",
+        "def save(): json.dump(data, open(db, 'w'))",
+        "def flag(k): return args[args.index(k) + 1] if k in args else ''",
+        "if args[:3] in (['admin', 'user', 'list'], ['admin', 'user', 'create']): sys.exit(0)",
+        "if args[:3] == ['admin', 'auth', 'list']:",
+        "    print('ID\tName\tType\tEnabled')",
+        "    for s in data['sources']: print(s['id'], s['name'], 'OAuth2', 'true', sep='\t')",
+        "    sys.exit(0)",
+        "if args[:3] == ['admin', 'auth', 'add-oauth']:",
+        "    nm = flag('--name')",
+        "    if any(s['name'] == nm for s in data['sources']): sys.exit(1)",
+        "    data['sources'].append({'id': data['next'], 'name': nm, 'key': flag('--key'), 'secret': flag('--secret'), 'discovery': flag('--auto-discover-url')})",
+        "    data['next'] += 1",
+        "    save(); sys.exit(0)",
+        "if args[:3] == ['admin', 'auth', 'update-oauth']:",
+        "    sid = int(flag('--id'))",
+        "    for s in data['sources']:",
+        "        if s['id'] == sid:",
+        "            s.update(key=flag('--key'), secret=flag('--secret'), discovery=flag('--auto-discover-url'))",
+        "            save(); sys.exit(0)",
+        "    sys.exit(1)",
+        "if args[:3] == ['admin', 'auth', 'delete']:",
+        "    sid = int(flag('--id'))",
+        "    data['sources'] = [s for s in data['sources'] if s['id'] != sid]",
+        "    save(); sys.exit(0)",
+        "sys.exit(1)",
+    ]
+    cli.write_text("\n".join(cli_lines) + "\n")
+    cli.chmod(0o755)
+
+    def run_cli(container, cmd, user="", timeout=300.0, env=None):
+        step_env = {**os.environ, "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}"}
+        for item in env or []:
+            k, _, v = item.partition("=")
+            step_env[k] = v
+        proc = subprocess.run(cmd, env=step_env, capture_output=True, text=True, timeout=10)
+        return proc.returncode, proc.stdout + proc.stderr
+
+    monkeypatch.setattr(app_after_start, "exec_in", run_cli)
+    docker = _StatefulCatalogDocker()
+    first, events, _ = _catalog_stream(tmp_path, monkeypatch, name, docker=docker)
+    assert list(events)[-1]["step"] == "success"
+    folder = str(tmp_path / name)
+    first_secret = sso_apps.read_secrets(folder)[sso_apps.SECRET_NAME]
+    sources = json.loads(db_file.read_text())["sources"]
+    assert [s["name"] for s in sources] == ["my-kiboto", "kiboto"]
+    assert sources[0]["key"] == "other" and sources[1]["id"] == 2
+    assert sources[1]["key"] == first.client_id and sources[1]["secret"] == first_secret
+
+    # Remove container keeping data: app_removed revokes client and clears saved SSO secret.
+    docker.created.pop(name, None)
+    assert sso_apps.app_removed(name, "admin") is True
+    assert sso_clients.get(first.client_id) is None and sso_apps.record(name) is None
+    after_remove = sso_apps.read_secrets(folder)
+    assert sso_apps.SECRET_NAME not in after_remove and "admin_password" in after_remove
+
+    # Reinstall over retained data: existing kiboto source must be updated to new credentials.
+    second, events, _ = _catalog_stream(tmp_path, monkeypatch, name, docker=docker)
+    assert list(events)[-1]["step"] == "success"
+    rec = sso_apps.record(name)
+    second_secret = sso_apps.read_secrets(folder)[sso_apps.SECRET_NAME]
+    assert rec and rec["on"] and rec["unfinished"] == [] and rec["client_id"] == second.client_id != first.client_id
+    sources = json.loads(db_file.read_text())["sources"]
+    assert [s["name"] for s in sources] == ["my-kiboto", "kiboto"]
+    assert sources[0]["key"] == "other" and sources[1]["id"] == 2
+    assert sources[1]["key"] == second.client_id and sources[1]["secret"] == second_secret
+    assert sso_clients.secret_ok(sso_clients.get(second.client_id), second_secret)
+
+    # A symlinked secrets file does not prevent app_removed from revoking the client.
+    secrets_path = os.path.join(folder, sso_apps.SECRETS_FILE)
+    outside = tmp_path / f"outside_{name}.json"
+    outside.write_text("{}")
+    os.unlink(secrets_path)
+    os.symlink(outside, secrets_path)
+    assert sso_apps.app_removed(name, "admin") is True
+    assert sso_clients.get(second.client_id) is None and sso_apps.record(name) is None
+
+    # Removing container and data together handles an absent app_dir safely.
+    os.unlink(secrets_path)
+    docker.created.pop(name, None)
+    third, events, _ = _catalog_stream(tmp_path, monkeypatch, name, docker=docker)
+    assert list(events)[-1]["step"] == "success"
+    shutil.rmtree(folder)
+    assert sso_apps.app_removed(name, "admin") is True
+    assert sso_clients.get(third.client_id) is None and not os.path.exists(folder)
+
+
+def test_revoked_candidate_rolls_back_files_and_running_app(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from backend.api.sso_provider import sso_provider_client_remove
+
+    first, events, _ = _catalog_stream(tmp_path, monkeypatch, "grafana")
+    assert list(events)[-1]["step"] == "success"
+    old = sso_apps.record("grafana")
+    folder = tmp_path / "grafana"
+    saved = sso_apps.read_secrets(str(folder))
+    compose = folder / "docker-compose.yml"
+    compose.write_text("working compose")
+    plan, events, requests = _catalog_stream(tmp_path, monkeypatch, "grafana", replace=True)
+    next(e for e in events if e["step"] == "create" and e["percent"] == 88)
+    admin = SimpleNamespace(user_id="admin", username="admin")
+    assert sso_provider_client_remove(plan.client_id, admin) == {"ok": True}
+    assert sso_clients.get(plan.client_id) is None
+    assert list(events)[-1]["step"] == "error"
+    assert sso_apps.record("grafana") == old and sso_clients.get(first.client_id)
+    assert sso_apps.read_secrets(str(folder)) == saved and compose.read_text() == "working compose"
+    assert ("POST", "/containers/grafana.replaced/rename?name=grafana") in requests
+    assert ("POST", "/containers/grafana/start") in requests
+    assert ("DELETE", "/containers/grafana.replaced?v=false") not in requests
+
+
+@pytest.mark.parametrize("name", ["gitea", "forgejo"])
+def test_forge_replacement_requires_disconnect_before_rotating_client(tmp_path, monkeypatch, docker, name):
+    first, events, _ = _catalog_stream(tmp_path, monkeypatch, name)
+    assert list(events)[-1]["step"] == "success"
+    folder = str(tmp_path / name)
+    saved = sso_apps.read_secrets(folder)
+    assert any(f"KB_ID={first.client_id}" in step.get("Env", []) for step in docker.ran)
+    _, events, requests = _catalog_stream(tmp_path, monkeypatch, name, replace=True)
+    result = list(events)[-1]
+    assert result["step"] == "error" and "Turn off Sign in with Kiboto" in result["message"]
+    assert not [path for method, path in requests if method == "POST" and path.startswith("/containers/")]
+    assert sso_apps.read_secrets(folder) == saved and sso_apps.record(name)["client_id"] == first.client_id
+    assert [c["client_id"] for c in sso_clients.all_clients()] == [first.client_id]
+
+
+def test_failed_forge_disconnect_preserves_client_and_blocks_replacement(tmp_path, monkeypatch, docker):
+    first, events, _ = _catalog_stream(tmp_path, monkeypatch, "gitea")
+    assert list(events)[-1]["step"] == "success"
+    monkeypatch.setattr(sso_apps, "_inspect", lambda name: {"Config": {}, "HostConfig": {}})
+    with monkeypatch.context() as m:
+        m.setattr(app_after_start, "exec_in", lambda *a, **kw: (1, "could not remove source"))
+        with pytest.raises(sso_apps.AppSsoError):
+            sso_apps.turn_off("gitea")
+    assert sso_apps.record("gitea")["client_id"] == first.client_id and sso_clients.get(first.client_id)
+    _, events, _ = _catalog_stream(tmp_path, monkeypatch, "gitea", replace=True)
+    assert list(events)[-1]["step"] == "error"
+    sso_apps.turn_off("gitea")
+    assert sso_clients.get(first.client_id) is None
+    replacement, events, _ = _catalog_stream(tmp_path, monkeypatch, "gitea", replace=True)
+    assert list(events)[-1]["step"] == "success"
+    assert sso_apps.record("gitea")["client_id"] == replacement.client_id
+
+
+def test_revoked_forge_client_can_still_be_disconnected(tmp_path, monkeypatch, docker):
+    plan, events, _ = _catalog_stream(tmp_path, monkeypatch, "forgejo")
+    assert list(events)[-1]["step"] == "success"
+    sso_clients.remove(plan.client_id)
+    monkeypatch.setattr(sso_apps, "_inspect", lambda name: {"Config": {}, "HostConfig": {}})
+    docker.ran.clear()
+    sso_apps.turn_off("forgejo")
+    assert len(docker.ran) == 1 and "auth delete" in docker.ran[0]["Cmd"][-1] and "Env" not in docker.ran[0]
+    assert sso_apps.record("forgejo") is None
+
+
+def test_close_propagates_to_retained_install_stream(tmp_path, monkeypatch):
+    from backend.api.catalog import _with_sso_after
+    from tests.test_m3_immich_stack import FakeDocker
+
+    monkeypatch.setattr(app_catalog, "_docker_request", FakeDocker())
+    monkeypatch.setattr(app_catalog, "check_port_available_detailed", lambda *a, **kw: (True, None))
+    plan = sso_apps.plan_install("grafana", "nas.local")
+    stream = app_catalog.stream_deploy_catalog_app("grafana", storage_root=str(tmp_path), sso=plan)
+    events = _with_sso_after(stream, plan)
+    next(e for e in events if e["step"] == "create")
+    events.close()
+    assert sso_clients.get(plan.client_id) is None and list(stream) == []
+
+
+def test_revoked_command_does_not_retry_after_sleep(tmp_path, monkeypatch, docker):
+    plan, _, _, saved, folder = _install(tmp_path, "gitea", "gitea", 3000)
+    app_catalog._save_stack_secrets(folder, saved)
+    attempts = []
+
+    def execute(*args, env=None):
+        if any(v.startswith("KB_SECRET=") for v in env or []):
+            attempts.append(True)
+            return 1, "not ready"
+        return 0, ""
+
+    monkeypatch.setattr(app_after_start, "exec_in", execute)
+    monkeypatch.setattr(sso_apps, "_pause", lambda seconds: sso_apps.app_removed("gitea"))
+    list(sso_apps.after_install(plan, True))
+    assert len(attempts) == 1
+    assert sso_apps.record("gitea") is None and sso_clients.get(plan.client_id) is None
 
 
 def test_forge_installs_make_their_own_admin_and_pass_the_secret_in_env(tmp_path, docker):
@@ -355,7 +825,7 @@ def test_forge_installs_make_their_own_admin_and_pass_the_secret_in_env(tmp_path
     secrets_map["admin_password"] = "AdminPw-1"
     with open(os.path.join(app_dir, ".kiboto-secrets.json"), "w") as f:
         json.dump(secrets_map, f)
-    events, _ = _drain(sso_apps.after_install("gitea", True))
+    events, _ = _drain(sso_apps.after_install(plan, True))
     secret = secrets_map[sso_apps.SECRET_NAME]
     cmds = [json.dumps(b["Cmd"]) for b in docker.ran]
     assert len(docker.ran) == 3 and all(b.get("User") == "git" for b in docker.ran)
@@ -367,17 +837,17 @@ def test_forge_installs_make_their_own_admin_and_pass_the_secret_in_env(tmp_path
 
 
 def test_nextcloud_trusts_kiboto_ca_only_for_the_local_issuer(tmp_path, docker, monkeypatch):
-    _install(tmp_path, "nextcloud", "nextcloud", 8443)
-    _drain(sso_apps.after_install("nextcloud", True))
+    plan, *_ = _install(tmp_path, "nextcloud", "nextcloud", 8443)
+    _drain(sso_apps.after_install(plan, True))
     labels = [json.dumps(b["Cmd"]) for b in docker.ran]
     assert any("security:certificates:import" in c for c in labels)
     assert all(b.get("User") == "abc" for b in docker.ran)
     tailnet = "https://nas.t.ts.net/sso"
     monkeypatch.setattr(op, "available", lambda: {"tailnet": tailnet})
     docker.ran.clear()
-    _, app, more, _, _ = _install(tmp_path, "nextcloud", "nextcloud2", 8444)
+    plan, app, more, _, _ = _install(tmp_path, "nextcloud", "nextcloud2", 8444)
     assert more["hosts"] == [] and more["binds"] == [] and "SSL_CERT_FILE" not in app["env"]
-    _drain(sso_apps.after_install("nextcloud2", True))
+    _drain(sso_apps.after_install(plan, True))
     assert not any("security:certificates:import" in json.dumps(b["Cmd"]) for b in docker.ran)
 
 
@@ -385,8 +855,8 @@ def test_unfinished_steps_are_kept_and_tried_again(tmp_path, monkeypatch):
     docker = FakeDocker(out='{"installed":false}')
     monkeypatch.setattr("backend.services.docker_client.request", docker.request)
     monkeypatch.setattr("backend.services.docker_client.raw_request", docker.raw_request)
-    _install(tmp_path, "nextcloud", "nextcloud", 8443)
-    events, _ = _drain(sso_apps.after_install("nextcloud", True))
+    plan, *_ = _install(tmp_path, "nextcloud", "nextcloud", 8443)
+    events, _ = _drain(sso_apps.after_install(plan, True))
     assert events[-1]["sso"]["unfinished"]
     assert sso_apps.state("nextcloud")["unfinished"]
     docker.out = '{"installed":true}'
@@ -420,6 +890,13 @@ class FakeContainers:
     def inspect(self, name):
         return json.loads(json.dumps(self.info)) if name == self.name else {}
 
+    def request(self, method, path, body=None, timeout=15.0, headers=None):
+        if method == "GET" and path.startswith("/containers/") and path.endswith("/json"):
+            name = urllib.parse.unquote(path[len("/containers/") : -len("/json")])
+            info = self.inspect(name)
+            return (200, info) if info else (404, {})
+        return 404, {}
+
     def recreate(self, cid, env=None, binds=None, extra_hosts=None, **kw):
         if self.fail:
             raise RuntimeError("did not start")
@@ -441,7 +918,7 @@ def grafana(monkeypatch, tmp_path):
         "PATH=/usr/bin",
     ]
     fake = FakeContainers("grafana", "grafana/grafana-oss:latest", env, [f"{folder}/data:/var/lib/grafana"])
-    monkeypatch.setattr("backend.services.compose_synthesizer.fetch_container_raw_inspect", fake.inspect)
+    monkeypatch.setattr("backend.docker_client.request", fake.request)
     monkeypatch.setattr(container_mutator, "recreate_container", fake.recreate)
     return fake
 
@@ -653,14 +1130,14 @@ def test_the_install_route_asks_for_it_only_for_administrators(monkeypatch):
     assert catalog._sso_plan("jellyfin", req, admin) is None
     plan = sso_apps.Plan(lambda *a: {})
     seen = []
-    monkeypatch.setattr(sso_apps, "after_install", lambda name, ok: iter(seen.append((name, ok)) or []))
+    monkeypatch.setattr(sso_apps, "after_install", lambda hook, ok: iter(seen.append((hook, ok)) or []))
     events = [{"step": "x"}, {"step": "success", "done": True, "container_name": "g"}]
     assert list(catalog._with_sso_after(iter(events), None)) == events
     assert list(catalog._with_sso_after(iter(events), plan)) == events and seen == []
     plan.name = "g"
     list(catalog._with_sso_after(iter(events), plan))
     list(catalog._with_sso_after(iter([{"step": "error", "done": True}]), plan))
-    assert seen == [("g", True), ("g", False)]
+    assert seen == [(plan, True), (plan, False)]
 
 
 def test_recreate_can_set_extra_hosts():
