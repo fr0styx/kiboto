@@ -65,13 +65,13 @@ def test_zettos_is_found_in_mounts_or_the_kernel_command_line(clean_env, where, 
     assert StoragePlatformDetector.detect() == PlatformType.ZETTOS
 
 
-@pytest.mark.parametrize("pool", ["1", "data"])
+@pytest.mark.parametrize("target", ["/zettos/pool", "/zettos/pool/1", "/zettos/pool/data"])
 @pytest.mark.parametrize("source, fs", [("/dev/md3", "btrfs"), ("tank", "zfs"), ("tank/home", "zfs")])
-def test_zettos_host_pool_mount_without_visible_pool_directory(clean_env, monkeypatch, pool, source, fs):
+def test_zettos_host_pool_mount_without_visible_pool_directory(clean_env, monkeypatch, target, source, fs):
     from backend.hardware.pal import detect
 
     monkeypatch.setattr(detect, "_ZETTOS_POOL_ROOTS", ())
-    (clean_env / "1/mounts").write_text(f"{source} /zettos/pool/{pool} {fs} rw 0 0\n")
+    (clean_env / "1/mounts").write_text(f"{source} {target} {fs} rw 0 0\n")
     assert StoragePlatformDetector.detect() == PlatformType.ZETTOS
 
 
@@ -87,6 +87,9 @@ def test_zettos_share_configuration_keeps_observer_mode(clean_env, monkeypatch, 
     [
         "",
         "incomplete /zettos",
+        "/dev/md3 /zettos/pool btrfs rw,bind 0 0",
+        "tmpfs /zettos/pool tmpfs rw 0 0",
+        "none /zettos/pool zfs rw 0 0",
         "/dev/md3 /zettos/pool/1 btrfs rw,bind 0 0",
         "/dev/md3 /zettos/pool/1/backup btrfs rw 0 0",
         "/dev/md3 /mnt/zettos/pool/1 btrfs rw 0 0",

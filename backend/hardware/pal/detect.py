@@ -77,8 +77,8 @@ def _zettos_mount(line: str) -> bool:
     opts = options.split(",")
     if "bind" in opts or "rbind" in opts:
         return False
-    # The host may mount only the individual pools, with no /zettos bind in Companion.
-    if target == "/zettos" or re.fullmatch(r"/zettos/pool/[^/]+", target):
+    # The host may mount the pool root or individual pools, with no /zettos bind in Companion.
+    if target in ("/zettos", "/zettos/pool") or re.fullmatch(r"/zettos/pool/[^/]+", target):
         if fs == "zfs":
             return source != "none" and not source.startswith("/")
         return source.startswith("/dev/") and fs not in ("none", "tmpfs", "overlay")
