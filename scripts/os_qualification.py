@@ -40,6 +40,8 @@ def gaps(report, candidate):
         problems.append("idle duration")
     if values.get("restarted") is not False or type(values.get("viewers")) is not int or values.get("viewers") != 0:
         problems.append("idle interrupted")
+    if values.get("viewers_observed") is not True:
+        problems.append("connection counters")
     if values.get("spawns_counted") is not True:
         problems.append("process counter")
     for name, limit in LIMITS.items():

@@ -8,7 +8,7 @@ from scripts import hardware_spindown as spin
 
 @pytest.mark.parametrize("viewers", [0, 1])
 def test_runner_requires_idle_samples(tmp_path, monkeypatch, viewers):
-    values = {"viewers": viewers, "idle-cpu": 0.0}
+    values = {"viewers_observed": True, "viewers": viewers, "idle-cpu": 0.0}
     monkeypatch.setattr(budgets, "measure", lambda *a, **k: values)
     args = ["--strict", "idle-cpu", "--only", "idle-cpu", "--results", str(tmp_path)]
     assert budgets.main(args) == 0

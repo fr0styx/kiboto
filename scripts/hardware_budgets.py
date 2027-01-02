@@ -41,6 +41,7 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -128,8 +129,23 @@ def counted_spawns(url=None, token=None, fetch=None):
             text = fetch(url, token)
     except (OSError, ValueError):
         return None
-    values = [line.rsplit(" ", 1)[1] for line in text.splitlines() if line.startswith("kiboto_process_spawns_total{")]
-    return sum(int(float(v)) for v in values) if values else None
+    values = {}
+    for line in text.splitlines():
+        if line.startswith("kiboto_process_spawns_total"):
+            match = re.fullmatch(r'kiboto_process_spawns_total\{caller="([^"]+)"\}\s+([0-9]{1,20})(?:\.0+)?', line)
+            if not match or match[1] in values:
+                return None
+            values[match[1]] = int(match[2])
+    return values or None
+
+
+def _spawn_delta(before, after):
+    """A growing series can hide another caller disappearing or resetting."""
+    if not isinstance(before, dict) or not isinstance(after, dict) or not before:
+        return None
+    if any(after.get(caller, -1) < count for caller, count in before.items()):
+        return None
+    return sum(after.values()) - sum(before.values())
 
 
 def started(pid, proc=HOST_PROC):
@@ -236,18 +252,53 @@ def chat_server_mb(procs, proc=HOST_PROC, servers=None):
     return round(total, 1)
 
 
+_TCP_HEADER = "sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode"
+
+
+def _endpoint(text, width):
+    address, _, port = text.partition(":")
+    if len(address) != width or not re.fullmatch("[a-fA-F0-9]{4}", port):
+        raise ValueError("invalid TCP endpoint")
+    ip = _address(address)
+    if ip is None:
+        raise ValueError("invalid TCP address")
+    return ip, int(port, 16)
+
+
 def _established(net, port):
-    """(remote address, socket inode) of the established connections to `port` in /proc/.../net."""
-    for name in ("tcp", "tcp6"):
-        for line in _read(os.path.join(net, name)).splitlines()[1:]:
+    """Validate every row, even listeners and unrelated ports, before trusting a zero count."""
+    for name, width in (("tcp", 8), ("tcp6", 32)):
+        lines = _read(os.path.join(net, name)).splitlines()
+        if not lines or " ".join(lines[0].replace("remote_address", "rem_address").split()) != _TCP_HEADER:
+            raise ValueError("unreadable TCP table")
+        for line in lines[1:]:
             parts = line.split()
-            if len(parts) > 3 and parts[3] == "01" and int(parts[1].rsplit(":", 1)[1], 16) == port:
-                remote = _address(parts[2].rsplit(":", 1)[0])
-                if remote is not None:
-                    yield remote, parts[9] if len(parts) > 9 else None
+            # Kernel rows combine the two queue fields and the two timer fields.
+            if (
+                len(parts) < 10
+                or not re.fullmatch(r"[0-9]+:", parts[0])
+                or not re.fullmatch(r"0[1-9A-Da-d]", parts[3])
+                or not re.fullmatch(r"[a-fA-F0-9]{8}:[a-fA-F0-9]{8}", parts[4])
+                or not re.fullmatch(r"[a-fA-F0-9]{2}:[a-fA-F0-9]{8}", parts[5])
+                or not re.fullmatch(r"[a-fA-F0-9]{8}", parts[6])
+                or not all(n.isdecimal() for n in parts[7:10])
+            ):
+                raise ValueError("invalid TCP row")
+            _, local_port = _endpoint(parts[1], width)
+            remote, _ = _endpoint(parts[2], width)
+            if parts[3] == "01" and local_port == port:
+                yield remote, parts[9]
 
 
 def viewers(pid, proc=HOST_PROC, port=APP_PORT, published=PUBLISHED_PORT):
+    """Unknown if either namespace or either address family could not be inspected."""
+    try:
+        return _viewer_count(pid, proc, port, published)
+    except ValueError:
+        return None
+
+
+def _viewer_count(pid, proc, port, published):
     """Open connections to the app's web port from another machine. Seen from the app's own
     network namespace, a connection from loopback or from one of the machine's own addresses
     (Docker's port proxy, a bridge gateway: a program on the machine itself, like a probe or a
@@ -360,7 +411,9 @@ def measure(
                     born.add(key)
             last[key] = now
         sample += 1
-        seen = max(seen, viewers(pid, proc))
+        if seen is not None:
+            current_viewers = viewers(pid, proc)
+            seen = None if current_viewers is None else max(seen, current_viewers)
         left = end - clock()
         if left <= 0:
             break
@@ -371,25 +424,26 @@ def measure(
     # a deploy or a crash during the soak: the backend measured at the end isn't the one at the start
     restarted = started(pid, proc) != root_start
     spawned_after = spawn_count() if spawned_before is not None else None
-    counted = spawned_after is not None and spawned_after >= spawned_before
-    spawned = (spawned_after - spawned_before) if counted else len(born)
+    delta = _spawn_delta(spawned_before, spawned_after)
+    spawned = delta if delta is not None else len(born)
     return {
         "duration_seconds": elapsed,
         "restarted": restarted,
         "viewers": seen,
+        "viewers_observed": seen is not None,
         "processes": len(last),
         "backend_sampled": observed and sample >= 2 and not restarted,
         "idle-cpu": round(100 * ticks / hz / elapsed, 2),
         "wakeups": round(woke / elapsed * 60),
         "spawns": round(spawned / elapsed * 60, 1),
-        "spawns_counted": counted,
+        "spawns_counted": delta is not None,
         "backend-memory": round(rss_mb(pid, proc), 1),
         "ai-memory": chat_server_mb(processes(proc), proc, servers),
         "ai_scope": "machine" if servers is None else "named",
     }
 
 
-def skip_reason(values, name):
+def skip_reason(values, name, budgets=BUDGETS):
     """Why a budget can't be judged this time, or None."""
     if values.get("restarted") and name in BACKEND_BUDGETS:
         return "the backend restarted during the soak"
@@ -397,15 +451,21 @@ def skip_reason(values, name):
         return "the backend process counters were unavailable"
     if name == "backend-memory" and not values.get(name):
         return "the backend memory counter was unavailable"
-    if values.get("viewers") and name in IDLE_BUDGETS:
-        return "someone was using the app"
+    if name in IDLE_BUDGETS:
+        if values.get("viewers"):
+            return "someone was using the app"
+        if values.get("viewers_observed") is not True or type(values.get("viewers")) is not int:
+            return "connection counters were unavailable"
+    # Polling undercounts short-lived processes. It can prove an overrun, never a pass.
+    if name == "spawns" and values.get("spawns_counted") is not True and values.get(name, 0) <= budgets[name]:
+        return "the backend spawn counter was unavailable"
     return None
 
 
 def verdicts(values, budgets=BUDGETS):
     """True/False per budget; None (skipped) when it can't be judged (skip_reason)."""
     return {
-        name: (None if skip_reason(values, name) else values[name] <= limit)
+        name: (None if skip_reason(values, name, budgets) else values[name] <= limit)
         for name, limit in budgets.items()
         if name in values
     }
@@ -439,7 +499,7 @@ def main(argv=None):
     ok = verdicts(values, budgets)
     for name in budgets:
         if ok.get(name) is None:
-            print(f"SKIP {name} ({skip_reason(values, name)})")
+            print(f"SKIP {name} ({skip_reason(values, name, budgets)})")
             continue
         print(
             f"{'PASS' if ok.get(name) else 'FAIL'} {name}"
