@@ -33,17 +33,29 @@ def test_replay_recordings():
         assert trains.replay_truenas(folder)
 
 
+def _unraid_recording(root):
+    files = root / "unraid" / "7.4.0" / "emhttp"
+    files.mkdir(parents=True)
+    (files / "var.ini").write_text('version="7.4.0"\nmdState="STARTED"\n')
+    (files / "disks.ini").write_text('["disk1"]\ndevice="sda"\ntype="Data"\n')
+    (files / "shares.ini").write_text('["share_1"]\nname="share_1"\n')
+    return files
+
+
 def test_strict_qualification_requires_real_parser_outputs(tmp_path, monkeypatch):
     monkeypatch.setattr(trains, "ROOT", tmp_path)
     monkeypatch.setattr(
         trains, "_get", lambda url: [{"version": "7.4.0"}] if url == trains.UNRAID_FEED else [{"name": "TS-27.0.1"}]
     )
-    unraid = tmp_path / "unraid" / "7.4.0" / "emhttp"
-    unraid.mkdir(parents=True)
-    for name in ("var.ini", "disks.ini", "shares.ini"):
-        (unraid / name).write_text('version="7.4.0"' if name == "var.ini" else "sample")
+    unraid = _unraid_recording(tmp_path)
     folder = Path(capture.capture_truenas("https://example.org", "test", str(tmp_path / "truenas"), get=_answers))
     assert trains.main(["--require-truenas"]) == 0
+    for name in ("disks.ini", "shares.ini"):
+        path = unraid / name
+        saved = path.read_text()
+        path.write_text("sample")
+        assert trains.main(["--require-truenas"]) == 1
+        path.write_text(saved)
     for name in capture.TRUENAS_PATHS:
         path = folder / name
         saved = path.read_text()
@@ -237,13 +249,63 @@ def test_linked_capture_files_do_not_count(tmp_path, monkeypatch, name):
     assert not trains.recorded("truenas")
 
 
+@pytest.mark.parametrize(
+    ("filename", "text"),
+    [
+        ("disks.ini", ""),
+        ("disks.ini", "['disk1']\ndevice=''"),
+        ("disks.ini", '["disk1"]\ndevice=\n  sda'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\n  unexpected'),
+        ("shares.ini", "['share_1']\nname=''"),
+        ("disks.ini", """["disk1"]\ndevice="sda"\ntype="Data"\n  device=''"""),
+        ("disks.ini", '["disk1"] trailing\ndevice="sda"'),
+        ("disks.ini", '["disk1"]\f# trailing\ndevice="sda"'),
+        ("disks.ini", '["disk1"]\u2028# trailing\ndevice="sda"'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\ntype=Data\n  ignored'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\ntemp="²"'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\nnumReads="²"'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\nfsFree="²"'),
+        ("shares.ini", '["share_1"]\nname="share_1"\nfree="²"\nused="1"'),
+        ("shares.ini", '["share_1"]\nname="share_1"\nfloor="²"'),
+        ("disks.ini", '["disk1"]\ndevice="sda"\ntype="Data"\nfsSize="1"\nfsUsed="' + "9" * 310 + '"'),
+        ("var.ini", 'version="7.4.0"\nmdState="STARTED"\nmdResyncSize=1\nmdResyncPos=' + "9" * 310),
+        ("var.ini", 'version="7.4.0"\nmdState="STARTED"\nmdResyncPos=1\nmdResyncSize=' + "9" * 310),
+        ("var.ini", 'version="7.4.0"\nmdState="STARTED"\nmdResyncPos=-' + "9" * 310 + "\nmdResyncSize=1"),
+        ("var.ini", 'version="7.4.0"'),
+        ("var.ini", 'version="7.4.0"\nmdState=" "'),
+        ("disks.ini", "sample"),
+        ("disks.ini", 'device="sda"'),
+        ("disks.ini", '["disk1"]\ndevice=" "'),
+        ("disks.ini", '[DEFAULT]\ndevice="sda"\n["disk1"]'),
+        ("disks.ini", '["disk1"]\ndevice:"sda"'),
+        ("shares.ini", ""),
+        ("shares.ini", "sample"),
+        ("shares.ini", 'name="share_1"'),
+        ("shares.ini", '["share_1"]\nname=""'),
+        ("shares.ini", '["share_1"]\nname="share_2"'),
+        ("shares.ini", '["share_1"]\nname="share_1\f"'),
+        ("shares.ini", '["share_1"]\nname="share_1 "'),
+        ("shares.ini", '["share_1"]\nname="share_1\x00"'),
+        ("shares.ini", '["share_1"]\nplaceholder="yes"'),
+    ],
+)
+def test_unraid_needs_disk_and_share_evidence(tmp_path, monkeypatch, filename, text):
+    monkeypatch.setattr(trains, "ROOT", tmp_path)
+    files = _unraid_recording(tmp_path)
+    (files / filename).write_text(text)
+    assert not trains.recorded("unraid")
+
+
+def test_checked_in_unraid_recordings_qualify():
+    recordings = (trains.ROOT / "unraid").glob("*/emhttp")
+    expected = {trains.line(path.parent.name) for path in recordings}
+    assert expected and trains.recorded("unraid") == expected
+
+
 def test_unraid_version_and_files_belong_to_the_recording(tmp_path, monkeypatch):
     monkeypatch.setattr(trains, "ROOT", tmp_path)
     root = tmp_path / "unraid"
-    files = root / "7.4.0" / "emhttp"
-    files.mkdir(parents=True)
-    for name in ("var.ini", "disks.ini", "shares.ini"):
-        (files / name).write_text('version="7.4.0"' if name == "var.ini" else "sample")
+    files = _unraid_recording(tmp_path)
     shutil.copytree(files, root / "7.5.0" / "emhttp")
     assert trains.recorded("unraid") == {"7.4"}
     original = (files / "shares.ini").rename(tmp_path / "shares.ini")
