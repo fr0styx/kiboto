@@ -1631,6 +1631,9 @@ def _deploy_companions(
             return
         st_old, old = _docker_request("GET", f"/containers/{cname}/json")
         if st_old == 200:
+            if product.is_headscale(old.get("Name") or cname, (old.get("Config") or {}).get("Labels")):
+                yield _err("The Headscale server cannot be used as an app companion.", "Reserved container")
+                return
             if not replace_existing:
                 if not old.get("State", {}).get("Running"):
                     _docker_request("POST", f"/containers/{cname}/start")
@@ -1773,6 +1776,9 @@ def _err(message: str, error: str) -> dict[str, Any]:
 def _set_aside(service_name: str, old_c: dict[str, Any]) -> dict[str, Any] | None:
     """Stops the app that is being replaced and renames it: its name and ports are free for the new
     one, and it can come back. None when Docker would not rename it (it is then started again)."""
+    labels = (old_c.get("Config") or {}).get("Labels")
+    if product.is_headscale(service_name) or product.is_headscale(old_c.get("Name") or "", labels):
+        return None
     aside = service_name + ASIDE_SUFFIX
     st, _ = _docker_request("GET", f"/containers/{aside}/json")
     if st != 404:
@@ -1992,6 +1998,10 @@ def _app_to_deploy(
     return app, None
 
 
+def _deployment_name(requested: str | None, default: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9_.-]+", "_", (requested or "").strip() or default)
+
+
 def _deploy_steps(
     app_id: str,
     host_port: int | None = None,
@@ -2019,10 +2029,10 @@ def _deploy_steps(
         return
 
     port = host_port or int(app.get("default_port", 8080))
-    service_name = app.get("app_slug") or app_id
-    if container_name and container_name.strip():
-        service_name = container_name.strip()
-    service_name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", service_name)
+    service_name = _deployment_name(container_name, app.get("app_slug") or app_id)
+    if product.is_headscale(service_name):
+        yield _err("This name is reserved for the Headscale server.", "Reserved name")
+        return
     storage_slug = service_name
     image_name = app.get("image") or ""
 

@@ -607,6 +607,20 @@ def _no_check(_bodies: list[dict[str, Any]]) -> None:
     """No check of the containers' folders (an administrator's own change, Kiboto's own)."""
 
 
+def _check_recreation(cid: str, orig_name: str, target_name: str, labels: object) -> None:
+    """Keep Kiboto's own containers under their respective lifecycle controls."""
+    self_hostname = runtime.own_container_hostname()
+    if (self_hostname and cid.startswith(self_hostname)) or legacy_names.is_app_container(orig_name):
+        raise ValueError(
+            "Cannot recreate the active Kiboto container from within the app. "
+            "Container modifications must be configured in Docker Compose or your host template."
+        )
+    if product.is_part(orig_name):
+        raise ValueError(product.PART_OF_KIBOTO)
+    if product.is_headscale(orig_name, labels) or product.is_headscale(target_name):
+        raise ValueError("Manage the Headscale server in remote access settings.")
+
+
 def recreate_container(
     cid: str,
     name: str | None = None,
@@ -646,16 +660,8 @@ def recreate_container(
     # a one-shot container may end with exit code 0; one that was running must keep running
     was_running = bool((inspect_data.get("State") or {}).get("Running"))
 
-    self_hostname = runtime.own_container_hostname()
-    if (self_hostname and cid.startswith(self_hostname)) or legacy_names.is_app_container(orig_name):
-        raise ValueError(
-            "Cannot recreate the active Kiboto container from within the app. "
-            "Container modifications must be configured in Docker Compose or your host template."
-        )
-    if product.is_part(orig_name):
-        raise ValueError(product.PART_OF_KIBOTO)
-
     target_name = name.strip().lstrip("/") if (name and name.strip()) else orig_name
+    _check_recreation(cid, orig_name, target_name, config.get("Labels"))
     target_image = image.strip() if (image and image.strip()) else config.get("Image", "")
 
     if pull_image and target_image:

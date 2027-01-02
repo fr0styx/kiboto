@@ -51,7 +51,7 @@ _KEY = re.compile(r"^(etc|tls|lib)/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _VERSION = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 _MODES = {"etc": 0o640, "tls": 0o640, "lib": 0o660}
 
-# one copy, restore or upgrade at a time (headscale_upgrade holds it while it swaps the containers)
+# Serialize copies, restores and server lifecycle changes, including the entire pinned upgrade.
 LOCK = threading.Lock()
 
 
@@ -85,16 +85,19 @@ def _obj(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def container_info() -> dict[str, Any]:
+def container_info(*, require_state: bool = False) -> dict[str, Any]:
     """{exists, running, version} of the server's container (version from the label Kiboto gave it)."""
     st, info = docker("GET", f"/containers/{CONTAINER}/json")
+    running = _obj(_obj(info).get("State")).get("Running")
+    if require_state and (st != 200 or not isinstance(running, bool)):
+        raise CopyError("Kiboto could not verify whether the server is running.")
     if st != 200 or not isinstance(info, dict):
         return {"exists": False, "running": False, "version": ""}
     config = _obj(info.get("Config"))
     labels = _obj(config.get("Labels"))
     return {
         "exists": True,
-        "running": bool(_obj(info.get("State")).get("Running")),
+        "running": bool(running),
         "version": str(labels.get("kiboto.headscale.version") or ""),
     }
 

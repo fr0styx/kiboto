@@ -52,7 +52,7 @@ def turn_on(
     """Turning the server on, through the pinned upgrade when its container is of another version."""
 
     def swap_here(body: dict[str, Any], params: headscale_config.Params) -> None:
-        swap(body, params, actor=actor, ip=ip)
+        _swap(body, params, time.time(), actor, ip)
 
     return headscale_server.turn_on(reauth, staging=staging, now=now, swap=swap_here, **acme)
 
@@ -86,9 +86,9 @@ def _rename(name: str, to: str) -> bool:
     return _call("POST", f"/containers/{name}/rename?name={to}") in (200, 204)
 
 
-def _remove(name: str) -> None:
+def _remove(name: str) -> bool:
     _call("POST", f"/containers/{name}/stop?t=10")
-    _call("DELETE", f"/containers/{name}?force=true")
+    return _call("DELETE", f"/containers/{name}?force=true") in (204, 404)
 
 
 def _scrubbed(line: str) -> str:
@@ -219,20 +219,13 @@ def _keep_old(old: dict[str, Any], now: float) -> dict[str, bytes]:
     return kept
 
 
-def swap(body: dict[str, Any], params: headscale_config.Params, actor: str = "", ip: str = "") -> None:
-    """The pinned upgrade (see the module's text): returns once the new version answers; raises
-    HeadscaleError when it was not started (nothing changed) or went back."""
-    if not headscale_copy.LOCK.acquire(timeout=headscale_copy.WAIT_SECS):
-        raise HeadscaleError("A copy of the server is being made: try again in a minute.", "busy")
-    try:
-        _swap(body, params, time.time(), actor, ip)
-    finally:
-        headscale_copy.LOCK.release()
-
-
 def _swap(body: dict[str, Any], params: headscale_config.Params, now: float, actor: str, ip: str) -> None:
+    """Called under the lifecycle lock held by headscale_server.turn_on."""
     _check_new(params)
-    old = headscale_copy.container_info()
+    try:
+        old = headscale_copy.container_info(require_state=True)
+    except headscale_copy.CopyError as e:
+        raise HeadscaleError(str(e), "inspect_failed") from None
     kept = _keep_old(old, now)
     try:
         headscale_server.write_files(params)
@@ -269,7 +262,11 @@ def _swap(body: dict[str, Any], params: headscale_config.Params, now: float, act
 def _go_back(kept: dict[str, bytes], old: dict[str, Any]) -> bool:
     """The new container out, the copy and the old container back, started if it ran. True when the
     old server answers again (or did not run before)."""
-    _remove(CONTAINER)
+    # put_back empties the database directory. Require Docker to confirm the
+    # name is absent even after a successful delete. A failed probe is not proof.
+    if not _remove(CONTAINER) or _call("GET", f"/containers/{CONTAINER}/json") != 404:
+        logger.error("[Headscale] removal unconfirmed, leaving the database and recovery copy untouched")
+        return False
     try:
         headscale_copy.put_back(kept)
     except (headscale_copy.CopyError, OSError) as e:

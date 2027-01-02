@@ -528,6 +528,197 @@ def test_an_unverified_version_times_out_and_restores_the_server(env, monkeypatc
     assert [event for event, _ in env["audits"]] == ["headscale.upgrade_failed"]
 
 
+@pytest.mark.parametrize("failure", ["disconnected", "delete_refused", "still_present", "inspection_lost"])
+def test_rollback_preserves_files_without_confirmed_removal(env, monkeypatch, failure):
+    from backend import docker_client
+
+    _ran_before(env)
+    box = env["box"]
+    previous = headscale_upgrade.PREVIOUS
+    checked = False
+    deleted = False
+
+    def version(name, argv):
+        nonlocal checked
+        assert box.containers[C]["running"]  # the new server answered the health check
+        checked = True
+        return {"success": False}
+
+    def request(method, path, *args, **kwargs):
+        nonlocal deleted
+        if checked:
+            if failure == "disconnected":
+                raise RuntimeError("Docker unavailable")
+            if method == "DELETE" and path.startswith(f"/containers/{C}?"):
+                deleted = True
+                if failure == "delete_refused":
+                    return 409, {}
+                if failure == "still_present":
+                    return 204, {}
+            if deleted and failure == "inspection_lost" and path == f"/containers/{C}/json":
+                return 503, {}
+        return box.request(method, path, *args, **kwargs)
+
+    monkeypatch.setattr(docker_client, "execute_in_container", version)
+    monkeypatch.setattr(docker_client, "docker_request", request)
+    with pytest.raises(headscale_server.HeadscaleError) as exc:
+        headscale_upgrade.upgrade()
+    assert checked and exc.value.code == "upgrade_back_failed"
+    if failure == "disconnected":
+        assert box.containers[C]["running"]
+    assert box.containers[previous]["image"] == OLD_IMAGE and not box.containers[previous]["running"]
+    assert not any(path.startswith(f"/containers/{previous}/rename") for _, path in box.calls)
+    assert (env["home"] / "lib/db.sqlite").read_bytes() == b"migrated by the new version"
+    assert (env["home"] / "lib/db.sqlite-wal").read_bytes() == b"new wal"
+    sealed = headscale_copy.opened(str(env["home"] / headscale_upgrade.BEFORE))
+    assert sealed["files"]["lib/db.sqlite"] == b"the household's devices"
+    assert headscale_state.state()["upgrade"]["back"] is False
+
+
+@pytest.mark.parametrize("other", ["turn_on", "renew"])
+def test_upgrade_excludes_competing_starts_even_when_container_is_absent(env, monkeypatch, other):
+    from concurrent.futures import ThreadPoolExecutor
+
+    _ran_before(env)
+    box = env["box"]
+    box.pinned_starts = False
+    monkeypatch.setattr(headscale_copy, "WAIT_SECS", 0.01)
+    observed = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        if other == "turn_on":
+            restore = headscale_copy.put_back
+
+            def put_back(kept):
+                assert C not in box.containers
+                with pytest.raises(headscale_server.HeadscaleError) as exc:
+                    pool.submit(headscale_upgrade.turn_on).result(timeout=3)
+                observed.append(exc.value.code)
+                assert C not in box.containers
+                restore(kept)
+
+            monkeypatch.setattr(headscale_copy, "put_back", put_back)
+        else:
+            gather = headscale_copy.gather
+            monkeypatch.setattr(headscale_server, "issue_cert", lambda *args: pytest.fail("renewal during swap"))
+
+            def copy(exists):
+                assert not box.containers[C]["running"]
+                renewed = pool.submit(headscale_server.renew_if_due, 4_000_000_000.0).result(timeout=3)
+                assert not renewed and not box.containers[C]["running"]
+                observed.append("busy")
+                return gather(exists)
+
+            monkeypatch.setattr(headscale_copy, "gather", copy)
+        with pytest.raises(headscale_server.HeadscaleError) as exc:
+            headscale_upgrade.upgrade()
+    assert exc.value.code == "upgrade_failed" and observed == ["busy"]
+    assert box.containers[C]["running"] and box.containers[C]["image"] == OLD_IMAGE
+    assert (env["home"] / "lib/db.sqlite").read_bytes() == b"the household's devices"
+
+
+@pytest.mark.parametrize("action", ["start", "restart", "pause", "unpause"])
+def test_generic_actions_cannot_restart_either_server_during_rollback(env, monkeypatch, action):
+    from backend.hardware import docker_stats
+
+    _ran_before(env)
+    env["box"].pinned_starts = False
+    restore = headscale_copy.put_back
+    monkeypatch.setattr(docker_stats, "docker_sock", lambda: str(env["home"]))
+    monkeypatch.setattr(docker_stats, "UnixHTTPConnection", lambda *a, **kw: pytest.fail("generic Docker start"))
+    monkeypatch.setattr(docker_stats, "_CACHED_CONTAINERS", [])
+    seen = []
+
+    def put_back(kept):
+        for name in (C, headscale_upgrade.PREVIOUS):
+            monkeypatch.setattr(docker_stats, "_fetch_container_inspect", lambda cid, n=name: {"Name": "/" + n})
+            for ref in (name, "a" * 12, "a" * 64):
+                result = docker_stats.container_action(ref, action)
+                assert not result["success"] and "Headscale" in result["error"]
+        moved = {"Name": "/moved", "Config": {"Labels": {"kiboto.part": "headscale"}}}
+        monkeypatch.setattr(docker_stats, "_fetch_container_inspect", lambda cid: moved)
+        assert not docker_stats.container_action("moved", action)["success"]
+        monkeypatch.setattr(docker_stats, "_fetch_container_inspect", lambda cid: {})
+        assert not docker_stats.container_action("a" * 12, action)["success"]
+        seen.append(True)
+        restore(kept)
+
+    monkeypatch.setattr(headscale_copy, "put_back", put_back)
+    with pytest.raises(headscale_server.HeadscaleError) as exc:
+        headscale_upgrade.upgrade()
+    assert exc.value.code == "upgrade_failed" and seen == [True]
+
+
+@pytest.mark.parametrize("name", [C, headscale_upgrade.PREVIOUS])
+def test_catalog_reserves_both_server_names_even_while_absent(monkeypatch, name):
+    from backend.services import app_catalog
+
+    monkeypatch.setattr(app_catalog, "_app_to_deploy", lambda *args: ({"name": "Test"}, None))
+    monkeypatch.setattr(app_catalog, "_docker_request", lambda *args: pytest.fail("changed server"))
+    step = next(app_catalog._deploy_steps("example", container_name=name, replace_existing=True))
+    assert step["step"] == "error" and "Headscale" in step["message"]
+    for ref in (name, "a" * 12, "moved"):
+        assert (
+            app_catalog._set_aside(ref, {"Name": "/" + name, "Config": {"Labels": {"kiboto.part": "headscale"}}})
+            is None
+        )
+
+
+@pytest.mark.parametrize("replace", [True, False])
+def test_companion_cannot_use_a_renamed_headscale_server(monkeypatch, tmp_path, replace):
+    from backend.services import app_catalog
+
+    def request(method, path):
+        assert method == "GET"
+        if path.startswith("/networks/"):
+            return 200, {}
+        assert path == "/containers/example_db/json"
+        return 200, {"Name": "/example_db", "Config": {"Labels": {"kiboto.part": "headscale"}}}
+
+    monkeypatch.setattr(app_catalog, "_docker_request", request)
+    monkeypatch.setattr(app_catalog, "_pull_image_blocking", lambda image: (True, ""))
+    app = {"stack_services": {"db": {"image": "example"}}}
+    steps = list(app_catalog._deploy_companions(app, "example", str(tmp_path), {}, replace))
+    assert steps[-1]["step"] == "error" and "Headscale" in steps[-1]["message"]
+
+
+def test_generic_edits_cannot_recreate_a_server_while_its_database_is_restored(env, monkeypatch):
+    from backend.services import container_mutator
+
+    _ran_before(env)
+    env["box"].pinned_starts = False
+    restore = headscale_copy.put_back
+    seen = []
+
+    def put_back(kept):
+        for name in (C, headscale_upgrade.PREVIOUS, "moved"):
+            labels = {"kiboto.part": "headscale"} if name == "moved" else {}
+            info = {"Name": "/" + name, "Config": {"Labels": labels}}
+            monkeypatch.setattr(container_mutator, "fetch_container_raw_inspect", lambda cid, data=info: data)
+            with pytest.raises(ValueError, match="Headscale"):
+                container_mutator.recreate_container("a" * 12)
+        seen.append(True)
+        restore(kept)
+
+    monkeypatch.setattr(headscale_copy, "put_back", put_back)
+    with pytest.raises(headscale_server.HeadscaleError) as exc:
+        headscale_upgrade.upgrade()
+    assert exc.value.code == "upgrade_failed" and seen == [True]
+
+
+def test_rollback_restores_when_the_new_container_was_never_created(env, monkeypatch):
+    _ran_before(env)
+
+    def refused(body):
+        raise headscale_server.HeadscaleError("creation failed", "create_failed")
+
+    monkeypatch.setattr(headscale_server, "create_container", refused)
+    with pytest.raises(headscale_server.HeadscaleError) as exc:
+        headscale_upgrade.upgrade()
+    assert exc.value.code == "upgrade_failed"
+    assert env["box"].containers[C]["image"] == OLD_IMAGE and env["box"].containers[C]["running"]
+    assert (env["home"] / "etc/config.yaml").read_text() == OLD_CONFIG
+
+
 def test_version_report_after_the_readiness_deadline_is_too_late(env, monkeypatch):
     _ran_before(env)
     now = [0.0]
@@ -653,6 +844,37 @@ def test_no_readiness_probe_starts_after_deadline(env, monkeypatch, expires_duri
     monkeypatch.setattr(headscale_upgrade, "_reported_version", lambda: calls.append("version") or "")
     assert headscale_upgrade._answers(1, headscale_server.VERSION)
     assert calls == (["container"] if expires_during == "container" else ["container", "ping"])
+
+
+@pytest.mark.parametrize("response", [(503, {}), (404, {}), (200, {}), (200, {"State": {"Running": "false"}})])
+def test_upgrade_requires_confirmed_original_state(env, monkeypatch, response):
+    _ran_before(env)
+    box = env["box"]
+    home = env["home"]
+    previous = home / headscale_upgrade.BEFORE
+    previous.write_bytes(b"prior recovery point")
+    box.pinned_starts = False
+    docker = headscale_copy.docker
+    checked = failed = False
+
+    def request(method, path):
+        nonlocal checked, failed
+        if path == f"/images/{headscale_server.IMAGE}/json":
+            checked = True
+        if checked and not failed and path == f"/containers/{C}/json":
+            failed = True
+            return response
+        return docker(method, path)
+
+    monkeypatch.setattr(headscale_copy, "docker", request)
+    with pytest.raises(headscale_server.HeadscaleError) as exc:
+        headscale_upgrade.upgrade()
+    assert failed and exc.value.code == "inspect_failed"
+    assert box.stops() == [] and set(box.containers) == {C}
+    assert box.containers[C]["running"] and box.containers[C]["image"] == OLD_IMAGE
+    assert previous.read_bytes() == b"prior recovery point"
+    assert (home / "lib/db.sqlite").read_bytes() == b"the household's devices"
+    assert (home / "etc/config.yaml").read_text() == OLD_CONFIG
 
 
 def test_nothing_stops_when_the_new_version_is_not_the_pinned_one(env, monkeypatch):
