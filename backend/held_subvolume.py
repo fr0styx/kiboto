@@ -35,7 +35,11 @@ def subvolume_id(fd: int, where: str) -> str:
     """The id of the subvolume whose top is the folder held by `fd`; "" when it is not one."""
     if _top_inode(fd) != BTRFS_TOP_INODE:
         return ""
-    done = _btrfs(["inspect-internal", "rootid", fsutil.held_path(fd, where)], 20)
+    # A name can point at a replacement by the time the child starts.
+    path = fsutil.held_path(fd, "")
+    if not path:
+        raise OSError("Could not inspect the held subvolume")
+    done = _btrfs(["inspect-internal", "rootid", path], 20)
     out = (done.stdout or "").strip() if done is not None and done.returncode == 0 else ""
     return out if out.isdigit() and out not in ("0", "5") else ""
 
@@ -71,11 +75,16 @@ def delete_by_id(dir_fd: int, sid: str, where: str) -> bool:
     """Deletes the subvolume with id `sid` on the filesystem of the folder held by `dir_fd`; the path
     btrfs is given is the top of the subvolume that folder is in (see held_top). False on failure."""
     try:
-        tfd, top = held_top(dir_fd, where)
+        tfd, _ = held_top(dir_fd, where)
     except OSError:
         return False
     try:
-        done = _btrfs(["subvolume", "delete", "--subvolid", sid, fsutil.held_path(tfd, top)])
+        # IDs are filesystem-local. Never fall back to a path (including /)
+        # if the held filesystem is no longer addressable through procfs.
+        path = fsutil.held_path(tfd, "")
+        if not path:
+            raise OSError("Could not locate the held filesystem for deletion")
+        done = _btrfs(["subvolume", "delete", "--subvolid", sid, path])
     finally:
         os.close(tfd)
     return done is not None and done.returncode == 0

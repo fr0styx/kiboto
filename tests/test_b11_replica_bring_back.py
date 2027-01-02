@@ -65,6 +65,8 @@ def calls(monkeypatch):
         seen["remote"].append(argv)
         if argv[:2] == ["zfs", "list"]:
             return f"vault/photos@{TAG}20261130-010000\nvault/photos@{TAG}20261201-010000\nvault/photos@other\n"
+        if argv[:3] == ["btrfs", "subvolume", "show"]:
+            return "Received UUID: abc\nFlags: readonly\n"
         if argv[0] == "ls":
             return f"{TAG}20261130-010000\n{TAG}20261201-010000\n"
         return ""
