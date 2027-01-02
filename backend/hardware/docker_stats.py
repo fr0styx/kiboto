@@ -831,16 +831,15 @@ def forget_answers() -> None:
         _CONTAINER_INSPECT_CACHE.clear()
 
 
-def folder_refusal(container_id: str) -> dict[str, Any] | None:
+def folder_refusal(container_id: str, info: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """The refused start's answer (as start_refused gives it) when one of the app's bind folders on
     the storage is gone, else None. The refusal is remembered for the details window."""
     from backend.hardware import docker_start_error
 
     if not _bind_check_root():
         return None
-    with _INSPECT_LOCK:
-        _CONTAINER_INSPECT_CACHE.pop(container_id, None)  # read fresh: its folders may have changed
-    info = _fetch_container_inspect(container_id)
+    if info is None:
+        info = _fresh_inspect(container_id)
     gone = missing_bind_folder(info)
     if not gone:
         return None
@@ -849,6 +848,27 @@ def folder_refusal(container_id: str) -> dict[str, Any] | None:
     docker_condition.note_refused(why, container_id, cid, cid[:12], str(info.get("Name") or "").lstrip("/"))
     logger.info("[Docker] %s was not started: its folder %s is not there", container_id, gone)
     return {"success": False, "error": docker_start_error.sentence(why), "why": why}
+
+
+def _fresh_inspect(ref: str) -> dict[str, Any]:
+    # A rename or a swap can make both the list and a cached inspect stale.
+    with _INSPECT_LOCK:
+        _CONTAINER_INSPECT_CACHE.pop(ref, None)
+    return _fetch_container_inspect(ref)
+
+
+def _action_refusal(ref: str, action: str) -> dict[str, Any] | None:
+    """Only the Headscale lifecycle may change either server on their shared database."""
+    from backend import product
+
+    info = _fresh_inspect(ref)
+    name = str(info.get("Name") or "")
+    labels = (info.get("Config") or {}).get("Labels")
+    if product.is_headscale(ref) or product.is_headscale(name, labels):
+        return {"success": False, "error": "Manage the Headscale server in remote access settings."}
+    if not name:
+        return {"success": False, "error": "Kiboto could not verify which container you selected. Try again."}
+    return folder_refusal(ref, info) if action in ("start", "restart") else None
 
 
 def container_action(container_id: str, action: str) -> dict[str, Any]:
@@ -876,7 +896,7 @@ def container_action(container_id: str, action: str) -> dict[str, Any]:
     if not os.path.exists(sock_path):
         return {"success": False, "error": "Docker socket not available"}
 
-    refused = folder_refusal(container_id) if action in ("start", "restart") else None
+    refused = _action_refusal(container_id, action)
     if refused:
         return refused
 

@@ -12,6 +12,9 @@ import os
 import socket
 import struct
 import urllib.parse
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from backend.config import docker_sock, logger
@@ -49,6 +52,33 @@ class UnixHTTPConnection(http.client.HTTPConnection):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.settimeout(self.timeout)
         self.sock.connect(self.socket_path)
+
+
+# A readiness check can span container inspection and several execs through different
+# adapters. Scope the common budget and strict completion checks to this caller only.
+_probe_budget: ContextVar[Callable[[], float] | None] = ContextVar("docker_probe_budget", default=None)
+
+
+@contextmanager
+def verified_probes(remaining: Callable[[], float]) -> Iterator[None]:
+    """Require explicit exec completion and cap each Docker operation by the remaining seconds."""
+    token = _probe_budget.set(remaining)
+    try:
+        yield
+    finally:
+        _probe_budget.reset(token)
+
+
+def _limit_probe(conn: UnixHTTPConnection) -> None:
+    remaining = _probe_budget.get()
+    if remaining is None:
+        return
+    left = remaining()
+    if left <= 0:
+        raise TimeoutError("Docker probe deadline reached")
+    conn.timeout = min(conn.timeout, left) if conn.timeout is not None else left
+    if conn.sock is not None:
+        conn.sock.settimeout(conn.timeout)
 
 
 def _request_elevation_ticket(method: str, path: str, body: bytes | None) -> str:
@@ -116,8 +146,11 @@ def raw_request(
                 req_headers["X-Kiboto-Elevation-Ticket"] = ticket
         if body is not None and "Content-Type" not in req_headers:
             req_headers["Content-Type"] = "application/json"
+        _limit_probe(conn)
         conn.request(method, _safe_path(path), body=body, headers=req_headers)
+        _limit_probe(conn)
         res = conn.getresponse()
+        _limit_probe(conn)
         return res.status, res.read()
     except OSError as e:
         raise DockerUnavailable(503, str(e), path) from e
@@ -191,6 +224,7 @@ def execute_in_container(cid_or_name: str, cmd: Any) -> dict[str, Any]:
 
     conn = None
     try:
+        strict = _probe_budget.get() is not None
         conn = UnixHTTPConnection(sock_path, timeout=10.0)
         # 1. Create exec instance
         create_payload = json.dumps(
@@ -201,16 +235,19 @@ def execute_in_container(cid_or_name: str, cmd: Any) -> dict[str, Any]:
                 "Cmd": cmd_list,
             }
         )
+        _limit_probe(conn)
         conn.request(
             "POST",
             f"/containers/{cid_or_name}/exec",
             body=create_payload,
             headers={"Content-Type": "application/json"},
         )
+        _limit_probe(conn)
         create_res = conn.getresponse()
         if create_res.status not in (200, 201):
             return {"success": False, "error": f"Failed to create exec instance: status {create_res.status}"}
 
+        _limit_probe(conn)
         exec_info = json.loads(create_res.read().decode("utf-8"))
         exec_id = exec_info.get("Id")
         if not exec_id:
@@ -218,13 +255,18 @@ def execute_in_container(cid_or_name: str, cmd: Any) -> dict[str, Any]:
 
         # 2. Start exec instance
         start_payload = json.dumps({"Detach": False, "Tty": False})
+        _limit_probe(conn)
         conn.request(
             "POST",
             f"/exec/{exec_id}/start",
             body=start_payload,
             headers={"Content-Type": "application/json"},
         )
+        _limit_probe(conn)
         start_res = conn.getresponse()
+        if strict and start_res.status != 200:
+            return {"success": False, "error": "Docker did not start the probe"}
+        _limit_probe(conn)
         raw_output = start_res.read()
 
         # Parse Docker multiplexed output or raw string
@@ -246,12 +288,21 @@ def execute_in_container(cid_or_name: str, cmd: Any) -> dict[str, Any]:
 
         exit_code = 0
         try:
+            _limit_probe(conn)
             conn.request("GET", f"/exec/{exec_id}/json")
+            _limit_probe(conn)
             insp_res = conn.getresponse()
             if insp_res.status == 200:
+                _limit_probe(conn)
                 insp_data = json.loads(insp_res.read().decode("utf-8", errors="replace"))
+                if strict and (insp_data.get("Running") is not False or type(insp_data.get("ExitCode")) is not int):
+                    return {"success": False, "error": "Docker did not confirm probe completion"}
                 exit_code = insp_data.get("ExitCode", 0)
+            elif strict:
+                return {"success": False, "error": "Docker could not inspect the probe"}
         except Exception:
+            if strict:
+                return {"success": False, "error": "Docker could not inspect the probe"}
             ignored("backend.services.compose_synthesizer.execute_in_container")
 
         return {

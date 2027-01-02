@@ -593,6 +593,8 @@ def update_single_container(
 
     inspect_data = fetch_container_raw_inspect(cid)
     if not inspect_data:
+        if product.is_headscale(cid):
+            raise ValueError("Manage the Headscale server in remote access settings.")
         raise ValueError(f"Container '{cid}' not found.")
 
     orig_name = inspect_data.get("Name", "").lstrip("/")
@@ -661,6 +663,10 @@ def _checked_image(cid: str, inspect_data: dict[str, Any], orig_name: str, datab
         )
     if product.is_part(orig_name):
         raise ValueError(product.PART_OF_KIBOTO)
+    cfg = inspect_data.get("Config")
+    labels = cfg.get("Labels") if isinstance(cfg, dict) else None
+    if product.is_headscale(cid) or product.is_headscale(orig_name, labels):
+        raise ValueError("Manage the Headscale server in remote access settings.")
 
     img = inspect_data.get("Config", {}).get("Image", "")
     if not img:

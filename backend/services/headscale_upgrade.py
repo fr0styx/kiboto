@@ -36,7 +36,8 @@ BEFORE = "before-upgrade.sealed"  # the copy from just before the last upgrade (
 READY_SECS = 90.0
 BACK_SECS = 60.0
 POLL_SECS = 2.0
-_SAID_VERSION = re.compile(r"v?(\d+\.\d+\.\d+)")
+VERSION_ATTEMPTS = 3
+_SAID_VERSION = re.compile(r"^(?:headscale version[ :]+)?v?(\d+\.\d+\.\d+)(?=\s|$)", re.I | re.M)
 # a log line never brings a key along: node, machine and auth keys, and any long opaque run of characters
 _KEYISH = re.compile(r"(?:nodekey|mkey|privkey|discokey|nlpub|tskey)[:-][A-Za-z0-9_-]*|[A-Za-z0-9+/=_-]{32,}")
 _PROBLEM = re.compile(r"\b(FTL|ERR|fatal|panic|error)\b", re.I)
@@ -51,20 +52,15 @@ def turn_on(
     """Turning the server on, through the pinned upgrade when its container is of another version."""
 
     def swap_here(body: dict[str, Any], params: headscale_config.Params) -> None:
-        swap(body, params, actor=actor, ip=ip)
+        _swap(body, params, time.time(), actor, ip)
 
     return headscale_server.turn_on(reauth, staging=staging, now=now, swap=swap_here, **acme)
 
 
 def upgrade(reauth: Any = None, now: float | None = None, actor: str = "", ip: str = "", **acme: Any):
     """Update: the server moves to the version this Kiboto pins (see the module's text)."""
-    st = headscale_state.state()
-    c = headscale_server.container()
-    if not st["enabled"]:
-        raise HeadscaleError("Turn the server on first.", "headscale_off")
-    if not c["exists"] or c["image"] == headscale_server.IMAGE:
-        raise HeadscaleError("The server already runs the version this Kiboto brings.", "up_to_date")
-    return turn_on(reauth, staging=bool(st["staging"]), now=now, actor=actor, ip=ip, **acme)
+    # The same locked inspection decides eligibility and whether the old server must be kept.
+    return turn_on(reauth, now=now, actor=actor, ip=ip, upgrade_only=True, **acme)
 
 
 def _audit(event: str, actor: str, ip: str, **details: Any) -> None:
@@ -85,9 +81,9 @@ def _rename(name: str, to: str) -> bool:
     return _call("POST", f"/containers/{name}/rename?name={to}") in (200, 204)
 
 
-def _remove(name: str) -> None:
+def _remove(name: str) -> bool:
     _call("POST", f"/containers/{name}/stop?t=10")
-    _call("DELETE", f"/containers/{name}?force=true")
+    return _call("DELETE", f"/containers/{name}?force=true") in (204, 404)
 
 
 def _scrubbed(line: str) -> str:
@@ -127,35 +123,54 @@ def _reported_version() -> str:
     from backend.docker_client import execute_in_container
 
     res = execute_in_container(CONTAINER, ["headscale", "version"])
-    m = _SAID_VERSION.search(str(res.get("output") or "")) if res.get("success") else None
+    if not res.get("success") or res.get("exit_code") != 0:
+        return ""
+    m = _SAID_VERSION.search(str(res.get("output") or ""))
     return m.group(1) if m else ""
 
 
-def _answers(within: float) -> str:
-    """Empty once the started server answers on this machine, else why not."""
+def _answers(within: float, expected: str = "") -> str:
+    """Health and version share one deadline. The restored server only has to answer."""
+    from backend.docker_client import verified_probes
+
     adapter = headscale_api.adapter(headscale_server.MINOR)
     until = clock() + within
-    while True:
-        if not headscale_copy.container_info()["running"]:
-            return _why_stopped()
-        if adapter.ping():
-            return ""
-        if clock() >= until:
-            said = last_problem()
-            return f"It did not answer within {int(within)} seconds" + (f": {said}" if said else ".")
-        sleep(POLL_SECS)
+    attempts = 0
+    with verified_probes(lambda: until - clock()):
+        while clock() < until:
+            running = headscale_copy.container_info()["running"]
+            if clock() >= until:
+                break
+            if not running:
+                return _why_stopped()
+            healthy = adapter.ping()
+            if clock() >= until:
+                break
+            if healthy:
+                if not expected:
+                    return ""
+                attempts += 1
+                version = _reported_version()
+                if clock() >= until:
+                    break
+                if version == expected:
+                    return ""
+                if version:
+                    return f"It says it is version {version}, not {expected}."
+                if attempts >= VERSION_ATTEMPTS:
+                    break
+            remaining = until - clock()
+            if remaining > 0:
+                sleep(min(POLL_SECS, remaining))
+    if attempts:
+        return f"It answered, but Kiboto could not confirm version {expected} in time."
+    return f"It did not answer within {int(within)} seconds."
 
 
 def _start_and_check() -> str:
     if _call("POST", f"/containers/{CONTAINER}/start") not in (204, 304):
         return _why_stopped()
-    why = _answers(READY_SECS)
-    if why:
-        return why
-    said = _reported_version()  # the pinned digest makes another version unlikely; it is checked anyway
-    if said and said != headscale_server.VERSION:
-        return f"It says it is version {said}, not {headscale_server.VERSION}."
-    return ""
+    return _answers(READY_SECS, headscale_server.VERSION)
 
 
 # -------------------------------------------------------------------------------------------- swap
@@ -199,20 +214,13 @@ def _keep_old(old: dict[str, Any], now: float) -> dict[str, bytes]:
     return kept
 
 
-def swap(body: dict[str, Any], params: headscale_config.Params, actor: str = "", ip: str = "") -> None:
-    """The pinned upgrade (see the module's text): returns once the new version answers; raises
-    HeadscaleError when it was not started (nothing changed) or went back."""
-    if not headscale_copy.LOCK.acquire(timeout=headscale_copy.WAIT_SECS):
-        raise HeadscaleError("A copy of the server is being made: try again in a minute.", "busy")
-    try:
-        _swap(body, params, time.time(), actor, ip)
-    finally:
-        headscale_copy.LOCK.release()
-
-
 def _swap(body: dict[str, Any], params: headscale_config.Params, now: float, actor: str, ip: str) -> None:
+    """Called under the lifecycle lock held by headscale_server.turn_on."""
     _check_new(params)
-    old = headscale_copy.container_info()
+    try:
+        old = headscale_copy.container_info(require_state=True)
+    except headscale_copy.CopyError as e:
+        raise HeadscaleError(str(e), "inspect_failed") from None
     kept = _keep_old(old, now)
     try:
         headscale_server.write_files(params)
@@ -249,7 +257,11 @@ def _swap(body: dict[str, Any], params: headscale_config.Params, now: float, act
 def _go_back(kept: dict[str, bytes], old: dict[str, Any]) -> bool:
     """The new container out, the copy and the old container back, started if it ran. True when the
     old server answers again (or did not run before)."""
-    _remove(CONTAINER)
+    # put_back empties the database directory. Require Docker to confirm the
+    # name is absent even after a successful delete. A failed probe is not proof.
+    if not _remove(CONTAINER) or _call("GET", f"/containers/{CONTAINER}/json") != 404:
+        logger.error("[Headscale] removal unconfirmed, leaving the database and recovery copy untouched")
+        return False
     try:
         headscale_copy.put_back(kept)
     except (headscale_copy.CopyError, OSError) as e:

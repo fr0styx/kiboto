@@ -157,6 +157,13 @@ def _refusing(message, status=500):
         res = MagicMock()
         res.status = status
         res.read.return_value = json.dumps({"message": message}).encode()
+
+        def request(method, path):
+            if method == "GET":
+                res.status = 200
+                res.read.return_value = json.dumps(_inspect("created")).encode()
+
+        conn.request.side_effect = request
         conn.getresponse.return_value = res
         return conn
 

@@ -79,6 +79,13 @@ def prune_stopped_containers(timeout: float = 300.0) -> tuple[list[str], int]:
     kept = kept_old_ids()
     deleted, freed = [], 0
     for c in listed:
+        # The ID survives the upgrade rename. Protect both names even in a stale listing,
+        # and the immutable label if the server was moved under another name.
+        names = c.get("Names")
+        if not isinstance(names, list) or not names:
+            continue
+        if any(not n or product.is_headscale(str(n), c.get("Labels")) for n in names):
+            continue
         cid = str(c.get("Id") or "")
         name = str((c.get("Names") or [""])[0]).lstrip("/")
         if c.get("State") in ("running", "paused", "restarting") or not cid or _kept_for_going_back(cid, kept):
@@ -152,13 +159,20 @@ def destroy_container(
     # 1. Inspect container to get its name, state, and image reference
     status, inspect_data = _docker_request("GET", f"/containers/{container_id}/json", timeout=timeout)
     if status != 200:
-        err_msg = inspect_data.get("message") or f"Container '{container_id}' not found (HTTP {status})"
+        err_msg = (
+            inspect_data.get("message") if isinstance(inspect_data, dict) else None
+        ) or f"Container '{container_id}' not found (HTTP {status})"
         raise ValueError(err_msg)
+    if not isinstance(inspect_data, dict):
+        raise ValueError(f"Could not determine container name for '{container_id}'.")
 
-    cname = inspect_data.get("Name", "").lstrip("/") or container_id[:12]
+    raw_name = inspect_data.get("Name")
+    cname = raw_name.lstrip("/") if isinstance(raw_name, str) else ""
+    if not cname:
+        raise ValueError(f"Could not determine container name for '{container_id}'.")
     full_id = inspect_data.get("Id", container_id)
     image_id = inspect_data.get("Image", "")
-    image_tag = inspect_data.get("Config", {}).get("Image", "")
+    image_tag = (inspect_data.get("Config") or {}).get("Image", "")
 
     # 2. Check self-protection
     if is_self_container(full_id, cname):
@@ -167,6 +181,9 @@ def destroy_container(
 
     if product.is_part(cname):
         raise ValueError(product.PART_OF_KIBOTO)
+    labels = (inspect_data.get("Config") or {}).get("Labels")
+    if product.is_headscale(container_id) or product.is_headscale(cname, labels):
+        raise ValueError("Manage the Headscale server in remote access settings.")
 
     # 2b. Auto-archive app data & config on uninstall (Feature 21a: never delete without archive)
     archive_record = None

@@ -892,6 +892,33 @@ def compose_of(inspects: list[dict[str, Any]]) -> str:
     return _stack_compose({}, inspects)
 
 
+def _refuse_headscale(ref: str = "", info: dict[str, Any] | None = None) -> None:
+    from backend import product
+
+    name = str(info.get("Name") or "") if isinstance(info, dict) else ""
+    cfg = info.get("Config") if isinstance(info, dict) else None
+    labels = cfg.get("Labels") if isinstance(cfg, dict) else None
+    if product.is_headscale(ref) or product.is_headscale(name, labels):
+        raise ValueError("Manage the Headscale server in remote access settings.")
+
+
+def _refuse_headscale_archive(manifest: dict[str, Any], tar: tarfile.TarFile) -> None:
+    names = [manifest.get("app_name"), manifest.get("stack"), manifest.get("container_name")]
+    containers = manifest.get("containers")
+    if isinstance(containers, list):
+        names.extend(containers)
+    for n in names:
+        if isinstance(n, str) and n:
+            _refuse_headscale(n)
+    with contextlib.suppress(KeyError):
+        inspect_file = tar.extractfile("container_inspect.json")
+        if inspect_file:
+            raw = json.loads(inspect_file.read().decode("utf-8"))
+            for item in raw if isinstance(raw, list) else [raw]:
+                if isinstance(item, dict):
+                    _refuse_headscale("", item)
+
+
 def _part_named(info: dict[str, Any], names: set[str]) -> bool:
     return str(info.get("Name", "")).lstrip("/") in names or str(info.get("Id") or "") in names
 
@@ -911,12 +938,15 @@ def create_stack_backup(
     the bytes of the folders as they are written."""
     from backend.services.docker_stacks import app_details
 
+    _refuse_headscale(stack)
     details = app_details(stack)
     every = []
     for c in details.get("containers") or []:
         st, info = _docker_request("GET", f"/containers/{c.get('id')}/json")
         if st == 200 and isinstance(info, dict):
             every.append(info)
+    for info in every:
+        _refuse_headscale("", info)
     inspects = [i for i in every if _part_named(i, set(only))] if only else every
     if not inspects:
         raise ValueError(f"No app named '{stack}'.")
@@ -1006,9 +1036,11 @@ def create_app_backup(
     4. Writes a manifest with restore instructions and mount mappings.
     5. Preserves the archive in the backup library.
     """
+    _refuse_headscale(container_id_or_name)
     status, inspect_data = _docker_request("GET", f"/containers/{container_id_or_name}/json")
-    if status != 200 or not inspect_data:
+    if status != 200 or not isinstance(inspect_data, dict) or not inspect_data:
         raise ValueError(f"Container '{container_id_or_name}' not found on Docker daemon.")
+    _refuse_headscale(container_id_or_name, inspect_data)
 
     cid = inspect_data.get("Id", "")
     raw_name = inspect_data.get("Name", "").lstrip("/")
@@ -1197,9 +1229,11 @@ def _hold_app(name: str) -> dict[str, Any]:
     stopped. The archive was unpacked over the live folders of a running app (SET-14)."""
     if not name:
         return {"exists": False, "was_running": False}
+    _refuse_headscale(name)
     status, info = _docker_request("GET", f"/containers/{name}/json")
     if status != 200 or not isinstance(info, dict):
         return {"exists": False, "was_running": False}
+    _refuse_headscale(name, info)
     running = bool((info.get("State") or {}).get("Running"))
     if running:
         status, _ = _docker_request("POST", f"/containers/{name}/stop?t=10", timeout=30.0)
@@ -1400,6 +1434,7 @@ def restore_app_backup(backup_id: str, recreate_container: bool = True) -> dict[
 
         if not manifest or not isinstance(manifest, dict):
             raise ValueError("Corrupt backup archive: Missing manifest.json.")
+        _refuse_headscale_archive(manifest, tar)
         away = _pool_away(manifest)
         if away:  # put back only where the app had it: never onto the empty folder of a pool that is away
             raise ValueError(away)

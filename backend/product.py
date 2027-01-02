@@ -31,3 +31,10 @@ def is_part(name: str | None) -> bool:
     """A container that ships with Kiboto (PART_CONTAINERS): never stopped, removed, recreated or
     updated from the list of apps."""
     return str(name or "").lstrip("/").lower() in PART_CONTAINERS
+
+
+def is_headscale(name: str, labels: object = None) -> bool:
+    """The server and its saved predecessor share one database and one lifecycle."""
+    return name.lstrip("/") in ("kiboto-headscale", "kiboto-headscale-previous") or (
+        isinstance(labels, dict) and labels.get("kiboto.part") == "headscale"
+    )

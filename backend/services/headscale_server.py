@@ -21,7 +21,7 @@ unticks it first, then stops the container; its state is kept for next time.
 Kiboto reaches the server only from this machine (headscale_api): never with an API key.
 
 When a Kiboto release moves the pin, the server keeps the version it runs until an administrator
-updates it: turn_on is then given the pinned upgrade (headscale_upgrade.swap), which keeps the old
+updates it: turn_on is then given the pinned upgrade (headscale_upgrade._swap), which keeps the old
 container and a copy of its state until the new version answers, and goes back by itself when it
 does not (ADR 0029 H5)."""
 
@@ -36,7 +36,7 @@ from typing import Any
 from backend import runtime
 from backend.config import logger
 from backend.fsutil import atomic_write_text
-from backend.services import acme_dns, ddns, headscale_api, headscale_config, headscale_state
+from backend.services import acme_dns, ddns, headscale_api, headscale_config, headscale_copy, headscale_state
 
 VERSION = "0.29.8"
 MINOR = "0.29"
@@ -148,13 +148,21 @@ def _obj(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def container() -> dict[str, Any]:
+def container(*, strict: bool = False) -> dict[str, Any]:
     """{exists, running, image, version} of the server's container (version: the Headscale version
     Kiboto made it with, from its label; "" when it does not say)."""
     try:
         st, info = _docker("GET", f"/containers/{CONTAINER}/json")
     except HeadscaleError:
-        return {"exists": False, "running": False, "image": "", "version": ""}
+        if strict:
+            raise
+        st, info = 0, None
+    # Only a confirmed absence permits a fresh install. Status reads remain best effort.
+    if strict and st != 404:
+        running = _obj(_obj(info).get("State")).get("Running")
+        image = _obj(_obj(info).get("Config")).get("Image")
+        if st != 200 or not isinstance(running, bool) or not isinstance(image, str) or not image.strip():
+            raise HeadscaleError("Kiboto could not verify the server's container.", "inspect_failed")
     if st != 200 or not isinstance(info, dict):
         return {"exists": False, "running": False, "image": "", "version": ""}
     config = _obj(info.get("Config"))
@@ -273,19 +281,44 @@ Swap = Callable[[dict[str, Any], headscale_config.Params], None]
 
 
 def turn_on(
-    reauth: Any = None, staging: bool = False, now: float | None = None, swap: Swap | None = None, **acme: Any
+    reauth: Any = None,
+    staging: bool = False,
+    now: float | None = None,
+    swap: Swap | None = None,
+    *,
+    upgrade_only: bool = False,
+    **acme: Any,
 ) -> dict[str, Any]:
     """Turns the server on (see the module's text). `reauth`: an admin's password, which Kiboto OS asks
     for before the container is made. `swap(body, params)`: how a container of another pinned version
-    is replaced (headscale_upgrade.swap: it writes the files, makes and starts the new one, and goes
+    is replaced (headscale_upgrade._swap: it writes the files, makes and starts the new one, and goes
     back when it does not answer); without it that container is made again. Raises HeadscaleError, or
     PasswordNeeded / PasswordRefused."""
+    # Decide whether a server exists only after any earlier swap or restore has finished.
+    if not headscale_copy.LOCK.acquire(timeout=headscale_copy.WAIT_SECS):
+        raise HeadscaleError("The server is busy. Try again in a minute.", "busy")
+    try:
+        if upgrade_only:
+            state = headscale_state.state()
+            if not state["enabled"]:
+                raise HeadscaleError("Turn the server on first.", "headscale_off")
+            staging = bool(state["staging"])
+        old = container(strict=True)
+        if upgrade_only and (not old["exists"] or old["image"] == IMAGE):
+            raise HeadscaleError("The server already runs the version this Kiboto brings.", "up_to_date")
+        return _turn_on(reauth, staging, now, swap, old, **acme)
+    finally:
+        headscale_copy.LOCK.release()
+
+
+def _turn_on(
+    reauth: Any, staging: bool, now: float | None, swap: Swap | None, old: dict[str, Any], **acme: Any
+) -> dict[str, Any]:
     from backend.services import elevation_password
 
     now = time.time() if now is None else now
     hostname = _ddns_name()
     params = _params(hostname)
-    old = container()
     fresh = not old["exists"] or old["image"] != IMAGE
     body = create_body() if fresh else None
     if body is not None:
@@ -342,12 +375,13 @@ def _reload_firewall() -> None:
 
 def turn_off() -> dict[str, Any]:
     """Closes the firewall first, then stops the container; everything is kept for next time."""
-    _close_outside()
-    headscale_state.update(enabled=False)
-    if container()["running"]:
-        _docker("POST", f"/containers/{CONTAINER}/stop?t=10")
-    logger.info("[Headscale] off")
-    return status()
+    with headscale_copy.LOCK:
+        _close_outside()
+        headscale_state.update(enabled=False)
+        if container()["running"]:
+            _docker("POST", f"/containers/{CONTAINER}/stop?t=10")
+        logger.info("[Headscale] off")
+        return status()
 
 
 def reload() -> bool:
@@ -412,14 +446,19 @@ def public_now() -> bool:
 def renew_if_due(now: float | None = None, **acme: Any) -> bool:
     """Once a day at most: the certificate again when 30 days are left, then the server restarted to
     read it (0.29 reads it at start; a ~2 s pause of sign-ins, tunnels keep running). True when renewed."""
-    now = time.time() if now is None else now
-    st = headscale_state.state()
-    if not st["enabled"] or now - float(st["cert_last_try"] or 0) < 86400:
-        return False
-    if float(st["cert_not_after"] or 0) - now >= RENEW_DAYS * 86400:
-        return False
-    if issue_cert(st["hostname"], st["staging"], now, **acme):
-        return False
-    with contextlib.suppress(HeadscaleError):
-        _docker("POST", f"/containers/{CONTAINER}/restart?t=10")
-    return True
+    if not headscale_copy.LOCK.acquire(blocking=False):
+        return False  # retry at the next scheduled check
+    try:
+        now = time.time() if now is None else now
+        st = headscale_state.state()
+        if not st["enabled"] or now - float(st["cert_last_try"] or 0) < 86400:
+            return False
+        if float(st["cert_not_after"] or 0) - now >= RENEW_DAYS * 86400:
+            return False
+        if issue_cert(st["hostname"], st["staging"], now, **acme):
+            return False
+        with contextlib.suppress(HeadscaleError):
+            _docker("POST", f"/containers/{CONTAINER}/restart?t=10")
+        return True
+    finally:
+        headscale_copy.LOCK.release()

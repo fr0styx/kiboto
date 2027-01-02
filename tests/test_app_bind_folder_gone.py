@@ -117,12 +117,12 @@ def test_a_folder_kiboto_may_not_look_into_counts_as_there(store, monkeypatch):
     assert ds.missing_bind_folder(_inspect(store, binds=[f"{hidden}:/db"])) == ""
 
 
-def test_in_a_container_nothing_is_checked_or_asked(store, monkeypatch):
+def test_in_a_container_only_identity_is_checked(store, monkeypatch):
     """There Kiboto does not see the host's folders by their own names."""
     monkeypatch.setattr(runtime, "native", lambda: False)
     asked = _docker(monkeypatch, _inspect(store, binds=[f"{store}/pool/appdata/web/gone:/x"]))
     assert ds.container_action(CID, "start")["success"] is True
-    assert asked == [("POST", f"/containers/{CID}/start")]  # no inspect first
+    assert asked == [("GET", f"/containers/{CID}/json"), ("POST", f"/containers/{CID}/start")]
     assert ds.missing_bind_folder(_inspect(store, binds=[f"{store}/pool/gone:/x"])) == ""
 
 
@@ -176,6 +176,7 @@ def test_a_start_docker_refused_without_a_state_error_is_remembered_too(store, m
         return conn
 
     monkeypatch.setattr(runtime, "native", lambda: False)
+    monkeypatch.setattr(ds, "_fetch_container_inspect", lambda cid: info)
     monkeypatch.setattr(ds, "UnixHTTPConnection", refusing)
     assert ds.container_action(CID, "start")["why"]["kind"] == "folder_missing"
     assert dc.of_inspect(info)["start_error"]["path"] == f"{store}/x"
