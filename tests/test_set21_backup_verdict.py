@@ -190,6 +190,40 @@ def replications(monkeypatch):
     return jobs
 
 
+@pytest.mark.parametrize("target", ["remote_ssh", "remote_wireguard"])
+def test_manual_replication_is_not_fine_or_overdue_before_its_first_copy(replications, target):
+    from backend.services import backup_watch, protection_jobs, protection_status
+
+    job = {
+        "id": "photos",
+        "name": "Photos",
+        "target_type": target,
+        "schedule": "manual",
+        "created_at": NOW - 30 * DAY,
+        "last_completed_status": None,
+    }
+    replications.append(job)
+    for status in ("idle", "running"):
+        job["last_status"] = status
+        (row,) = protection_jobs.jobs(NOW)
+        assert row["status"] == "unavailable" and row["last_ok"] is None
+        assert backup_watch.overdue_backups(NOW) == []
+        assert bv.verdict(NOW)["level"] == "look"
+        assert protection_status.status(NOW)["copies"] == 0
+
+    job.update(last_status="success", last_success=NOW)
+    assert protection_jobs.jobs(NOW)[0]["status"] == "ok"
+    assert bv.verdict(NOW)["level"] == "fine"
+
+
+def test_first_scheduled_replication_becomes_overdue_only_after_its_grace_period(replications):
+    from backend.services import protection_jobs
+
+    replications.append({"id": "photos", "target_type": "remote_ssh", "schedule": "daily", "created_at": NOW})
+    assert protection_jobs.jobs(NOW + DAY)[0]["status"] == "unavailable"
+    assert protection_jobs.jobs(NOW + 3 * DAY)[0]["status"] == "overdue"
+
+
 @pytest.mark.parametrize("schedule", ["daily", "manual"])
 def test_latest_replication_failed_but_the_previous_copy_is_still_usable(replications, schedule):
     from backend.services import protection_jobs, protection_status

@@ -198,14 +198,22 @@ def _backups(now: float) -> list[dict[str, Any]]:
         for job in replication_results():
             b = late.get(("replication", job.get("id")))
             # The watch only covers scheduled jobs. A manual run can fail too.
-            failed = job.get("last_status") == "error"
+            if job.get("last_status") == "error":
+                status, why = "failed", "its last run failed"
+            elif b:
+                status, why = "overdue", b["why"]
+            elif not job.get("last_success"):
+                # A manual job can wait indefinitely without ever becoming overdue.
+                status, why = "unavailable", "no successful copy yet"
+            else:
+                status, why = "ok", ""
             out.append(
                 _job(
                     "replication",
                     str(job.get("id") or ""),
                     str(job.get("name") or ""),
-                    "failed" if failed else ("overdue" if b else "ok"),
-                    "its last run failed" if failed else (b["why"] if b else ""),
+                    status,
+                    why,
                     schedule=job.get("schedule") or "",
                     last_ok=job.get("last_success") or None,
                 )
