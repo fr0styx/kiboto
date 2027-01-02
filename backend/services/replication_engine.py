@@ -77,6 +77,7 @@ class ReplicationJob:
     created_at: float = field(default_factory=time.time)
     last_run: float | None = None
     last_status: str = "idle"  # "idle", "running", "success", "error"
+    last_completed_status: str | None = None  # the last success or error, even during a retry
     last_error: str | None = None
     last_error_key: str | None = None  # host_key_changed: the page offers to forget the old key
     last_success: float | None = None
@@ -1324,6 +1325,11 @@ class ReplicationEngine:
             for j in jobs:
                 if j.get("id") == job_id:
                     changed = bool(error) and "Host key verification failed" in str(error)
+                    # Keep the outcome on the job. Other jobs can evict its run from history.
+                    if status in ("success", "error"):
+                        j["last_completed_status"] = status
+                    elif status == "running" and j.get("last_status") in ("success", "error"):
+                        j["last_completed_status"] = j["last_status"]  # also upgrades older jobs
                     j["last_status"] = status
                     j["last_run"] = time.time()
                     j["last_error"] = HOST_KEY_SAID if changed else error

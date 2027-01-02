@@ -46,6 +46,32 @@ def kind_of(location: str) -> str:
     return "here"
 
 
+def replication_results() -> list[dict[str, Any]]:
+    """Show the last completed outcome while a job retries. Only a job already running
+    at upgrade can have lost its previous status before per-job outcomes were stored."""
+    from backend.services.replication_engine import get_replication_engine
+
+    engine = get_replication_engine()
+    jobs = engine.list_jobs()
+    legacy = {j.get("id") for j in jobs if j.get("last_status") == "running" and "last_completed_status" not in j}
+    latest = {}
+    if legacy:
+        for run in engine.get_history(limit=100):
+            if run.get("job_id") in legacy and run.get("status") in ("success", "error"):
+                latest[run["job_id"]] = run
+    results = []
+    for job in jobs:
+        if job.get("last_status") == "running":
+            outcome = job.get("last_completed_status")
+            previous = latest.get(job.get("id"))
+            if previous and float(previous.get("timestamp") or 0) >= float(job.get("last_success") or 0):
+                outcome = previous["status"]
+            if outcome:
+                job = {**job, "last_status": outcome}
+        results.append(job)
+    return results
+
+
 def copies() -> list[dict[str, Any]]:
     """Every backup that puts the files outside this NAS, with when it last succeeded."""
     out: list[dict[str, Any]] = []
@@ -76,12 +102,17 @@ def copies() -> list[dict[str, Any]]:
     except Exception:
         logger.debug("protection_status: copy jobs unreadable", exc_info=True)
     try:
-        from backend.services.replication_engine import get_replication_engine
-
-        for j in get_replication_engine().list_jobs():
+        for j in replication_results():
             if j.get("target_type", "local") != "local":
                 out.append(
-                    {"name": j.get("name"), "kind": "nas", "engine": "replication", "last_ok": j.get("last_success")}
+                    {
+                        "id": str(j.get("id") or ""),
+                        "name": j.get("name") or j.get("id"),
+                        "kind": "nas",
+                        "engine": "replication",
+                        "last_ok": j.get("last_success"),
+                        "failed": j.get("last_status") == "error",
+                    }
                 )
     except Exception:
         logger.debug("protection_status: replication jobs unreadable", exc_info=True)
@@ -101,7 +132,8 @@ def status(now: float | None = None) -> dict[str, Any]:
     now = now or time.time()
     found = copies()
     good = [c for c in found if c.get("last_ok")]
-    fresh = [c for c in good if now - float(c["last_ok"]) <= allowance(str(c.get("kind")))]
+    # A failed update leaves the earlier recovery point usable, but the job needs attention.
+    fresh = [c for c in good if not c.get("failed") and now - float(c["last_ok"]) <= allowance(str(c.get("kind")))]
     level = "good" if fresh else "stale" if found else "none"
     return {
         "level": level,

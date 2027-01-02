@@ -1,6 +1,6 @@
 """Everything that protects the data, in one list (B12a, REL-12).
 
-Backups (Hyper-Backup jobs and off-site repositories), snapshot schedules and pool scrubs are
+Backups (copy jobs, replication and off-site repositories), snapshot schedules and pool scrubs are
 "protection jobs": each one says when it last succeeded and whether it is fine, failed,
 overdue, owned by the host, or unavailable. Failed and overdue ones are alerted once a day
 (backup_watch) and listed on the Overview.
@@ -192,6 +192,26 @@ def _backups(now: float) -> list[dict[str, Any]]:
             )
     except Exception:
         logger.debug("[Protection] off-site repositories unreadable", exc_info=True)
+    try:
+        from backend.services.protection_status import replication_results
+
+        for job in replication_results():
+            b = late.get(("replication", job.get("id")))
+            # The watch only covers scheduled jobs. A manual run can fail too.
+            failed = job.get("last_status") == "error"
+            out.append(
+                _job(
+                    "replication",
+                    str(job.get("id") or ""),
+                    str(job.get("name") or ""),
+                    "failed" if failed else ("overdue" if b else "ok"),
+                    "its last run failed" if failed else (b["why"] if b else ""),
+                    schedule=job.get("schedule") or "",
+                    last_ok=job.get("last_success") or None,
+                )
+            )
+    except (OSError, ValueError, RuntimeError, TypeError, ImportError):
+        logger.debug("[Protection] replication jobs unreadable", exc_info=True)
     out.extend(_vm_plans(late))
     return out
 
