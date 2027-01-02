@@ -149,9 +149,9 @@ def running(tmp_path, monkeypatch):
     monkeypatch.setattr(vm_qemu, "_qmp_command", mon.qmp)
     monkeypatch.setattr(vm_qemu, "_is_qemu_process_alive", lambda vm_id, *a, **k: vm_id in mon.alive)
     monkeypatch.setattr(vm_qemu, "_sync_cleanup_qemu_process", lambda vm_id, force=False: mon.alive.discard(vm_id))
-    monkeypatch.setattr(vm_qemu, "_forget_process", lambda vm_id: None)
+    monkeypatch.setattr(vm_qemu, "_forget_process", lambda vm_id, **kw: None)
 
-    def button(vm_id):
+    def button(vm_id, **kw):
         asked.append(vm_id)
         mon.alive.discard(vm_id)  # it shuts down at once
         return True

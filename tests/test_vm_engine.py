@@ -218,3 +218,44 @@ def test_the_reset_button_answers_through_the_one_connection(env):
     qemu.emit("RESET", {"guest": False, "reason": "host-qmp-system-reset"})
     assert _wait(lambda: any(e == "RESET" for _, e, _ in events))
     assert qemu.connections == 1 and [c for c, _ in qemu.commands][-1] == "system_reset"
+
+
+def test_emergency_deadline_bounds_monitor_wait_and_preserves_connection(env):
+    engine, start, _ = env
+    qemu = start()
+    assert engine.execute("vm1", "query-status")["return"]["running"]
+    before = time.monotonic()
+    assert "error" in engine.execute("vm1", "hang", timeout=5, deadline=before + 0.1)
+    assert time.monotonic() - before < 1.5
+    assert "error" in engine.execute("vm1", "system_powerdown", deadline=before)
+    assert engine.execute("vm1", "query-status")["return"]["running"]
+    assert not any(cmd == "system_powerdown" for cmd, _ in qemu.commands)
+
+
+def test_blocked_qmp_setup_does_not_delay_shutdown_or_send_late_commands(env):
+    engine, start, _ = env
+    qemu = start()
+    before = time.monotonic()
+    with engine._lock:
+        assert "error" in engine.execute("vm1", "cont", deadline=before + 0.1)
+    assert time.monotonic() - before < 1.5
+    assert engine.execute("vm1", "query-status")["return"]["running"]
+    assert not any(cmd == "cont" for cmd, _ in qemu.commands)
+
+
+def test_monitor_that_connects_after_the_deadline_does_not_send_powerdown(env, monkeypatch):
+    import asyncio
+
+    engine, start, _ = env
+    qemu = start()
+    assert engine.execute("vm1", "query-status")["return"]["running"]
+
+    async def delay(timeout):
+        await asyncio.sleep(0.01)
+
+    client = engine._clients["vm1"]
+    monkeypatch.setattr(client, "connect", delay)
+    response = asyncio.run(client.execute("system_powerdown", deadline=time.monotonic() + 0.001))
+    assert "error" in response
+    assert engine.execute("vm1", "query-status")["return"]["running"]
+    assert not any(cmd == "system_powerdown" for cmd, _ in qemu.commands)
