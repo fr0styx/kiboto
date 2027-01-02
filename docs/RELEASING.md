@@ -77,13 +77,22 @@ For Kiboto OS beta exit, review the [qualification register](OS_QUALIFICATION.md
    while promotion checks run. A machine Kiboto runs installs only images signed for a version tag,
    so a push to main alone cannot sign what it installs (`KIBOTO_ACCEPT_MAIN_BUILDS=1` lets a test
    machine take main builds).
-3. Once **Promote release** passes, the release is offered immediately on **Stable** (no 3-day wait).
-   Nightly `main` testing lives on **Settings → System → Updates → Preview**.
-4. The release job's last step starts **Promote release** for the new version. It installs the
-   release's install image for real, verifies the image signature, moves `:latest`, `:stable` and
-   `:X.Y` to it, and marks the GitHub release as the latest, so the app's Stable channel offers it.
-   The daily scheduled run promotes the newest release whose own run did not finish (GitHub starts
-   it hours after 06:00 UTC). It warns when nothing has reached Stable for 21 days.
+3. The release job starts **Promote release**. It records the full and core version digests,
+   installs the full build from a rebuilt ISO and the published files, and checks the signed
+   upgrade from the highest published Stable version. Drafts, prereleases and tags without
+   a release cannot supply the baseline. The previous image must match the digest in its
+   signed installer and carry that version's signature. A missing baseline, missing images
+   or a failed registry lookup blocks promotion. Manual and scheduled runs only move forward.
+4. Promotion checks the version tags under both image names against those recorded digests
+   and verifies all four signatures for this release. Immediately before copying, it checks
+   that the prerelease still exists and Stable still matches the tested upgrade source.
+   If Stable has moved, start a fresh promotion so the upgrade runs again from that version.
+   A retry can finish an interrupted copy of the same digests. Promotion copies by digest,
+   checks `:latest`, `:stable` and `:X.Y` for both variants, then marks the GitHub release
+   latest. If a write or read-back fails, some registry tags may have moved. Check them before
+   retrying. The GitHub release stays a prerelease until all checks pass.
+   The daily scheduled run retries the newest eligible prerelease and warns when nothing has
+   reached Stable for 21 days.
 
 ## The lowest version Kiboto OS installs
 
@@ -121,9 +130,10 @@ which can neither sign nor write. The release job puts the image together, signs
 (`kiboto/stick.sums` on it, keyless, as it signs `SHA256SUMS`), and checks that signature and every file
 against the list (`scripts/stick_signature.sh check`). It runs nothing out of the finished system, because
 this job can sign and publish. Only an image that passes is listed in `SHA256SUMS`; it is uploaded last,
-after the promotion was started. When any of this fails, the release goes out without that image, with a
-warning on the run, and the run stays green. When only its upload fails, leave it at that: the promotion has
-started by then, and running the job again would set the release back to beta. The next release brings one.
+after the promotion was started. If the fast image cannot be built or signed, the job can omit it before
+signing the checksum list. Once listed, a missing or broken upload blocks promotion. Restore the
+exact file matching the signed checksum or fix forward with a new version. Rerunning the release
+job replaces assets and sets the release back to beta.
 
 One step of it can stop the release job, and only when the job is run again: an image-based install image of
 the run before is taken off the release first, since its checksum is no longer the listed one. If it cannot
@@ -146,10 +156,8 @@ image with answers supplied for the VM.
 release page, the image-based one too when the release lists it, with the answers given from outside the
 image. It checks the signature of `SHA256SUMS` first, and waits up to 15 minutes for an image that is listed
 but not uploaded yet. It is also the first time that the installing machine's own check is run on the signed
-image: the release job, which can sign, does not run it. The promotion does not wait for this job yet, so
-look at it after a release: red means that the file people download is missing or does not install. When it
-is the image-based one, take it off the release (`gh release delete-asset vX.Y.Z
-kiboto-vX.Y.Z-install-fast.iso`).
+image: the release job, which can sign, does not run it. Promotion waits for this job. A missing standard image, a listed image that fails to arrive,
+or a failed installation blocks Stable. Only an unlisted fast image may be omitted.
 
 ## Stopping a release
 

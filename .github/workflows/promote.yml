@@ -53,6 +53,7 @@ jobs:
       id: ${{ steps.pick.outputs.id }}
       name: ${{ steps.pick.outputs.name }}
       digest: ${{ steps.resolve.outputs.digest }}
+      core_digest: ${{ steps.resolve.outputs.core_digest }}
       prev: ${{ steps.resolve.outputs.prev }}
       from_digest: ${{ steps.resolve.outputs.from_digest }}
     steps:
@@ -66,7 +67,8 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          releases=$(gh api "repos/${{ github.repository }}/releases?per_page=50")
+          releases=$(gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
+            | jq -cs 'add | map(select(.draft == false and .published_at != null))')
           held() { for h in $(echo "${HOLD:-}" | tr ',' ' '); do [ "$h" = "all" ] || [ "$h" = "$1" ] && return 0; done; return 1; }
           age_of() { echo $(( ( $(date +%s) - $(date -d "$1" +%s) ) / 86400 )); }
           rel=""
@@ -99,15 +101,22 @@ jobs:
               fi
               echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
             fi
-            # Only promote forward: skip if Stable already has a newer release.
-            if [ "$(echo "$releases" | jq -r --arg t "$tag" '[.[] | select((.prerelease | not) and (.draft | not))][0].tag_name // ""')" != "" ]; then
-              newest_stable=$(echo "$releases" | jq -r '[.[] | select((.prerelease | not) and (.draft | not))][0].tag_name')
-              if [ "$(printf '%s\n%s\n' "${newest_stable#v}" "${tag#v}" | sort -V | tail -1)" = "${newest_stable#v}" ]; then
-                echo "$tag is older than Stable ($newest_stable): not promoted." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
-              fi
-            fi
           fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid release tag"; exit 1; }
           version=${tag#v}
+          # Include the candidate in the numeric order of published Stable releases.
+          # A tag without a release or a failed prerelease is never an upgrade source.
+          versions=$(jq -r --arg v "$version" '
+            $v, (.[] | select(.prerelease == false) | .tag_name |
+              select(test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | .[1:])' <<< "$releases" \
+            | sort -t. -k1,1nr -k2,2nr -k3,3nr)
+          newer=$(awk -v v="$version" '$0 == v {exit} {print}' <<< "$versions")
+          if [ -n "$newer" ]; then
+            echo "$tag is older than Stable and cannot be promoted." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "prev=$(sed -n '2p' <<< "$versions")" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "minor=$(echo "$version" | cut -d. -f1,2)" >> "$GITHUB_OUTPUT"
           echo "id=$(echo "$rel" | jq -r .id)" >> "$GITHUB_OUTPUT"; echo "name=$(echo "$rel" | jq -r .name)" >> "$GITHUB_OUTPUT"
@@ -122,33 +131,53 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Install cosign
+        if: steps.pick.outputs.go == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       - name: Resolve release and previous digests
         if: steps.pick.outputs.go == 'true'
         id: resolve
         env:
           VERSION: ${{ steps.pick.outputs.version }}
+          PREV: ${{ steps.pick.outputs.prev }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
-          case "$digest" in sha256:*) ;; *) echo "::error::no digest for $VERSION"; exit 1 ;; esac
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          prev=$(git ls-remote --tags --refs "https://github.com/${{ github.repository }}" 'v*' \
-            | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
-            | sort -t. -k1,1n -k2,2n -k3,3n | awk -v v="$VERSION" '$0 == v {exit} {print}' \
-            | sort -t. -k1,1nr -k2,2nr -k3,3nr | while read -r t; do
-                if docker buildx imagetools inspect "$IMAGE:$t" >/dev/null 2>&1; then
-                  echo "$t"
-                  break
-                fi
-              done)
-          echo "prev=$prev" >> "$GITHUB_OUTPUT"
-          if [ -n "$prev" ]; then
-            from=$(docker buildx imagetools inspect "$IMAGE:$prev" --format '{{json .Manifest}}' | jq -r .digest)
-            case "$from" in sha256:*) ;; *) echo "::error::no digest for $prev"; exit 1 ;; esac
-            echo "from_digest=$from" >> "$GITHUB_OUTPUT"
-          else
-            echo "from_digest=" >> "$GITHUB_OUTPUT"
-          fi
+          resolve() {
+            local digest
+            digest=$(docker buildx imagetools inspect "$IMAGE:$1" --format '{{json .Manifest}}' | jq -er .digest) || return 1
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Invalid digest for $1" >&2; return 1; }
+            echo "$digest"
+          }
+          digest=$(resolve "$VERSION")
+          core=$(resolve "$VERSION-core")
+          [ "$digest" != "$core" ] || { echo "::error::Full and core have the same digest"; exit 1; }
+
+          # Never fall back to another version after a registry or signature failure.
+          [[ "$PREV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::No preceding Stable release"; exit 1; }
+          printf '%s\n' "$PREV" "$VERSION" | sort -V -u -C
+          from=$(resolve "$PREV")
+          [ "$from" != "$digest" ] || { echo "::error::Upgrade would install the same image"; exit 1; }
+          identity="https://github.com/fr0styx/kiboto/.github/workflows/ci.yml@refs/tags/v$PREV"
+          issuer=https://token.actions.githubusercontent.com
+          gh release download "v$PREV" -R "$GITHUB_REPOSITORY" -D previous \
+            -p SHA256SUMS -p SHA256SUMS.sigstore.json -p install.sh
+          (
+            cd previous
+            cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+              --certificate-identity "$identity" --certificate-oidc-issuer "$issuer"
+            awk '$2 == "install.sh" {print; n++} END {exit n != 1}' SHA256SUMS | sha256sum -c --strict -
+            pinned=$(sed -n 's/^KIBOTO_IMAGE="\(.*\)"$/\1/p' install.sh)
+            [ "$pinned" = "$IMAGE@$from" ] || { echo "::error::Previous Stable installer digest mismatch"; exit 1; }
+          )
+          cosign verify "$IMAGE@$from" --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" >/dev/null
+          {
+            echo "digest=$digest"
+            echo "core_digest=$core"
+            echo "prev=$PREV"
+            echo "from_digest=$from"
+          } >> "$GITHUB_OUTPUT"
 
   # Stable gets only a release whose install image was installed for real: the release's own
   # install script and installer files, built with these tools, in a fresh virtual machine
@@ -361,13 +390,12 @@ jobs:
   promote:
     name: Verify signatures, retag & mark latest
     needs: [pick, verify-iso, verify-published, verify-upgrade]
-    if: always() && needs.pick.result == 'success' && needs.pick.outputs.go == 'true' && needs.verify-iso.result == 'success' && needs.verify-published.result == 'success' && (needs.verify-upgrade.result == 'success' || needs.verify-upgrade.result == 'skipped')
+    if: always() && needs.pick.result == 'success' && needs.pick.outputs.go == 'true' && needs.verify-iso.result == 'success' && needs.verify-published.result == 'success' && needs.verify-upgrade.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
       packages: write
-      id-token: write
     steps:
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -383,50 +411,75 @@ jobs:
         env:
           VERSION: ${{ needs.pick.outputs.version }}
           MINOR: ${{ needs.pick.outputs.minor }}
+          DIGEST: ${{ needs.pick.outputs.digest }}
+          CORE_DIGEST: ${{ needs.pick.outputs.core_digest }}
+          GH_TOKEN: ${{ github.token }}
+          RID: ${{ needs.pick.outputs.id }}
+          PREV: ${{ needs.pick.outputs.prev }}
+          FROM_DIGEST: ${{ needs.pick.outputs.from_digest }}
         run: |
           set -euo pipefail
-          # Phase 1: inspect and verify every cosign signature in parallel before moving any tag
-          pids=""
-          i=0
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ && "$CORE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ && "$DIGEST" != "$CORE_DIGEST" ]]
+          require_digest() {
+            local actual
+            actual=$(docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -er .digest)
+            if [ "$actual" != "$2" ]; then
+              echo "::error::$1 resolved to $actual, expected $2"
+              exit 1
+            fi
+          }
+
+          # CI publishes both names from the same two indexes. Verify every version tag
+          # and its own signature before moving anything, including the legacy aliases.
           for image in "$IMAGE" "$OLD_IMAGE"; do
             for suffix in "" "-core"; do
-              i=$((i + 1))
-              (
-                src="$image:${VERSION}${suffix}"
-                # a release from before the rebrand exists under the old name only
-                if ! digest=$(docker buildx imagetools inspect "$src" --format '{{json .Manifest}}' | jq -r .digest); then
-                  echo "- $src: not published under this name, skipped" > "/tmp/promote-$i.md"
-                  : > "/tmp/promote-$i.target"
-                  exit 0
-                fi
-                # Stable takes only the signature made for this very version tag: one made for the
-                # default branch, or for another version, does not make an image a release
-                cosign verify "$image@$digest" \
-                  --certificate-identity-regexp "^https://github\\.com/fr0styx/kiboto/\\.github/workflows/ci\\.yml@refs/tags/v${VERSION//./\\.}\$" \
-                  --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
-                # "|", not a tab: bash merges runs of tabs, so the main image's empty suffix moved the digest
-                printf '%s|%s|%s\n' "$image" "$suffix" "$digest" > "/tmp/promote-$i.target"
-              ) &
-              pids="$pids $!"
+              digest=$DIGEST
+              if [ -n "$suffix" ]; then digest=$CORE_DIGEST; fi
+              require_digest "$image:${VERSION}${suffix}" "$digest"
+              cosign verify "$image@$digest" \
+                --certificate-identity-regexp "^https://github\\.com/fr0styx/kiboto/\\.github/workflows/ci\\.yml@refs/tags/v${VERSION//./\\.}\$" \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
             done
           done
-          for pid in $pids; do wait "$pid"; done
-          # Phase 2: all signatures verified; retag every variant in parallel
-          pids=""
-          for f in /tmp/promote-*.target; do
-            [ -s "$f" ] || continue
-            idx=${f#/tmp/promote-}; idx=${idx%.target}
-            IFS='|' read -r image suffix digest < "$f"
-            (
+
+          # A rerun of just this job reuses the saved pick and upgrade results.
+          # Neither a superseded prerelease nor a different upgrade may move Stable.
+          [[ "$PREV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$FROM_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s\n' "$PREV" "$VERSION" | sort -V -u -C
+          require_digest "$IMAGE:$PREV" "$FROM_DIGEST"
+          for channel in stable latest; do
+            current=$(docker buildx imagetools inspect "$IMAGE:$channel" --format '{{json .Manifest}}' | jq -er .digest)
+            # An interrupted copy of this exact build can be completed.
+            if [ "$current" != "$FROM_DIGEST" ] && [ "$current" != "$DIGEST" ]; then
+              echo "::error::$channel has changed since the tested upgrade"
+              exit 1
+            fi
+          done
+          candidate=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RID" --jq '
+            select(.draft == false and .prerelease == true and .published_at != null) | .tag_name')
+          [ "$candidate" = "v$VERSION" ] || { echo "::error::The selected prerelease changed"; exit 1; }
+          stable=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
+            .[] | select(.draft == false and .prerelease == false and .published_at != null)
+            | .tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' | sort -V | tail -n 1)
+          if [ "$stable" != "v$PREV" ]; then
+            echo "::error::Stable has changed since the upgrade from v$PREV. Start a new promotion."
+            exit 1
+          fi
+
+          # Always copy by the pinned digest, even if a source tag changes now.
+          for image in "$IMAGE" "$OLD_IMAGE"; do
+            for suffix in "" "-core"; do
+              digest=$DIGEST
+              if [ -n "$suffix" ]; then digest=$CORE_DIGEST; fi
               docker buildx imagetools create \
                 -t "$image:latest${suffix}" -t "$image:stable${suffix}" -t "$image:${MINOR}${suffix}" \
                 "$image@$digest"
-              echo "- $image:latest${suffix}, :stable${suffix}, :${MINOR}${suffix} -> $digest (signature verified)" > "/tmp/promote-$idx.md"
-            ) &
-            pids="$pids $!"
+              for tag in latest stable "$MINOR"; do
+                require_digest "$image:${tag}${suffix}" "$digest"
+              done
+              echo "- $image:latest${suffix}, :stable${suffix}, :${MINOR}${suffix} -> $digest (signature verified)" >> "$GITHUB_STEP_SUMMARY"
+            done
           done
-          for pid in $pids; do wait "$pid"; done
-          cat /tmp/promote-*.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Mark the release as the latest
         env:
