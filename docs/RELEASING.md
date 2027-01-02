@@ -86,11 +86,16 @@ For Kiboto OS beta exit, review the [qualification register](OS_QUALIFICATION.md
 4. Promotion checks the version tags under both image names against those recorded digests
    and verifies all four signatures for this release. Immediately before copying, it checks
    that the prerelease still exists and Stable still matches the tested upgrade source.
-   If Stable has moved, start a fresh promotion so the upgrade runs again from that version.
-   A retry can finish an interrupted copy of the same digests. Promotion copies by digest,
-   checks `:latest`, `:stable` and `:X.Y` for both variants, then marks the GitHub release
-   latest. If a write or read-back fails, some registry tags may have moved. Check them before
-   retrying. The GitHub release stays a prerelease until all checks pass.
+   All three install checks must agree on the signed checksum list, including when it
+   omits the fast ISO. Promotion checks the upload state, asset ID and SHA-256 digest of
+   that list, its signature, the install script, the native bundle and each listed ISO.
+   It copies by digest and reads back `:latest`, `:stable` and `:X.Y` for both variants
+   under both image names. Immediately before marking the GitHub release latest, it
+   checks the prerelease and all those assets again against the same evidence.
+   If a copy or final check fails, some registry tags may already have moved. Check them
+   and make sure the complete release is available before starting a fresh promotion.
+   A new run can finish a partial copy of the same digests. If Stable has moved, the
+   new run tests the upgrade from that version.
    The daily scheduled run retries the newest eligible prerelease and warns when nothing has
    reached Stable for 21 days.
 
@@ -163,7 +168,14 @@ or a failed installation blocks Stable. Only an unlisted fast image may be omitt
 
 Set the repository variable `HOLD_RELEASES` (Settings > Secrets and variables > Actions >
 Variables) to the version, for example `v2.1.3`, or to `all`. Promotion skips it and says so
-in the workflow summary. Remove the variable to let it continue; fix forward with a new tag.
+in the workflow summary. **Cancel any queued or running promotion for that version**
+when you add a hold. A first attempt already in progress can still publish because
+the workflow reads holds only when selecting a release. Cancellation cannot undo
+writes that have already started.
+
+After removing the hold or fixing a failed check, choose **Promote release > Run workflow**
+or wait for the next scheduled run. **Re-run jobs** cannot promote a release. A fresh run
+checks the current hold and repeats the install and upgrade tests.
 
 ## Withdrawing a bad release
 
@@ -176,7 +188,7 @@ images (`ghcr.io/fr0styx/kiboto` and, until 2.2, the name from before the rebran
 variants (no suffix and `-core`).
 
 1. **Stop it going further.** Set the repository variable `HOLD_RELEASES` to `vBAD` (see above),
-   so promotion skips it.
+   then cancel any queued or running promotion for that version.
 2. **Point the channel back.** Find the good digest and move the channel's tag to it:
 
    ```bash

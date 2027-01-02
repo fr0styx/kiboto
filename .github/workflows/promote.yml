@@ -6,8 +6,9 @@ name: Promote release
 # (and the -core variants) to that same signed image and marks the GitHub release as the latest.
 # Nothing is rebuilt.
 #
-# Stop a promotion: set the repository variable HOLD_RELEASES (Settings > Secrets and
+# Hold future promotions: set the repository variable HOLD_RELEASES (Settings > Secrets and
 #   variables > Actions > Variables) to the version, e.g. v1.9.3, or to "all".
+#   Cancel any queued or running promotion too. A hold is read only at selection.
 # Manual promotion (e.g. after a transient check failure or urgent fix): Actions > Promote release >
 #   Run workflow, with the version filled in (SOAK_DAYS is 0; skip_soak overrides any non-zero soak).
 
@@ -184,6 +185,8 @@ jobs:
   # (scripts/iso_install_check.sh). Runs in parallel with verify-upgrade.
   verify-iso:
     name: Install Kiboto OS from release ISO
+    outputs:
+      bundle_manifest: ${{ steps.evidence.outputs.bundle_manifest }}
     needs: [pick]
     if: needs.pick.outputs.go == 'true'
     runs-on: ubuntu-latest
@@ -232,7 +235,7 @@ jobs:
           fi
           dir=$RUNNER_TEMP/native-bundle
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p "$name" -p SHA256SUMS
-          (cd "$dir" && grep -E "^[0-9a-f]{64} [ *]$name\$" SHA256SUMS | sha256sum -c -)
+          (cd "$dir" && awk -v name="$name" '$2 == name || $2 == "*" name {print; n++} END {exit n != 1}' SHA256SUMS | sha256sum -c --strict -)
           command -v zstd >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq zstd; }
           holds=$(zstd -dcq "$dir/$name" | tar -xOf - native.env | sed -n 's/^IMAGE=//p')
           if [ "$holds" != "$IMAGE@$DIGEST" ]; then
@@ -241,6 +244,13 @@ jobs:
           fi
           echo "- the native bundle $name, packed from the image that becomes Stable" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "path=$dir/$name" >> "$GITHUB_OUTPUT"
+
+      - name: Record the native bundle's manifest
+        id: evidence
+        run: |
+          set -euo pipefail
+          sum=$(sha256sum "$RUNNER_TEMP/native-bundle/SHA256SUMS")
+          echo "bundle_manifest=${sum%% *}" >> "$GITHUB_OUTPUT"
 
       - name: Install Kiboto OS from the release's install image
         env:
@@ -257,6 +267,10 @@ jobs:
   # promote waits for this job to succeed before retagging or marking latest.
   verify-published:
     name: Install from the published file (${{ matrix.file }})
+    # Distinct outputs so neither matrix leg overwrites the other's evidence.
+    outputs:
+      iso_manifest: ${{ steps.evidence.outputs.iso_manifest }}
+      assets: ${{ steps.evidence.outputs.assets }}
     needs: [pick]
     if: needs.pick.outputs.go == 'true'
     strategy:
@@ -322,6 +336,55 @@ jobs:
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$dir" -p "$name"
           (cd "$dir" && sha256sum -c --strict wanted)
           echo "path=$dir/$name" >> "$GITHUB_OUTPUT"
+
+      # Only the fast leg waits for the last upload. Record the complete asset set
+      # there, even when the signed manifest explicitly omits the optional ISO.
+      - name: Record the published install files
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RID: ${{ needs.pick.outputs.id }}
+          TAG: ${{ needs.pick.outputs.tag }}
+          FILE: ${{ matrix.file }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/published"
+          if [ "$FILE" = install ]; then
+            sum=$(sha256sum SHA256SUMS)
+            echo "iso_manifest=${sum%% *}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RID" > release.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import hashlib, json, os, re
+          from pathlib import Path
+
+          prefix = "kiboto-" + os.environ["TAG"]
+          required = {"install.sh", prefix + "-native-amd64.tar.zst", prefix + "-install.iso"}
+          fast = prefix + "-install-fast.iso"
+          expected = {}
+          for line in Path("SHA256SUMS").read_text().splitlines():
+              match = re.fullmatch(r"([a-f0-9]{64}) [ *](\S+)", line)
+              if not match or match[2] in expected:
+                  raise SystemExit("Invalid or duplicate entry in signed checksums")
+              expected[match[2]] = "sha256:" + match[1]
+          if set(expected) not in (required, required | {fast}):
+              raise SystemExit("Unexpected signed installer set")
+          for name in ("SHA256SUMS", "SHA256SUMS.sigstore.json"):
+              expected[name] = "sha256:" + hashlib.sha256(Path(name).read_bytes()).hexdigest()
+          pins = {}
+          for asset in json.loads(Path("release.json").read_text())["assets"]:
+              name = asset["name"]
+              if name not in expected and name != fast:
+                  continue
+              if (name in pins or asset["state"] != "uploaded" or not asset["id"]
+                      or name not in expected or asset["digest"] != expected[name]):
+                  raise SystemExit("Release assets differ from the signed install files")
+              pins[name] = [asset["id"], asset["digest"]]
+          if pins.keys() != expected.keys():
+              raise SystemExit("Missing release assets")
+          print("assets=" + json.dumps(pins, separators=(",", ":")))
+          PY
 
       - name: Install Kiboto OS from it
         if: steps.image.outputs.path != ''
@@ -390,7 +453,7 @@ jobs:
   promote:
     name: Verify signatures, retag & mark latest
     needs: [pick, verify-iso, verify-published, verify-upgrade]
-    if: always() && needs.pick.result == 'success' && needs.pick.outputs.go == 'true' && needs.verify-iso.result == 'success' && needs.verify-published.result == 'success' && needs.verify-upgrade.result == 'success'
+    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.go == 'true' && needs.verify-iso.result == 'success' && needs.verify-published.result == 'success' && needs.verify-upgrade.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -408,17 +471,26 @@ jobs:
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Verify and retag the soaked images
-        env:
+        env: &promotion-env
+          NAME: ${{ needs.pick.outputs.name }}
           VERSION: ${{ needs.pick.outputs.version }}
           MINOR: ${{ needs.pick.outputs.minor }}
           DIGEST: ${{ needs.pick.outputs.digest }}
           CORE_DIGEST: ${{ needs.pick.outputs.core_digest }}
           GH_TOKEN: ${{ github.token }}
           RID: ${{ needs.pick.outputs.id }}
+          BUNDLE_MANIFEST: ${{ needs.verify-iso.outputs.bundle_manifest }}
+          ISO_MANIFEST: ${{ needs.verify-published.outputs.iso_manifest }}
+          ASSETS: ${{ needs.verify-published.outputs.assets }}
           PREV: ${{ needs.pick.outputs.prev }}
           FROM_DIGEST: ${{ needs.pick.outputs.from_digest }}
         run: |
           set -euo pipefail
+          # Rerunning even a single job can reuse a selection made before a hold.
+          if [ "${GITHUB_RUN_ATTEMPT:-}" != "1" ]; then
+            echo "::error::Choose Run workflow to start a new promotion and check HOLD_RELEASES again."
+            exit 1
+          fi
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ && "$CORE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ && "$DIGEST" != "$CORE_DIGEST" ]]
           require_digest() {
             local actual
@@ -442,7 +514,6 @@ jobs:
             done
           done
 
-          # A rerun of just this job reuses the saved pick and upgrade results.
           # Neither a superseded prerelease nor a different upgrade may move Stable.
           [[ "$PREV" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$FROM_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           printf '%s\n' "$PREV" "$VERSION" | sort -V -u -C
@@ -455,9 +526,6 @@ jobs:
               exit 1
             fi
           done
-          candidate=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RID" --jq '
-            select(.draft == false and .prerelease == true and .published_at != null) | .tag_name')
-          [ "$candidate" = "v$VERSION" ] || { echo "::error::The selected prerelease changed"; exit 1; }
           stable=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '
             .[] | select(.draft == false and .prerelease == false and .published_at != null)
             | .tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))' | sort -V | tail -n 1)
@@ -465,6 +533,37 @@ jobs:
             echo "::error::Stable has changed since the upgrade from v$PREV. Start a new promotion."
             exit 1
           fi
+
+          # The release ID survives CI replacing its files. Require the same manifest
+          # in all three install checks and the same uploaded assets, including IDs.
+          cat > "$RUNNER_TEMP/verify-candidate.py" <<'PY'
+          import json, os, sys
+
+          release = json.load(sys.stdin)
+          tag = "v" + os.environ["VERSION"]
+          if (release["id"] != int(os.environ["RID"]) or release["tag_name"] != tag
+                  or release["draft"] is not False or release["prerelease"] is not True or not release["published_at"]):
+              raise SystemExit("The selected prerelease changed")
+          pins = json.loads(os.environ["ASSETS"])
+          for key in ("BUNDLE_MANIFEST", "ISO_MANIFEST"):
+              if "sha256:" + os.environ[key] != pins["SHA256SUMS"][1]:
+                  raise SystemExit("Install checks used different manifests")
+          fast = f"kiboto-{tag}-install-fast.iso"
+          required = {"SHA256SUMS", "SHA256SUMS.sigstore.json", "install.sh",
+                      f"kiboto-{tag}-native-amd64.tar.zst", f"kiboto-{tag}-install.iso"}
+          if set(pins) not in (required, required | {fast}):
+              raise SystemExit("Incomplete install evidence")
+          for asset in release["assets"]:
+              name = asset["name"]
+              if name not in required and name != fast:
+                  continue
+              if asset["state"] != "uploaded" or pins.pop(name, None) != [asset["id"], asset["digest"]]:
+                  raise SystemExit("Release assets changed. Start a new promotion.")
+          if pins:
+              raise SystemExit("Release assets were withdrawn. Start a new promotion.")
+          PY
+
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RID" | python3 "$RUNNER_TEMP/verify-candidate.py"
 
           # Always copy by the pinned digest, even if a source tag changes now.
           for image in "$IMAGE" "$OLD_IMAGE"; do
@@ -482,11 +581,11 @@ jobs:
           done
 
       - name: Mark the release as the latest
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RID: ${{ needs.pick.outputs.id }}
-          NAME: ${{ needs.pick.outputs.name }}
+        env: *promotion-env
         run: |
+          set -euo pipefail
+          # The prerelease or its uploads may have changed during the registry copies.
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RID" | python3 "$RUNNER_TEMP/verify-candidate.py"
           gh api -X PATCH "repos/${{ github.repository }}/releases/$RID" \
             -F prerelease=false -f make_latest=true -f name="${NAME% (beta)}" > /dev/null
           echo "Release marked as the latest; the app's Stable channel now offers it." >> "$GITHUB_STEP_SUMMARY"
