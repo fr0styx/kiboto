@@ -8,6 +8,9 @@
 #setup-wizard-modal .setup-head { font-size: 13px; font-weight: 700; color: var(--fg); margin-bottom: 6px; }
 #setup-wizard-modal .setup-desc { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.5; margin-bottom: 10px; }
 #setup-wizard-modal .setup-input { width: 100%; font-size: var(--kb-fs-xs); padding: 8px 10px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-15); border-radius: 6px; color: var(--fg); }
+/* Keep long translated actions from covering Back on narrow screens. */
+#setup-wizard-modal .swz-row-box { flex-wrap: wrap; }
+#setup-wizard-modal .swz-row-box button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .setup-steps { display: flex; gap: 8px; margin: 0 0 4px; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
 .setup-steps li { flex: 1; padding-top: 6px; border-top: 3px solid var(--kb-line-12); }
 .setup-steps li.is-current { color: var(--fg); border-top-color: var(--brand); font-weight: 700; }

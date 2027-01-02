@@ -521,19 +521,19 @@ def test_companion_measures_only_a_pool_its_container_sees(monkeypatch):
 @pytest.fixture
 def pools(monkeypatch):
     from backend.api import storage
-    from backend.hardware.pal.base import StoragePool
+    from backend.hardware.pal.base import PlatformCapabilities, PlatformType, StoragePool
 
     rows = [
         StoragePool(id="media", name="Media", pool_type="btrfs_raid", fs_type="btrfs", mountpoint="/mnt/storage/media"),
         StoragePool(id="tank", name="tank", pool_type="zfs_mirror", fs_type="zfs"),
     ]
-    caps = SimpleNamespace(
-        is_observer_mode=False, can_trigger_scrub=True, can_export_pools=False, can_destroy_pools=False
+    caps = PlatformCapabilities(
+        platform=PlatformType.GENERIC_LINUX, is_observer_mode=False, can_export_pools=False, can_manage_shares=False
     )
     adapter = SimpleNamespace(
         list_pools=lambda: rows,
         get_capabilities=lambda: caps,
-        get_platform_type=lambda: SimpleNamespace(value="generic"),
+        get_platform_type=lambda: caps.platform,
         is_storage_busy=lambda: False,
     )
     monkeypatch.setattr(storage, "get_storage_platform", lambda: adapter)

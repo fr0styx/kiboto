@@ -10,6 +10,7 @@ import { giveNetworkName, sayAddress, setNetworkName, wireAddressLine } from './
 import { ensureManagementDom, onManagementDom } from '../management-dom.js';
 import { api, auth } from '../api.js';
 import { state } from '../state.js';
+import { currentUser, hasScope } from '../route-access.js';
 import { showToast } from '../toast.js';
 import { bringToFront } from './dock.js';
 import { zoneCatalog } from '../time-zones.js';
@@ -112,10 +113,14 @@ export function fillTimezones(select, current = '') {
 }
 
 /** With no pool on a machine set up for Kiboto: a button that opens Storage's pool dialog here. */
-function showMakePool(needed) {
+function showMakePool(needed, request) {
   const btn = document.getElementById('setup-make-pool');
   if (!btn) return;
   btn.hidden = !needed;
+  if (!needed) {
+    btn.onclick = null;
+    return;
+  }
   // the dialog is part of Settings: its markup and its styles, which nothing has loaded yet in a first setup
   btn.onclick = async () => {
     btn.disabled = true;
@@ -125,7 +130,8 @@ function showMakePool(needed) {
         ensureManagementDom(),
         import('../styles/management-lazy.css'),
       ]);
-      await m.openCreateStoragePoolModal(() => loadStorageStep());
+      if (request !== storageRequest) return;
+      await m.openCreateStoragePoolModal(() => request === storageRequest && loadStorageStep());
     } catch (e) {
       showToast(e?.message || t('err.internal_error', 'Something went wrong on the server.'), 'error');
     } finally {
@@ -134,60 +140,118 @@ function showMakePool(needed) {
   };
 }
 
-/** Step 3 and 4: what the storage is, and whether Kiboto or the host makes shares. */
+let storageRequest = 0;
+let confirmedShare = null;
+
+function usablePool(pool) {
+  return (
+    pool?.id &&
+    pool.pool_type &&
+    pool.share_eligible === true &&
+    pool.mountpoint?.startsWith('/') &&
+    pool.mountpoint.length > 1 &&
+    !pool.mountpoint.split('/').some((part) => part === '.' || part === '..') &&
+    ['HEALTHY', 'ONLINE', 'OK'].includes(pool.status) &&
+    pool.locked === false &&
+    pool.read_only === false &&
+    Number.isFinite(pool.free_bytes) &&
+    pool.free_bytes > 0
+  );
+}
+
+/** Both steps start closed. Leaving the share step while its check is pending skips the optional folder. */
 export async function loadStorageStep() {
+  const request = ++storageRequest;
   const info = document.getElementById('setup-storage-info');
   const shareHost = document.getElementById('setup-share-host');
   const shareForm = document.getElementById('setup-share-form');
-  try {
-    const [platform, pools] = await Promise.all([
-      api.get('/api/storage/platform'),
-      api.get('/api/storage/pools').catch(() => ({})),
-    ]);
-    const host = String(platform?.platform || '').replace(/^\w/, (c) => c.toUpperCase());
-    const all = Array.isArray(pools?.pools) ? pools.pools : [];
-    // where the system disk is kept free it is listed too (Storage shows it), but it is no place for shares
-    const list = pools?.system_disk_kept_free ? all.filter((p) => p.pool_type !== 'os_boot') : all;
-    const observer = Boolean(platform?.capabilities?.is_observer_mode);
-    // a machine set up for Kiboto keeps no shared folders on its system disk (system_disk.py)
-    const needPool = Boolean(pools?.system_disk_kept_free) && !list.length;
+  confirmedShare = null;
+  function show(storage, share, retry = false) {
     if (info) {
-      const names = list
-        .map((p) => p.name || p.id)
-        .filter(Boolean)
-        .slice(0, 4)
-        .join(', ');
-      info.textContent = observer
-        ? t('setup.storage_host', '{host} looks after the drives and storage; Kiboto shows and uses what it sets up.', {
-            host,
-          })
-        : list.length
-          ? t('setup.storage_pools', 'Storage ready: {names}.', { names })
-          : needPool
-            ? t(
-                'setup.storage_pool_needed',
-                'No storage pool yet. Kiboto keeps no shared folders on the system disk, so make a pool from the drives first.'
-              )
-            : t('setup.storage_none', 'No storage pool yet. You can create one later in Storage.');
+      info.removeAttribute('data-i18n'); // a late language pass must not restore the loading message
+      info.textContent = storage;
     }
-    showMakePool(needPool);
-    if (shareHost && shareForm) {
-      const said = observer
-        ? t('setup.share_host', 'Shared folders are made in {host} itself; Kiboto lists them under Shares.', { host })
-        : needPool
+    if (shareHost) {
+      shareHost.hidden = !share;
+      shareHost.textContent = share;
+    }
+    if (shareForm) shareForm.hidden = Boolean(share);
+    for (const id of ['setup-storage-retry', 'setup-share-retry']) {
+      const button = document.getElementById(id);
+      if (!button) continue;
+      button.hidden = !retry;
+      button.onclick = retry ? () => loadStorageStep() : null;
+    }
+  }
+  const loading = t('setup.storage_loading', 'Looking at your drives…');
+  show(loading, loading);
+  showMakePool(false, request);
+  try {
+    const [platform, pools] = await Promise.all([api.get('/api/storage/platform'), api.get('/api/storage/pools')]);
+    if (request !== storageRequest) return;
+    const caps = platform?.capabilities;
+    if (
+      !platform?.platform ||
+      typeof caps?.is_observer_mode !== 'boolean' ||
+      typeof caps.can_manage_shares !== 'boolean' ||
+      !Array.isArray(pools?.pools) ||
+      typeof pools.system_disk_kept_free !== 'boolean' ||
+      (pools.is_observer_mode != null && pools.is_observer_mode !== caps.is_observer_mode) ||
+      (pools.platform && pools.platform !== platform.platform)
+    )
+      throw new Error('Incomplete storage check');
+    const host = String(platform.platform).replace(/^\w/, (c) => c.toUpperCase());
+    if (caps.is_observer_mode || !caps.can_manage_shares) {
+      show(
+        t('setup.storage_host', '{host} looks after the drives and storage; Kiboto shows and uses what it sets up.', {
+          host,
+        }),
+        t('setup.share_host', 'Shared folders are made in {host} itself; Kiboto lists them under Shares.', { host })
+      );
+      return;
+    }
+    const scopes = currentUser()?.scopes;
+    const list = pools.pools.filter((p) => !pools.system_disk_kept_free || p.pool_type !== 'os_boot');
+    if (!list.length) {
+      const needPool = pools.system_disk_kept_free;
+      showMakePool(needPool && caps.can_create_pools === true && hasScope(scopes, 'storage:admin'), request);
+      show(
+        needPool
           ? t(
-              'setup.share_after_pool',
-              'The shared folder is made on the first pool. Make one in the step before, or later in Storage.'
+              'setup.storage_pool_needed',
+              'No storage pool yet. Kiboto keeps no shared folders on the system disk, so make a pool from the drives first.'
             )
-          : '';
-      shareHost.hidden = !said;
-      shareHost.textContent = said;
-      shareForm.hidden = Boolean(said);
+          : t('setup.storage_none', 'No storage pool yet. You can create one later in Storage.'),
+        t(
+          'setup.share_after_pool',
+          'The shared folder is made on the first pool. Make one in the step before, or later in Storage.'
+        ),
+        true
+      );
+      return;
     }
-    return { observer };
+    const ready = list.filter(usablePool);
+    if (!ready.length) {
+      const unavailable = t('kept.away', 'Pool not available');
+      show(unavailable, unavailable, true);
+      return;
+    }
+    const names = ready
+      .slice(0, 4)
+      .map((p) => p.name || p.id)
+      .join(', ');
+    // The default folder goes on the oldest mounted pool, which may be locked, full or read-only.
+    if (shareForm && hasScope(scopes, 'shares:manage')) {
+      confirmedShare = { form: shareForm, mount: ready[0].mountpoint.replace(/\/+$/, '') };
+    }
+    show(
+      t('setup.storage_pools', 'Storage ready: {names}.', { names }),
+      confirmedShare ? '' : t('err.forbidden', "You don't have permission to do that.")
+    );
   } catch {
-    if (info) info.textContent = t('setup.storage_none', 'No storage pool yet. You can create one later in Storage.');
-    return { observer: false };
+    if (request !== storageRequest) return;
+    const failed = t('chassis.pools_failed', 'The storage pools could not be read.');
+    show(failed, failed, true);
   }
 }
 
@@ -200,7 +264,7 @@ export async function loadStorageStep() {
 export function focusStep(els, n, last) {
   const visible = (els || []).filter(Boolean);
   const target =
-    visible.map((el) => el.querySelector('h2, h3, h4, legend, .setup-step-title')).find(Boolean) ||
+    visible.map((el) => el.querySelector('h2, h3, h4, legend, .setup-step-title, .setup-head')).find(Boolean) ||
     visible.map((el) => el.querySelector('input, select, textarea, button')).find(Boolean);
   if (target) {
     if (!/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(target.tagName)) target.setAttribute('tabindex', '-1');
@@ -209,7 +273,7 @@ export function focusStep(els, n, last) {
   announceA11y(t('setup.step_of', 'Step {n} of {total}', { n, total: last }));
 }
 
-export function initWizardStepper(modal, { onStep2Advance = null } = {}) {
+export function initWizardStepper(modal, { onStep2Advance = null, onStep2Back = null } = {}) {
   const body = modal.querySelector('.smart-modal-body');
   const blocks = body ? Array.from(body.children) : [];
   const footer = blocks[blocks.length - 1];
@@ -257,6 +321,7 @@ export function initWizardStepper(modal, { onStep2Advance = null } = {}) {
   }
   function show(step, moveFocus = true) {
     current = Math.max(1, Math.min(last, step));
+    storageRequest++;
     if ((current === 3 || current === 4) && last > 3) loadStorageStep(); // a pool may be new since
     for (const [n, els] of Object.entries(groups)) {
       els.forEach((el) => {
@@ -279,13 +344,16 @@ export function initWizardStepper(modal, { onStep2Advance = null } = {}) {
     if (submit) submit.hidden = current !== last;
     if (moveFocus) focusStep(groups[current], current, last); // UX-34
   }
-  back.addEventListener('click', () => show(current - 1));
+  back.addEventListener('click', () => {
+    if (current === 2) onStep2Back?.();
+    show(current - 1);
+  });
   next.addEventListener('click', async () => {
     const problem = current === 2 ? passwordStepProblem() : current === 5 && last > 3 ? personStepProblem() : '';
     setWizardError(problem, current);
     if (problem) return;
     if (current === 2 && typeof onStep2Advance === 'function') {
-      next.disabled = true;
+      back.disabled = next.disabled = true;
       const prevLabel = next.textContent;
       next.textContent = t('setup.saving', 'Saving…');
       try {
@@ -295,8 +363,8 @@ export function initWizardStepper(modal, { onStep2Advance = null } = {}) {
         setWizardError(err?.message || 'Failed to update password. Check current password.', 2);
         return;
       } finally {
-        next.disabled = false;
-        next.textContent = prevLabel;
+        back.disabled = next.disabled = false;
+        if (current === 2) next.textContent = prevLabel;
       }
     }
     show(current + 1);
@@ -345,7 +413,7 @@ const ALERT_FIELD_SCHEMAS = {
     fields: [
       {
         id: 'topic',
-        type: 'text',
+        type: 'password',
         label: () => t('setup.alert_ntfy_topic', 'Private topic name'),
         placeholder: 'my-home-nas-alerts',
       },
@@ -354,7 +422,12 @@ const ALERT_FIELD_SCHEMAS = {
   },
   tgram: {
     fields: [
-      { id: 'token', type: 'text', label: () => t('setup.alert_tg_token', 'Bot token'), placeholder: '000000:token' },
+      {
+        id: 'token',
+        type: 'password',
+        label: () => t('setup.alert_tg_token', 'Bot token'),
+        placeholder: '000000:token',
+      },
       { id: 'chat', type: 'text', label: () => t('setup.alert_tg_chat', 'Chat ID'), placeholder: '987654321' },
     ],
     build: (v) =>
@@ -366,7 +439,7 @@ const ALERT_FIELD_SCHEMAS = {
     fields: [
       {
         id: 'hook',
-        type: 'url',
+        type: 'password',
         label: () => t('setup.alert_discord_url', 'Discord webhook URL'),
         placeholder: 'https://discord.com/api/webhooks/...',
       },
@@ -378,6 +451,30 @@ const ALERT_FIELD_SCHEMAS = {
     },
   },
 };
+
+function clearAlertFields(structured, input) {
+  if (structured) {
+    for (const field of structured.querySelectorAll('input')) field.value = '';
+    structured.replaceChildren();
+    structured.hidden = true;
+    delete structured.dataset.scheme;
+  }
+  if (input) {
+    input.value = '';
+    input.hidden = false;
+  }
+}
+
+// Construct a credential-bearing address only for the save request, never in another field.
+function setupAlertAddress() {
+  const structured = document.getElementById('setup-alert-structured');
+  if (!structured?.dataset.scheme) {
+    return /** @type {HTMLInputElement} */ (document.getElementById('setup-notif-url'))?.value.trim() || '';
+  }
+  const values = {};
+  for (const field of structured.querySelectorAll('input')) values[field.dataset.alertField] = field.value;
+  return ALERT_FIELD_SCHEMAS[structured.dataset.scheme].build(values);
+}
 
 /** Bind guided consumer alert preset chips on Step 6 with structured consumer inputs. */
 export function wireAlertPresets(root = document) {
@@ -394,10 +491,11 @@ export function wireAlertPresets(root = document) {
     const tpl = btn.getAttribute('data-alert-preset') || '';
     const scheme = tpl.split('://')[0] || '';
     const schema = structured ? ALERT_FIELD_SCHEMAS[scheme] : null;
+    clearAlertFields(structured, input);
     if (schema && structured) {
+      input.hidden = true;
+      structured.dataset.scheme = scheme;
       structured.hidden = false;
-      structured.replaceChildren();
-      const values = {};
       for (const f of schema.fields) {
         const fieldId = `setup-alert-${scheme}-${f.id}`;
         const lbl = document.createElement('label');
@@ -410,27 +508,13 @@ export function wireAlertPresets(root = document) {
         inp.className = 'input-text setup-input';
         inp.placeholder = f.placeholder;
         inp.dataset.alertField = f.id;
-        inp.addEventListener('input', () => {
-          values[f.id] = inp.value;
-          const built = schema.build(values);
-          input.value = built || '';
-        });
+        inp.autocomplete = 'off';
         structured.appendChild(lbl);
         structured.appendChild(inp);
       }
-      input.value = '';
-      const firstInput = /** @type {HTMLElement | null} */ (structured.querySelector('input'));
-      firstInput?.focus();
+      structured.querySelector('input')?.focus();
     } else {
-      if (structured) {
-        structured.hidden = true;
-        structured.replaceChildren();
-      }
-      if (tpl) {
-        input.value = tpl;
-        input.focus();
-        input.select?.();
-      }
+      input.focus();
     }
   });
 }
@@ -456,6 +540,7 @@ export function initSetupWizard() {
     return s?.security?.is_default_password === true;
   };
 
+  let session = 0;
   const closeWizard = (dismiss = true) => {
     if (dismiss && isPasswordDefault()) {
       showToast(
@@ -468,6 +553,21 @@ export function initSetupWizard() {
       return;
     }
     modal.classList.remove('open');
+    session++;
+    confirmedShare = null;
+    clearAlertFields(document.getElementById('setup-alert-structured'), document.getElementById('setup-notif-url'));
+    for (const field of modal.querySelectorAll('input[type="password"]')) {
+      field.value = '';
+      field.removeAttribute('readonly');
+      field.removeAttribute('aria-readonly');
+      field.removeAttribute('title');
+    }
+    passwordCommitted = false;
+    const person = document.getElementById('setup-person-name');
+    if (person) person.value = '';
+    cancelRestore();
+    stepper.show(1, false);
+    setWizardError('');
     if (dismiss) {
       sessionStorage.setItem('kiboto_wizard_dismissed', '1');
     }
@@ -515,8 +615,7 @@ export function initSetupWizard() {
     true
   );
 
-  let restoreAfter = false;
-  let drivesAfter = false;
+  let afterPassword = null;
   let passwordCommitted = false;
   let committedFromDefault = false;
   // "Run the first setup again" is not one: it never changes the address of a machine in use
@@ -526,6 +625,7 @@ export function initSetupWizard() {
   const commitWizardPassword = () => auth.whileSigningInAgain(changeWizardPassword);
 
   async function changeWizardPassword() {
+    const started = session;
     const currentPwd = /** @type {HTMLInputElement} */ (document.getElementById('setup-current-pwd'))?.value || '';
     const newPwd = /** @type {HTMLInputElement} */ (document.getElementById('setup-new-pwd'))?.value || '';
     if (isPasswordDefault()) committedFromDefault = true;
@@ -537,6 +637,7 @@ export function initSetupWizard() {
     } catch (meErr) {
       console.warn('[SetupWizard] Could not load the current user', meErr);
     }
+    if (session !== started) return;
     // for a second administrator the server now changes their own password as well (SET-10)
     if (me && me.role && me.role !== 'superadmin') {
       await api.post(
@@ -550,8 +651,10 @@ export function initSetupWizard() {
 
     // The password is changed now: its fields are locked, so going Back and typing another one
     // can't look saved when it isn't (the server only allows this one change, SEC-23).
-    passwordCommitted = true;
-    lockPasswordFields();
+    if (started === session) {
+      passwordCommitted = true;
+      lockPasswordFields();
+    }
     if (state.stats?.security) state.stats.security.is_default_password = false;
     if (state.latestStats?.security) state.latestStats.security.is_default_password = false;
     const warnEl = document.getElementById('sec-default-pwd-warning');
@@ -591,31 +694,40 @@ export function initSetupWizard() {
     }
   }
 
+  function cancelRestore() {
+    const restoreNote = document.getElementById('setup-restore-note');
+    if (restoreNote) restoreNote.hidden = true;
+    afterPassword = null;
+    stepper.setRestoreShortcut(false);
+  }
+
   const stepper = initWizardStepper(modal, {
+    onStep2Back: cancelRestore,
     onStep2Advance: async () => {
-      if (restoreAfter || drivesAfter) {
+      const started = session;
+      const destination = afterPassword;
+      if (destination) {
         if (!passwordCommitted) await commitWizardPassword();
+        if (started !== session) return 'done';
         localStorage.setItem('kiboto_wizard_completed', '1');
         closeWizard(false);
         showToast(
           t('setup.success_toast', 'Setup completed! Your new administrator password is now active.'),
           'success'
         );
-        if (restoreAfter) openRestoreAfterSetup();
-        else if (drivesAfter) lookOnDrivesAfterSetup();
+        destination();
         return 'done';
       }
       if (isPasswordDefault() && !passwordCommitted) {
         // Unlock SEC-23 session before Step 3 so storage platform/pool creation succeeds.
         await commitWizardPassword();
       }
-      return 'next';
+      return started === session ? 'next' : 'done';
     },
   });
   // RES-7: a temporary password first (the API answers nothing else until then), then the kit
   document.getElementById('setup-restore-box')?.addEventListener('click', () => {
-    restoreAfter = true;
-    drivesAfter = false;
+    afterPassword = openRestoreAfterSetup;
     stepper.setRestoreShortcut(true);
     showRestoreNote();
     stepper.show(2);
@@ -623,8 +735,7 @@ export function initSetupWizard() {
   const drives = document.getElementById('setup-restore-drives');
   if (drives) {
     drives.addEventListener('click', () => {
-      drivesAfter = true;
-      restoreAfter = false;
+      afterPassword = lookOnDrivesAfterSetup;
       stepper.setRestoreShortcut(true);
       showRestoreNote();
       stepper.show(2);
@@ -633,6 +744,7 @@ export function initSetupWizard() {
 
   if (btnSubmit) {
     btnSubmit.addEventListener('click', async () => {
+      const started = session;
       const setErr = setWizardError;
       if (!passwordCommitted) {
         const problem = passwordStepProblem();
@@ -654,14 +766,17 @@ export function initSetupWizard() {
         }
 
         // 3. The server's name and time zone, a first shared folder, another person (UX-17)
-        await saveSetupExtras();
+        if (started !== session) return;
+        await saveSetupExtras(() => started === session);
+        if (started !== session) return;
         // the household's alerts start in the owner's language (OS10-UI-8)
         if (firstRun) await seedAlertLanguage();
 
         // 4. Save Notification Webhook if provided (needs the new session)
-        const notifUrl = (/** @type {HTMLInputElement} */
-        (document.getElementById('setup-notif-url'))?.value || '').trim();
+        if (started !== session) return;
+        const notifUrl = setupAlertAddress();
         const alertWarning = notifUrl ? await saveSetupAlert(notifUrl) : '';
+        if (started !== session) return;
 
         localStorage.setItem('kiboto_wizard_completed', '1');
         // last, with everything saved: for a moment the machine answers to no name at all
@@ -669,6 +784,7 @@ export function initSetupWizard() {
           /** @type {HTMLInputElement} */ (document.getElementById('setup-server-name'))?.value?.trim() || '',
           firstRun
         );
+        if (started !== session) return;
         if (state.stats?.security) {
           state.stats.security.is_default_password = false;
         }
@@ -676,6 +792,7 @@ export function initSetupWizard() {
           state.latestStats.security.is_default_password = false;
         }
 
+        const destination = afterPassword || askHomeThenGettingStarted;
         closeWizard(false);
 
         const warnEl = document.getElementById('sec-default-pwd-warning');
@@ -687,10 +804,9 @@ export function initSetupWizard() {
         );
         if (alertWarning) showToast(alertWarning, 'warning');
         committedFromDefault = _firstSetup = false; // setup is done: opened again, it is not the first one
-        if (restoreAfter) openRestoreAfterSetup();
-        else if (drivesAfter) lookOnDrivesAfterSetup();
-        else askHomeThenGettingStarted();
+        destination();
       } catch (err) {
+        if (started !== session) return;
         setErr(err.message || 'Failed to update password. Check current password.');
         stepper.show(2);
       } finally {
@@ -802,7 +918,7 @@ async function askFirstSetup() {
 }
 
 /** Saves the optional steps; each one that fails says so and the rest still happen. */
-export async function saveSetupExtras() {
+export async function saveSetupExtras(stillOpen = () => true) {
   const name = /** @type {HTMLInputElement} */ (document.getElementById('setup-server-name'))?.value?.trim() || '';
   const tz = /** @type {HTMLSelectElement} */ (document.getElementById('setup-timezone'))?.value || '';
   if (name || tz) {
@@ -816,22 +932,35 @@ export async function saveSetupExtras() {
       );
     }
   }
+  if (!stillOpen()) return;
   const shareForm = document.getElementById('setup-share-form');
   const shareName = /** @type {HTMLInputElement} */ (document.getElementById('setup-share-name'))?.value?.trim() || '';
   let sharedFolder = '';
   if (
     shareForm &&
+    shareForm === confirmedShare?.form &&
+    hasScope(currentUser()?.scopes, 'shares:manage') &&
     !shareForm.hidden &&
     /** @type {HTMLInputElement} */ (document.getElementById('setup-share-create'))?.checked &&
     shareName
   ) {
     try {
-      await api.post('/api/storage/shares', { name: shareName, security: 'private' });
+      if (shareName === '.' || shareName === '..' || /[\\/]/.test(shareName)) {
+        throw new Error(
+          t('srv.fm_bad_name', 'That name can\'t be used: it can\'t be empty, "." or "..", or contain slashes.')
+        );
+      }
+      await api.post('/api/storage/shares', {
+        name: shareName,
+        path: confirmedShare.mount + '/' + shareName,
+        security: 'private',
+      });
       sharedFolder = shareName;
     } catch (err) {
       showToast(t('setup.err_share', 'The shared folder was not created: {error}', { error: err.message }), 'warning');
     }
   }
+  if (!stillOpen()) return;
   const person = /** @type {HTMLInputElement} */ (document.getElementById('setup-person-name'))?.value?.trim() || '';
   if (person && !personStepProblem()) {
     try {

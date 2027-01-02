@@ -1380,7 +1380,6 @@ export default {
   "srv.elevation_needs_password": "{app} asks for full control of this machine ({reasons}). An admin's password is needed to allow it.",
   "srv.elevation_reauth": "The password or the code is not right.",
   "srv.elevation_wait": "Too many wrong passwords: wait a few minutes, then try again.",
-  "srv.fm_bad_name": "That name can't be used: it can't be empty, \".\" or \"..\", or contain slashes.",
   "srv.fm_batch_clash": "Two items would both be called \"{name}\". Give each its own name.",
   "srv.fm_batch_loop": "\"{name}\" is part of a ring of names (A to B, B to A). Rename one of them in two steps.",
   "srv.fm_mkdir_not_writable": "Kiboto may not write in {parent}: it is locked or read-only.",

@@ -67,14 +67,16 @@
 
       <div data-setup-step="3">
         <div class="setup-head" data-i18n="setup.storage_title">Your storage</div>
-        <div id="setup-storage-info" class="setup-desc" data-i18n="setup.storage_loading">Looking at your drives…</div>
+        <div id="setup-storage-info" class="setup-desc" role="status" data-i18n="setup.storage_loading">Looking at your drives…</div>
+        <button type="button" class="btn-pill-toggle is-small" id="setup-storage-retry" data-i18n="ui.retry" hidden>Retry</button>
         <button type="button" class="btn-pill-toggle is-small" id="setup-make-pool" data-i18n="setup.make_pool" hidden>Make a storage pool</button>
       </div>
 
       <div data-setup-step="4">
         <div class="setup-head" data-i18n="setup.share_title">A folder for everyone</div>
-        <div id="setup-share-host" class="setup-desc" hidden></div>
-        <div id="setup-share-form">
+        <div id="setup-share-host" class="setup-desc" role="status" hidden></div>
+        <button type="button" class="btn-pill-toggle is-small" id="setup-share-retry" data-i18n="ui.retry" hidden>Retry</button>
+        <div id="setup-share-form" hidden>
           <div class="setup-desc" data-i18n="setup.share_desc">A shared folder that computers and phones at home can open, for photos, documents and anything else you want in one place.</div>
           <label class="setup-check"><input type="checkbox" id="setup-share-create" checked> <span data-i18n="setup.share_create">Create a shared folder</span></label>
           <label for="setup-share-name" class="setup-label setup-gap" data-i18n="setup.share_name">Its name</label>
@@ -114,7 +116,7 @@
           <button type="button" class="btn-pill-toggle is-small" data-alert-preset="json://example.com/webhook" data-i18n="setup.preset_webhook">Webhook</button>
         </div>
         <div id="setup-alert-structured" class="setup-alert-structured" hidden></div>
-        <input id="setup-notif-url" type="text" placeholder="Pick a service above, or paste a notification address" data-i18n-placeholder="setup.notif_placeholder" class="input-text swz-xs-strong-box" aria-label="Pick a service above, or paste a notification address" data-i18n-aria-label="setup.notif_placeholder">
+        <input id="setup-notif-url" type="password" autocomplete="off" placeholder="Pick a service above, or paste a notification address" data-i18n-placeholder="setup.notif_placeholder" class="input-text swz-xs-strong-box" aria-label="Pick a service above, or paste a notification address" data-i18n-aria-label="setup.notif_placeholder">
       </div>
 
       <div class="swz-row-box">

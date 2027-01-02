@@ -62,6 +62,41 @@ def test_elsewhere_the_host_decides(box, monkeypatch):
     assert system_disk.default_share_after_pool(adapter, have_shares=False) == ""
 
 
+def test_setup_offers_only_mounted_writable_share_roots(box, monkeypatch):
+    from backend import door_places
+    from backend.api import storage
+    from backend.hardware import share_compression
+    from backend.hardware.pal.base import StoragePool
+
+    tank = box.pool("tank")
+    away = box.pool("away", here=False)
+    ejected = box.pool("ejected", ejected=True)
+    readonly = box.pool("readonly")
+    outside = box.main + "-other"
+    box.rows.append({"mountpoint": outside})  # even a recorded pool must be under an allowed share root
+    mounts = [tank, ejected, readonly, outside]
+    monkeypatch.setattr(door_places, "live_pools", lambda: mounts)
+    monkeypatch.setattr(
+        share_compression,
+        "read_mounts",
+        lambda: [{"mountpoint": mp, "options": "ro" if mp == readonly else "rw"} for mp in mounts],
+    )
+    adapter = GenericLinuxStorageAdapter(pool_path=box.main)
+    monkeypatch.setattr(storage, "get_storage_platform", lambda: adapter)
+    caps = MagicMock(is_observer_mode=False, can_manage_shares=True)
+    monkeypatch.setattr(adapter, "get_capabilities", lambda: caps)
+    monkeypatch.setattr(adapter, "is_storage_busy", lambda: False)
+    monkeypatch.setattr(system_disk, "left_behind", dict)
+    paths = ["/md0", away, ejected, readonly, outside, tank]
+    pools = [
+        StoragePool(id=str(i), name=str(i), pool_type="md_raid1", mountpoint=mp, free_bytes=100)
+        for i, mp in enumerate(paths)
+    ]
+    monkeypatch.setattr(storage, "cached_list_pools", lambda _: pools)
+    rows = storage.get_storage_pools()["pools"]
+    assert [r["mountpoint"] for r in rows if r["share_eligible"]] == [tank]
+
+
 def test_a_new_share_goes_on_the_first_pool(box):
     adapter = GenericLinuxStorageAdapter(pool_path=box.main)
     with pytest.raises(SaidError, match="Make a storage pool first"):
