@@ -8,6 +8,7 @@ import { api } from '../api.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { escapeHtml, copyText } from '../utils.js';
 import { DockManager, bringToFront, makeDraggable } from './dock.js';
+import { toggleWindowMaximize } from './dock/snap.js';
 import { openContainerModal, shownSecrets } from './container-modal.js';
 import { lintCompose, composeRiskSummary } from '../compose-lint.js';
 
@@ -152,24 +153,7 @@ export function initStackModal() {
   });
 
   document.getElementById('stack-max-btn')?.addEventListener('click', () => {
-    win.classList.toggle('maximized');
-    if (win.classList.contains('maximized')) {
-      win.style.width = '100vw';
-      win.style.height = '100vh';
-      win.style.maxWidth = '100vw';
-      win.style.maxHeight = '100vh';
-      win.style.left = '0';
-      win.style.top = '0';
-      win.style.borderRadius = '0';
-    } else {
-      win.style.width = '840px';
-      win.style.height = '640px';
-      win.style.maxWidth = '96vw';
-      win.style.maxHeight = '92vh';
-      win.style.borderRadius = '12px';
-      win.style.left = '';
-      win.style.top = '';
-    }
+    toggleWindowMaximize(win, 'stack-inspector');
   });
 
   // Tab switching
@@ -782,6 +766,9 @@ export async function openStackPickerModal(stacksInput = null) {
       </div>
     `;
     document.body.appendChild(overlay);
+
+    const picker = overlay.querySelector('#stack-picker-window');
+    makeDraggable(picker, picker.querySelector('.smart-modal-header'), 'stack-picker');
 
     const closePicker = () => {
       overlay.style.display = 'none';

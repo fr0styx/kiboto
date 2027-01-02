@@ -5,6 +5,8 @@ import { eventPlace } from './event-view.js';
 import { KibotoEventBus } from './event-bus.js';
 import { state } from './state.js';
 import { DockManager, bringToFront, makeDraggable } from './components/dock.js';
+import { toggleWindowMaximize } from './components/dock/snap.js';
+import { isCompact } from './device.js';
 import { copyText, trapFocus } from './utils.js';
 import { applyTranslations, t } from './i18n.js';
 import { formatDateTime, formatFixed } from './format.js';
@@ -60,6 +62,31 @@ export function ensureSmartDom() {
   });
 }
 
+function bindBackdropClose(overlay, close) {
+  // If a resize loses pointer capture outside the frame, the browser can
+  // dispatch the resulting click on the backdrop shared by both targets.
+  let startedOnBackdrop = false;
+  overlay.addEventListener(
+    'pointerdown',
+    (e) => {
+      startedOnBackdrop = e.target === overlay;
+    },
+    true
+  );
+  overlay.addEventListener(
+    'pointercancel',
+    () => {
+      startedOnBackdrop = false;
+    },
+    true
+  );
+  overlay.addEventListener('click', (e) => {
+    const canClose = startedOnBackdrop || e.detail === 0;
+    startedOnBackdrop = false;
+    if (e.target === overlay && canClose) close();
+  });
+}
+
 function bindSmartDialog() {
   const overlay = document.getElementById('smart-modal-overlay');
   if (!overlay || overlay.dataset.bound) return;
@@ -109,11 +136,14 @@ function bindSmartDialog() {
     minBtn.addEventListener('click', handleMin);
     minBtn.addEventListener('touchend', handleMin);
   }
-  smartOverlay.addEventListener('click', (e) => {
-    if (e.target === smartOverlay) closeSmartModal();
-  });
+  bindBackdropClose(overlay, closeSmartModal);
   const modalWin = smartOverlay.querySelector('.smart-modal-window');
-  if (modalWin) makeDraggable(modalWin, smartOverlay.querySelector('.smart-modal-header'), 'smart');
+  if (modalWin) {
+    makeDraggable(modalWin, smartOverlay.querySelector('.smart-modal-header'), 'smart');
+    overlay.querySelector('#smart-modal-max')?.addEventListener('click', () => {
+      if (!isCompact()) toggleWindowMaximize(modalWin, 'smart');
+    });
+  }
 }
 
 let _eventDetailDom = null;
@@ -133,9 +163,7 @@ function bindEventDetailDialog() {
 
   if (eventDetailClose) eventDetailClose.addEventListener('click', closeEventDetailModal);
   if (eventDetailCloseBtn) eventDetailCloseBtn.addEventListener('click', closeEventDetailModal);
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) closeEventDetailModal();
-  });
+  bindBackdropClose(overlay, closeEventDetailModal);
 
   if (eventDetailWindow && eventDetailHeader && makeDraggable) {
     makeDraggable(eventDetailWindow, eventDetailHeader, 'event-detail');

@@ -6,7 +6,7 @@ import { appById, canonicalAppId } from '../../app-registry.js';
 import { KNOWN_APPS, prefetchKnownApp } from './apps.js';
 import { openConsoleWindow } from './console-window.js';
 import { DockManager } from './dock-manager.js';
-import { getSnapGeometry } from './snap.js';
+import { getSnapGeometry, releaseSnapMaxBounds, restoreSnapMaxBounds } from './snap.js';
 import { applyDeterministicZIndex, bringToFront, syncActiveWindowZIndex } from './window-drag.js';
 import { readDockPrefsFromStorage, resolveEffectiveRect } from '../../window-geometry.js';
 import { isCompact } from '../../device.js';
@@ -40,6 +40,8 @@ const ALIAS = {
   'notif-center-panel': 'notif',
   'notif-center': 'notif',
   'smart-modal': 'smart',
+  diagnostics: 'smart',
+  fb: 'folder-browser',
 };
 const PAIR = { fm: 'file-manager', smart: 'smart-modal', 'app-deploy': 'app-deploy-modal' };
 const pairOf = (c) => `${PAIR[c] || c}-window`;
@@ -213,6 +215,7 @@ export function saveWindowBounds(id, bounds, { passive = false } = {}) {
 export function clearMobileInlineBounds(el) {
   if (!el?.style) return;
   for (const p of ['top', 'left', 'right', 'bottom', 'width', 'height', 'margin']) el.style.removeProperty(p);
+  restoreSnapMaxBounds(el);
   if (el.style.transform && el.style.transform !== 'translateX(-50%)') el.style.removeProperty('transform');
 }
 
@@ -298,8 +301,13 @@ export function applySavedBounds(dragEl, winId) {
   }
 
   const snap = sv.maximized ? 'maximize' : sv.snapped;
-  if (!snap) return;
+  if (!snap) {
+    if (dragEl.dataset.snapped) dragEl.dataset.snapped = '';
+    restoreSnapMaxBounds(dragEl);
+    return;
+  }
   dragEl.dataset.snapped = snap;
+  releaseSnapMaxBounds(dragEl);
   const gm = getSnapGeometry(snap);
   if (gm) setBox(s, `${gm.left}px`, `${gm.top}px`, `${gm.width}px`, `${gm.height}px`);
 }
