@@ -387,7 +387,14 @@ export function renderResults(win) {
     return;
   }
   if (bundles && box.contains(bundles)) box.before(bundles);
-  const found = filterCatalog(apps, _cat === '*' ? 'all' : _cat, _query);
+  // Start here and Featured can describe the same app in different words. Include both.
+  const blurbs = new Map();
+  if (_query) {
+    for (const [id, key, fallback] of [...START_HERE, ...FEATURED]) {
+      blurbs.set(id, [blurbs.get(id), t(key, fallback)].join(' '));
+    }
+  }
+  const found = filterCatalog(apps, _cat === '*' ? 'all' : _cat, _query, blurbs);
   if (!found.length) {
     box.innerHTML = emptyStateHtml({
       title: t('catalog.none_match', 'No apps match'),
@@ -403,7 +410,7 @@ export function renderResults(win) {
         ? categoryLabel(_cat)
         : t('aps.results', 'Search results');
   box.innerHTML = String(
-    html`<h3 class="aps-results-title">${title} <span class="aps-results-count">${found.length}</span></h3>
+    html`<h3 class="aps-results-title" tabindex="-1">${title} <span class="aps-results-count">${found.length}</span></h3>
     <div class="aps-grid">${found.map((a) => card(a))}</div>`
   );
   fillPills(box);
@@ -587,7 +594,11 @@ function onDiscoverClick(win, e) {
   const all = /** @type {HTMLElement | null} */ (el.closest('.aps-see-all'));
   if (all) {
     chooseCategory(win, all.dataset.cat || 'all');
-    /** @type {HTMLElement | null} */ (win.querySelector(`#aps-cats .aps-cat[data-cat="${all.dataset.cat}"]`))?.focus();
+    // The original button is gone. Phones hide the sidebar and Start here has no category.
+    // Focusing the heading reads its label and result count without adding a tab stop.
+    const category = phoneBack() ? null : win.querySelector('#aps-cats .aps-cat[aria-pressed="true"]');
+    const target = category || win.querySelector('#aps-results .aps-results-title, #cw-catalog-clear-filters');
+    /** @type {HTMLElement | null} */ (target)?.focus();
     return;
   }
   const chip = /** @type {HTMLElement | null} */ (el.closest('.aps-chip'));

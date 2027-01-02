@@ -85,19 +85,43 @@ export function appPageUrl(container, host = typeof window !== 'undefined' ? win
   return /^https?:\/\//i.test(url) ? url : '';
 }
 
-/** Apps matching a category and a search (name, description, image, tags, category, source). */
-export function filterCatalog(apps, cat, query) {
+/** Catalog metadata is usually English. Match translated topics against the app's own
+ *  words, so a recipe search finds recipe managers, not every productivity app. */
+function searchWords(query) {
   const q = String(query || '')
     .trim()
     .toLowerCase();
+  if (!q) return [];
+  /** @type {Array<[string, RegExp]>} */
+  const topics = [
+    [t('tags.recipe', 'Recipes'), /\brecipes?\b/],
+    ['菜谱', /\brecipes?\b/], // the Chinese search hint uses this synonym for 食谱
+    [t('catalog.cat_photos', 'Photos'), /\bphotos?\b/],
+    [t('catalog.sf_music', 'Music'), /\bmusic\b/],
+    [t('catalog.sf_movies', 'Movies'), /\b(?:movies?|films?)\b/],
+    [t('catalog.sf_podcasts', 'Podcasts'), /\bpodcasts?\b/],
+    [t('catalog.sf_books', 'Books'), /\bbooks?\b/],
+    [t('catalog.sf_audiobooks', 'Audiobooks'), /\baudiobooks?\b/],
+    [t('catalog.sf_files', 'Files'), /\bfiles?\b/],
+  ];
+  return q.split(/\s+/).map((word) => ({
+    word,
+    patterns: topics.filter(([label]) => label.toLowerCase().includes(word)).map(([, pattern]) => pattern),
+  }));
+}
+
+/** Apps matching a category and a search, including translated descriptions on the home page. */
+export function filterCatalog(apps, cat, query, blurbs = new Map()) {
+  const words = searchWords(query);
   return (apps || []).filter((app) => {
     if (cat === PICKS) {
       if (!isPick(app)) return false;
     } else if (cat && cat !== 'all' && categoryOf(app) !== cat) return false;
-    if (!q) return true;
+    if (!words.length) return true;
     const hay = [
       app.name,
       app.description,
+      blurbs.get(app.id),
       app.id,
       app.image,
       app.source_name,
@@ -106,7 +130,7 @@ export function filterCatalog(apps, cat, query) {
     ]
       .join(' ')
       .toLowerCase();
-    return q.split(/\s+/).every((word) => hay.includes(word));
+    return words.every(({ word, patterns }) => hay.includes(word) || patterns.some((pattern) => pattern.test(hay)));
   });
 }
 
