@@ -2027,11 +2027,23 @@ def _refuse_if_still_stopping(err_msg: str | None) -> None:
         raise ShownServerError(str(err_msg), status_code=409, error="vm_start_refused")
 
 
+# Automatic starts and the API share this gate with Companion's exit handler.
+# Never wait for a launch in the signal handler itself or on the event loop.
+VM_START_LOCK = threading.Lock()
+
+
+def _launch_vm(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
+    with VM_START_LOCK:
+        if Z_STATE.shutting_down:
+            raise ShownServerError("Kiboto is shutting down.", status_code=409, error="vm_start_refused")
+        return vm_qemu._start_qemu(target_vm, vnc_port)
+
+
 async def _start(vm_id: str, target_vm: dict[str, Any], vnc_port: int) -> dict[str, Any]:
     """Starts the machine and returns the fields to save."""
     await asyncio.to_thread(_start_checks, vm_id, target_vm)
     vm_guest._forget_vm_ip(vm_id)
-    ok, err_msg = await asyncio.to_thread(vm_qemu._start_qemu, target_vm, vnc_port)
+    ok, err_msg = await asyncio.to_thread(_launch_vm, target_vm, vnc_port)
     if not ok:
         _refuse_if_still_stopping(err_msg)
         await asyncio.to_thread(vm_qemu.save_fields, vm_id, {"state": "stopped", "last_error": err_msg})

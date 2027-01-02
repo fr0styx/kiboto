@@ -9,13 +9,15 @@ not drift apart: Kiboto's own update recreates both on the same image
 """
 
 import contextlib
+import http.client
 import json
 import logging
 import os
-import socket
+import threading
 import time
 
-from backend import docker_proxy
+from backend import config, docker_proxy, legacy_names
+from backend.docker_client import UnixHTTPConnection
 
 logger = logging.getLogger("kiboto.docker_box")
 
@@ -24,35 +26,39 @@ REPORTED = "docker-box-reported"  # in the data folder: the pair of versions las
 ASK_TRIES = 5  # a container just recreated may take a moment to put its socket back
 OLDER = "an older version"  # what an answer from a proxy that predates the version question means
 
-# what the check found at this start: "" (no kiboto-docker here), "ok" or "other_version"
+# A public health request must not run the startup retry loop or fan out concurrent probes.
+PROBE_INTERVAL = 3.0
+_PROBE_LOCK = threading.Lock()
 STATE: dict[str, str] = {"check": "", "theirs": "", "ours": ""}
+_checked_at = 0.0
+
+
+def _get(sock: str, path: str, timeout: float) -> tuple[int, bytes]:
+    try:
+        with contextlib.closing(UnixHTTPConnection(sock, timeout=timeout)) as conn:
+            conn.request("GET", path)
+            with conn.getresponse() as response:
+                return response.status, response.read(65536)
+    except (OSError, http.client.HTTPException, ValueError):
+        return 0, b""
 
 
 def ask_version(sock: str, timeout: float = 3.0) -> str | None:
-    """The build the proxy at `sock` runs; OLDER when it answers without knowing the question;
-    None when it does not answer."""
-    raw = b""
+    """An older proxy refuses the local version question. A broken socket is not a version."""
+    status, body = _get(sock, docker_proxy.VERSION_PATH, timeout)
+    if status != 200:
+        return OLDER if status in (403, 404) else None
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(timeout)
-            s.connect(sock)
-            s.sendall(f"GET {docker_proxy.VERSION_PATH} HTTP/1.0\r\nHost: docker\r\n\r\n".encode("latin-1"))
-            while len(raw) < 65536:
-                chunk = s.recv(4096)
-                if not chunk:
-                    break
-                raw += chunk
-    except OSError:
-        return None
-    head, _, body = raw.partition(b"\r\n\r\n")
-    status = head.split(b" ", 2)[1:2]
-    if status != [b"200"]:
-        return OLDER if head.startswith(b"HTTP/") else None
-    try:
-        said = json.loads(body or b"{}").get("version")
+        said = json.loads(body).get("version")
     except (ValueError, AttributeError):
-        return OLDER
-    return str(said) if said else OLDER
+        return None
+    return str(said) if said else None
+
+
+def _probe(sock: str) -> str | None:
+    # The proxy answers its version locally even when it cannot reach Docker.
+    status, body = _get(sock, "/_ping", 1.0)
+    return ask_version(sock, timeout=1.0) if status == 200 and body.strip() == b"OK" else None
 
 
 def fix_words(theirs: str, ours: str) -> str:
@@ -64,22 +70,28 @@ def fix_words(theirs: str, ours: str) -> str:
 
 
 def check(sock: str, data_dir: str) -> str:
-    """At start, once the proxy's socket is there: "ok", "other_version", or "" when it did not
-    answer (Kiboto has said there is no Docker then). Never raises."""
-    ours = docker_proxy.own_version()
+    """Check the configured Companion proxy at startup, allowing for the two containers starting together."""
     theirs = None
     for attempt in range(ASK_TRIES):
-        theirs = ask_version(sock)
+        theirs = _probe(sock)
         if theirs is not None:
             break
         if attempt + 1 < ASK_TRIES:
             time.sleep(1)
+    return _record(sock, data_dir, theirs)
+
+
+def _record(sock: str, data_dir: str, theirs: str | None) -> str:
+    ours = docker_proxy.own_version()
+    STATE.update(sock=sock)
     if theirs is None:
-        STATE.update(check="", theirs="", ours=ours)
-        return ""
+        STATE.update(check="failed", theirs="", ours=ours)
+        return "failed"
     if theirs == ours:
         STATE.update(check="ok", theirs=theirs, ours=ours)
         return "ok"
+    if STATE["theirs"] == theirs and STATE["ours"] == ours and STATE["check"] == "other_version":
+        return "other_version"
     STATE.update(check="other_version", theirs=theirs, ours=ours)
     logger.warning("[DockerBox] %s", fix_words(theirs, ours))
     _report(data_dir, theirs, ours)
@@ -118,6 +130,24 @@ def _report(data_dir: str, theirs: str, ours: str) -> None:
 
 
 def health_check() -> str:
-    """For /api/health: "" where there is no kiboto-docker container, else "ok" or "other_version"
-    (never "failed": Docker still works through it, so Kiboto is not degraded)."""
-    return STATE["check"]
+    """An absent Companion proxy is optional. A configured one must actually reach Docker.
+
+    Startup can time out before check() is even called. Retry on health requests, including
+    after success, so both a late socket and a subsequent outage become visible.
+    """
+    global _checked_at
+    sock = legacy_names.getenv("KIBOTO_DOCKER_SOCK")
+    if not sock or os.path.exists(config.RAW_DOCKER_SOCK):
+        # Where the raw socket is mounted, main sets this variable for its local proxy/host door.
+        return ""
+    same = STATE.get("sock") == sock
+    if same and time.monotonic() - _checked_at < PROBE_INTERVAL:
+        return STATE["check"]
+    if not _PROBE_LOCK.acquire(blocking=False):
+        return STATE["check"] if same else "starting"
+    try:
+        result = _record(sock, config.DATA_DIR, _probe(sock))
+        _checked_at = time.monotonic()
+        return result
+    finally:
+        _PROBE_LOCK.release()

@@ -6,13 +6,20 @@ Safely clones and mutates container configurations across Docker Engine socket.
 """
 
 import argparse
+import http.client
 import json
 import logging
 import os
 import re
 import socket
+import stat
 import sys
+import tempfile
 import time
+import uuid
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Optional
 
 from backend import legacy_names
@@ -53,20 +60,64 @@ def persistent_data(container_name: str) -> str | None:
     status, info = _docker_request("GET", f"/containers/{container_name}/json")
     if status != 200 or not isinstance(info, dict):
         return None
+    return _writable_source(info, APP_DATA_DIR)
+
+
+def _writable_source(info: dict, folder: str) -> str | None:
+    # The helper snapshots the mount root and reads vms.json there. Companion
+    # must use that same root, including after Docker applies the new image's defaults.
+    if folder == APP_DATA_DIR:
+        for entry in (info.get("Config") or {}).get("Env") or []:
+            key, _, value = entry.partition("=")
+            if key == "DATA_DIR" and value.rstrip("/") != APP_DATA_DIR:
+                return None
     mounts = info.get("Mounts") or []
-    # A nested mount would not be visible to the update helper under its /app/data bind.
+    # A nested mount would hide the actual inventory or disks from the helper.
     if any(
-        str(m.get("Destination", "")).startswith(APP_DATA_DIR + "/lxc/")
-        or m.get("Destination") == APP_DATA_DIR + "/lxc"
+        str(m.get("Destination", "")).startswith(folder + "/lxc/")
+        or m.get("Destination") in (folder + "/lxc", folder + "/vms.json")
         for m in mounts
     ):
         return None
     for m in mounts:
-        if m.get("Destination") != APP_DATA_DIR or not m.get("Source") or not m.get("RW"):
+        if m.get("Destination") != folder or not m.get("Source") or not m.get("RW"):
             continue
         if m.get("Type") == "bind" or (m.get("Type") == "volume" and m.get("Name")):
             return str(m["Source"])
     return None
+
+
+def _helper_matches_target(target: dict) -> bool:
+    """Compare Docker's host paths, not mountinfo's filesystem-relative bind root."""
+    from backend.runtime import own_container_hostname
+
+    source = _writable_source(target, APP_DATA_DIR)
+    prefix = own_container_hostname()
+    if not source or not re.fullmatch(r"[a-f0-9]{12}", prefix):
+        return False
+    status, helper = _docker_request("GET", f"/containers/{prefix}/json")
+    return (
+        status == 200
+        and isinstance(helper, dict)
+        and str(helper.get("Id")).startswith(prefix)
+        and _writable_source(helper, HELPER_DATA_DIR) == source
+    )
+
+
+def _data_identity(folder: str | None) -> tuple[int, int] | None:
+    """A bind can share its parent's device. Verify the exact helper mountpoint too."""
+    if not folder:
+        return None
+    if os.path.abspath(folder) == HELPER_DATA_DIR:
+        from backend.hardware.blockdev import read_mounts
+
+        if sum(m["mountpoint"] == HELPER_DATA_DIR for m in read_mounts()) != 1:
+            return None
+    try:
+        entry = os.stat(folder, follow_symlinks=False)
+    except OSError:
+        return None
+    return (entry.st_dev, entry.st_ino) if stat.S_ISDIR(entry.st_mode) else None
 
 
 def helper_active() -> bool:
@@ -94,6 +145,11 @@ def spawn_self_updater(
     When that helper can't be started nothing is reverted (its image is there as long as Kiboto runs).
     """
     try:
+        data_src = verified_data or _data_mount_source(container_name)
+        if not data_src:
+            logger.error("[SelfUpdater] Cannot check virtual machines without the data folder mount.")
+            return False
+
         # 1. Clean up any stale updater container
         from backend import legacy_names
 
@@ -115,19 +171,10 @@ def spawn_self_updater(
             str(delay_seconds),
         ]
 
-        binds = ["/var/run/docker.sock:/var/run/docker.sock"]
-        data_src = verified_data or _data_mount_source(container_name)
-        if data_src:
-            # The helper snapshots the data folder before the update and restores it on rollback (OPS-03).
-            binds.append(f"{data_src}:{HELPER_DATA_DIR}")
-            cmd.extend(["--data-dir", HELPER_DATA_DIR])
-            if restore_snapshot_id:
-                cmd.extend(
-                    ["--restore-from", os.path.join(HELPER_DATA_DIR, "backups", "pre-update", restore_snapshot_id)]
-                )
-        elif restore_snapshot_id:
-            logger.error("[SelfUpdater] Cannot revert: the data folder mount was not found.")
-            return False
+        binds = ["/var/run/docker.sock:/var/run/docker.sock", f"{data_src}:{HELPER_DATA_DIR}"]
+        cmd.extend(["--data-dir", HELPER_DATA_DIR])
+        if restore_snapshot_id:
+            cmd.extend(["--restore-from", os.path.join(HELPER_DATA_DIR, "backups", "pre-update", restore_snapshot_id)])
 
         helper_image = target_image
         if restore_snapshot_id:
@@ -170,39 +217,161 @@ def _with_sign_ins(why: str) -> str:
     return "; ".join([why, *SIGN_INS_SAID])
 
 
+class _UpdateFailed(Exception):
+    """A replacement failed before the new container passed its health checks."""
+
+
+_TRANSPORT = (OSError, RuntimeError, ValueError, http.client.HTTPException)
+_TRIAL_LABEL = "net.kiboto.update-trial"
+_STOP_SECS = 660  # Companion can wait 600 seconds for guests plus cleanup.
+
+
+def _change(method: str, path: str, body: dict | None = None, timeout: float = 30) -> tuple[int, Any]:
+    """A lost response says nothing about whether Docker applied the change."""
+    try:
+        return _docker_request(method, path, body=body, timeout=timeout)
+    except _TRANSPORT:
+        logger.warning("[SelfUpdater Helper] Lost Docker response for %s %s", method, path, exc_info=True)
+        return 0, {}
+
+
+def _inspect_id(cid: str) -> dict[str, Any] | None:
+    status, info = _docker_request("GET", f"/containers/{cid}/json")
+    if status == 404:
+        return None
+    if status != 200 or not isinstance(info, dict) or info.get("Id") != cid:
+        raise _UpdateFailed("could not verify container identity")
+    return info
+
+
+def _stop(cid: str, seconds: int) -> int:
+    return _change("POST", f"/containers/{cid}/stop?t={seconds}", timeout=seconds + 30)[0]
+
+
+@dataclass
+class _Swap:
+    """Only mutate the inspected original and the replacement made by this helper."""
+
+    name: str
+    original: str = ""
+    renamed: bool = False
+    replacement: str = ""
+    attempted_start: bool = False
+    data_identity: tuple[int, int] | None = None
+
+    def set_aside(self) -> bool:
+        aside = f"{self.name}-rollback"
+        st, _ = _change("POST", f"/containers/{self.original}/rename?name={aside}")
+        if st in (200, 204):
+            self.renamed = True
+            return True
+        # A rename can have succeeded even when the caller timed out.
+        self.renamed = True  # if the read also fails, recovery must verify the original name
+        info = _inspect_id(self.original)
+        self.renamed = not info or str(info.get("Name", "")).lstrip("/") != self.name
+        return False
+
+    def create(self, body: dict) -> bool:
+        marker = uuid.uuid4().hex
+        body["Labels"] = {**(body.get("Labels") or {}), _TRIAL_LABEL: marker}
+        st, result = _change("POST", f"/containers/create?name={self.name}", body=body)
+        if st in (200, 201) and isinstance(result, dict) and result.get("Id") and result["Id"] != self.original:
+            self.replacement = result["Id"]
+            return True
+        # Never remove a bystander that acquired the name after the rename.
+        status, info = _docker_request("GET", f"/containers/{self.name}/json")
+        if status == 200 and isinstance(info, dict):
+            labels = (info.get("Config") or {}).get("Labels") or {}
+            cid = info.get("Id")
+            if cid and cid != self.original and labels.get(_TRIAL_LABEL) == marker:
+                self.replacement = cid
+        return False
+
+    def start_trial(self) -> bool:
+        self.attempted_start = True
+        return _change("POST", f"/containers/{self.replacement}/start")[0] in (200, 204)
+
+    def remove_trial(self, *, companion: bool, data_dir: str | None = None) -> None:
+        cid = self.replacement
+        if not cid:
+            return
+        if self.attempted_start:
+            # An empty process list can still have a delayed start pending.
+            empty = companion and _vm_registry_empty(data_dir, self.data_identity)
+            guests = _qemu_count(cid, allow_empty=empty) if companion else 0
+            if companion and (guests or not empty):
+                _stop_monitor_owner(cid, data_dir, guests)
+            else:
+                if _stop(cid, _STOP_SECS if companion else 10) not in (200, 204, 304, 404):
+                    info = _inspect_id(cid)
+                    if info and (info.get("State") or {}).get("Running") is not False:
+                        raise _UpdateFailed("could not confirm that the replacement stopped")
+                # Older trials cannot issue a receipt. Recheck after exit in case
+                # someone configured a machine while Docker was stopping the trial.
+                if companion and not _vm_registry_empty(data_dir, self.data_identity):
+                    raise _UpdateFailed("could not confirm that the replacement's virtual machines shut down")
+        st, _ = _change("DELETE", f"/containers/{cid}?v=false")
+        if st not in (200, 204, 404) and _inspect_id(cid) is not None:
+            raise _UpdateFailed("could not remove the replacement container")
+
+    def restore(self) -> None:
+        if self.renamed:
+            st, _ = _change("POST", f"/containers/{self.original}/rename?name={self.name}")
+            if st not in (200, 204):
+                info = _inspect_id(self.original)
+                if not info or str(info.get("Name", "")).lstrip("/") != self.name:
+                    raise _UpdateFailed("could not restore the original container name")
+        st, _ = _change("POST", f"/containers/{self.original}/start")
+        if st not in (200, 204, 304):
+            info = _inspect_id(self.original)
+            if not info or not (info.get("State") or {}).get("Running"):
+                raise _UpdateFailed("could not restart the original container")
+
+
+def _restore_for_revert(source: str, data_dir: str, introduced: set[str]) -> None:
+    """Remember entries restored into previously empty names, even on a partial restore."""
+    from backend.services.data_snapshot import failures, restore_snapshot
+
+    before = set(os.listdir(data_dir))
+    try:
+        restore_snapshot(source, data_dir)
+    except failures() as exc:
+        raise _UpdateFailed(f"could not restore the earlier data: {exc}") from exc
+    finally:
+        # Only take responsibility for entries in this snapshot. Other writers
+        # can still add unrelated files to the data mount while the app is off.
+        added = set(os.listdir(data_dir)) - before
+        introduced.update(name for name in added if os.path.lexists(os.path.join(source, name)))
+
+
 def _rollback_container(
-    target: str,
-    rollback_name: str,
-    failed_id: str | None = None,
-    snapshot: str | None = None,
-    data_dir: str | None = None,
-    box: bool = False,
-):
-    """Removes a failed new container (if any), restores the data snapshot and the previous container
-    (and the previous kiboto-docker container, when `box`: it was recreated with this update)."""
-    if box:
-        _restore_docker_box()
-    if failed_id:
-        _docker_request("POST", f"/containers/{failed_id}/stop?t=5")
-        _docker_request("DELETE", f"/containers/{failed_id}?force=true")
-    if snapshot and data_dir:
-        try:
+    app: _Swap,
+    snapshot: str | None,
+    data_dir: str | None,
+    box: _Swap,
+    introduced: set[str],
+) -> None:
+    """Restore data with both versions stopped. Never start the original after an incomplete undo."""
+    app.remove_trial(companion=True, data_dir=data_dir)
+    if app.data_identity != _data_identity(data_dir):
+        raise _UpdateFailed("the data mount changed before rollback")
+    try:
+        if snapshot and data_dir:
             from backend.services.data_snapshot import restore_snapshot
 
+            # Restoring a snapshot overlays existing files. Park entries brought
+            # back only by the revert, so obsolete settings don't become live again.
+            if introduced:
+                parked = tempfile.mkdtemp(prefix="failed-revert-", dir=snapshot)
+                for name in introduced:
+                    path = os.path.join(data_dir, name)
+                    if os.path.lexists(path):
+                        os.rename(path, os.path.join(parked, name))
             restore_snapshot(snapshot, data_dir)
-        except Exception as e:
-            logger.critical(f"[SelfUpdater Helper] Could not restore data snapshot {snapshot}: {e}")
-    logger.warning("[SelfUpdater Helper] Restoring '%s' back to '%s'...", rollback_name, target)
-    _docker_request("POST", f"/containers/{rollback_name}/rename?name={target}")
-    st_start, _ = _docker_request("POST", f"/containers/{target}/start")
-    if st_start in (200, 204):
-        logger.info(
-            "[SelfUpdater Helper] Rollback successful. Container '%s' restored to previous working version.", target
-        )
-    else:
-        logger.critical(
-            f"[SelfUpdater Helper] CRITICAL: Failed to restart rolled-back container '{target}' (status={st_start})!"
-        )
+    finally:
+        if box.original:
+            _restore_docker_box(box)
+    app.restore()
 
 
 # Container settings that normally come from the image. They are carried over only
@@ -235,6 +404,129 @@ names = [n for n in os.listdir(lxc_host.lxcpath()) if lxc_rules.NAME.fullmatch(n
 off = all(lxc_host.read_record(n) and lxc_host.state_of(n) == 'stopped' for n in names)
 print(json.dumps({'status': 'off' if off else 'busy'}))
 """
+
+
+def _vm_registry_empty(data_dir: str | None, expected: tuple[int, int] | None = None) -> bool:
+    """A new installation either has no registry yet or has written an empty list."""
+    from backend.fsutil import read_data_file
+
+    identity = _data_identity(data_dir)
+    if not data_dir or identity is None or (expected is not None and identity != expected):
+        raise _UpdateFailed("could not check for running virtual machines")
+    try:
+        empty = json.loads(read_data_file(data_dir, "vms.json", 4096)) == []
+    except FileNotFoundError:
+        empty = True  # only the file may be missing
+    except (OSError, ValueError, RecursionError):
+        empty = False  # unreadable, malformed, oversized or linked: require the owner's receipt
+    if _data_identity(data_dir) != identity:
+        raise _UpdateFailed("could not check for running virtual machines")
+    return empty
+
+
+def _qemu_count(cid: str, *, allow_empty: bool) -> int:
+    # Use Docker's view even if the registry is missing. A stopped container
+    # loses its process list, so only trust that after a receipt or with no VMs.
+    st, top = _docker_request("GET", f"/containers/{cid}/top?ps_args=-eo%20pid%2Ccomm")
+    if st == 204 and allow_empty:
+        return 0
+    if st != 200 or not isinstance(top, dict) or not top.get("Processes"):
+        if allow_empty:
+            info = _inspect_id(cid)
+            if info is None or (info.get("State") or {}).get("Running") is False:
+                return 0
+        raise _UpdateFailed("could not check for running virtual machines")
+    count = 0
+    for row in top["Processes"]:
+        if not isinstance(row, list) or len(row) != 2:
+            raise _UpdateFailed("could not identify running virtual machines")
+        if str(row[1]).startswith(("qemu-system", "qemu-kvm")):
+            count += 1
+    return count
+
+
+_TRIAL_SHUTDOWN = ".trial-shutdown.tmp"  # shared with Companion, excluded from snapshots
+
+
+def _shutdown_message(data_dir: str) -> dict:
+    from backend.fsutil import read_data_file
+
+    try:
+        message = json.loads(read_data_file(data_dir, _TRIAL_SHUTDOWN, 512))
+    except (OSError, ValueError):
+        return {}
+    return message if isinstance(message, dict) else {}
+
+
+def handle_trial_shutdown(data_dir: str, start_lock: AbstractContextManager) -> bool:
+    """Return whether this was a trial request. Only a fresh receipt confirms a clean shutdown."""
+    from backend.fsutil import write_data_json
+    from backend.services import vm_qemu, vm_store
+    from backend.state import Z_STATE
+
+    request = _shutdown_message(data_dir)
+    token = request.get("request")
+    if not isinstance(token, str) or not re.fullmatch("[0-9a-f]{32}", token):
+        return False
+    # Close admission, then wait for any launch already admitted to publish its
+    # handle. Do not hold up refused starts while the guests power down.
+    Z_STATE.shutting_down = True
+    with start_lock:
+        entries = vm_store._RUNNING_QEMU_PROCS.copy()
+    # The liveness probe drops exited guests from the registry. Keep the original
+    # Popen handles so a crash during shutdown cannot be mistaken for a clean exit.
+    processes = [entry.get("proc") for entry in entries.values() if not entry.get("unit")]
+    tracked = len(processes) == request.get("guests") and all(
+        proc is not None and proc.poll() is None for proc in processes
+    )
+    # A save would belong to the data we are about to replace. Require a clean shutdown instead.
+    outcome = vm_qemu.shut_down_all(turn_off=False, keep_own_units=True, save=False)
+    stopped = outcome.get("shut_down")
+    if (
+        tracked
+        and isinstance(stopped, list)
+        and len(stopped) == len(processes)
+        and all(proc is not None and proc.poll() == 0 for proc in processes)
+        and outcome.get("turned_off") == []
+        and not outcome.get("still_running")
+        and not outcome.get("not_recorded")
+    ):
+        write_data_json(data_dir, _TRIAL_SHUTDOWN, {"confirmed": token, "starts_blocked": True})
+    else:
+        logger.warning("Could not confirm clean shutdown of all trial guests")
+    return True
+
+
+def _stop_monitor_owner(cid: str, data_dir: str | None, guests: int) -> None:
+    """A stopped container loses its process list even when a guest ignored shutdown.
+    Require a fresh acknowledgement from the QMP owner before trusting Docker's exit.
+    """
+    from backend.fsutil import write_data_json
+
+    failure = "could not confirm that the replacement's virtual machines shut down"
+    if not data_dir:
+        raise _UpdateFailed(failure)
+    token = uuid.uuid4().hex
+    write_data_json(data_dir, _TRIAL_SHUTDOWN, {"request": token, "guests": guests})
+    try:
+        # Never let Docker escalate to SIGKILL. Bound the helper's wait instead.
+        _change("POST", f"/containers/{cid}/stop?t=-1&signal=SIGTERM", timeout=_STOP_SECS + 30)
+        if _shutdown_message(data_dir) != {"confirmed": token, "starts_blocked": True}:
+            raise _UpdateFailed(failure)
+    finally:
+        Path(data_dir, _TRIAL_SHUTDOWN).unlink(missing_ok=True)
+    # A lost response can still mean success. Verify by ID even on a 204.
+    info = _inspect_id(cid)
+    if info is None:
+        return
+    state = info.get("State") or {}
+    if (
+        state.get("Running") is not False
+        or state.get("Restarting")
+        or state.get("Pid")
+        or _qemu_count(cid, allow_empty=True)
+    ):
+        raise _UpdateFailed(failure)
 
 
 def _app_status(cid: str) -> str | None:
@@ -354,8 +646,34 @@ def _image_id(image_ref: str) -> str:
     return str(data.get("Id") or "") if st == 200 and isinstance(data, dict) else ""
 
 
+# The helper sees the raw Docker socket. Ask inside the replacement, using its
+# configured listener, so the proxy must forward the request to the engine.
+# Keep this compatible with images that predate docker_box's readiness check.
+_PING = r"""
+import http.client, json, socket
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.settimeout(2)
+    sock.connect(LISTEN)
+    sock.sendall(b"GET /_ping HTTP/1.0\r\nHost: docker\r\n\r\n")
+    with http.client.HTTPResponse(sock) as response:
+        response.begin()
+        ok = response.status == 200 and response.read(32).strip() == b"OK"
+print(json.dumps({"status": "ok" if ok else "failed"}))
+"""
+
+
+_BOX_PROBE = "from backend.docker_proxy import LISTEN\n" + _PING
+_CLIENT_PROBE = "from backend import legacy_names\nLISTEN = legacy_names.getenv('KIBOTO_DOCKER_SOCK')\n" + _PING
+
+
+def _uses_proxy(info: dict[str, Any]) -> bool:
+    names = {"KIBOTO_DOCKER_SOCK", legacy_names.old_env_name("KIBOTO_DOCKER_SOCK")}
+    env = (info.get("Config") or {}).get("Env") or []
+    return any(key in names and value for key, _, value in (entry.partition("=") for entry in env))
+
+
 def _box_runs(cid: str) -> bool:
-    """The new kiboto-docker container keeps running for BOX_STEADY_SECS (its proxy needs no more)."""
+    """Require a steady run and a working Docker API, even when the image lacks a healthcheck."""
     deadline = time.time() + BOX_START_SECS
     since: float | None = None
     while time.time() < deadline:
@@ -365,7 +683,7 @@ def _box_runs(cid: str) -> bool:
             return False
         if state.get("Running"):
             since = since or time.time()
-            if time.time() - since >= BOX_STEADY_SECS:
+            if time.time() - since >= BOX_STEADY_SECS and _probe_status(cid, _BOX_PROBE) == "ok":
                 return True
         else:
             since = None
@@ -373,57 +691,30 @@ def _box_runs(cid: str) -> bool:
     return False
 
 
-def _swap_docker_box(image: str) -> tuple[bool, str]:
-    """Recreates the kiboto-docker container (OSIMAGE-14) on `image`, the update's own image, so it
-    and Kiboto stay one version; the old one is kept aside until Kiboto's update holds. (True, "")
-    once recreated; (False, "") where there is none or it runs that image already; (False, why) when
-    it could not be, and it is back as it was."""
-    from backend.services.docker_box import CONTAINER as box
-
-    st, info = _docker_request("GET", f"/containers/{box}/json")
+def _swap_docker_box(image: str, box: _Swap) -> None:
+    """Keep the original ID available to rollback from the first mutation onward."""
+    st, info = _docker_request("GET", f"/containers/{box.name}/json")
     if st != 200 or not isinstance(info, dict):
-        return False, ""
+        return
     new_id = _image_id(image)
     if new_id and info.get("Image") == new_id:
-        return False, ""
+        return
     old_ref = str(info.get("Image") or "")
     plan, extra = build_recreate_plan(info, _image_config(old_ref) if old_ref else {}, image)
-    aside = f"{box}-rollback"
-    _docker_request("DELETE", f"/containers/{aside}?force=true")
-    logger.info("[SelfUpdater Helper] Recreating '%s' with image '%s' too...", box, image)
-    _docker_request("POST", f"/containers/{box}/stop?t=10")
-    st, _res = _docker_request("POST", f"/containers/{box}/rename?name={aside}")
-    if st not in (200, 204):
-        _docker_request("POST", f"/containers/{box}/start")
-        return False, "could not keep the kiboto-docker container aside"
-    st, res = _docker_request("POST", f"/containers/create?name={box}", body=plan)
-    cid = str(res.get("Id") or "") if st in (200, 201) and isinstance(res, dict) else ""
-    ok = bool(cid)
-    if ok:
-        for net_name, endpoint in extra.items():
-            body = {"Container": cid, "EndpointConfig": endpoint}
-            ok = ok and _docker_request("POST", f"/networks/{net_name}/connect", body=body)[0] in (200, 201, 204)
-    ok = ok and _docker_request("POST", f"/containers/{cid}/start")[0] in (200, 204) and _box_runs(cid)
-    if not ok:
-        _restore_docker_box()
-        return False, "the new version's kiboto-docker container did not start"
-    return True, ""
+    box.original = str(info.get("Id") or "")
+    if not box.original or _stop(box.original, 10) not in (200, 204, 304) or not box.set_aside():
+        raise _UpdateFailed("could not keep the kiboto-docker container aside")
+    ok = box.create(plan)
+    for net_name, endpoint in extra.items():
+        body = {"Container": box.replacement, "EndpointConfig": endpoint}
+        ok = ok and _docker_request("POST", f"/networks/{net_name}/connect", body=body)[0] in (200, 201, 204)
+    if not ok or not box.start_trial() or not _box_runs(box.replacement):
+        raise _UpdateFailed("the new version's kiboto-docker container did not start")
 
 
-def _restore_docker_box() -> None:
-    """The kiboto-docker container from before the update back in its place, running."""
-    from backend.services.docker_box import CONTAINER as box
-
-    aside = f"{box}-rollback"
-    st, _ = _docker_request("GET", f"/containers/{aside}/json")
-    if st != 200:
-        return
-    _docker_request("POST", f"/containers/{box}/stop?t=5")
-    _docker_request("DELETE", f"/containers/{box}?force=true")
-    _docker_request("POST", f"/containers/{aside}/rename?name={box}")
-    st_start, _ = _docker_request("POST", f"/containers/{box}/start")
-    if st_start not in (200, 204):
-        logger.critical("[SelfUpdater Helper] Could not start the earlier '%s' again (status=%s)", box, st_start)
+def _restore_docker_box(box: _Swap) -> None:
+    box.remove_trial(companion=False)
+    box.restore()
 
 
 def _endpoint_settings(net: dict[str, Any], container_id: str) -> dict[str, Any]:
@@ -649,24 +940,6 @@ def _wait_until_healthy(cid: str, dwell: float | None = None) -> tuple[bool, str
     return False, "timed out waiting for the app to report ok"
 
 
-def _docker_box_first(target: str, image: str, data_dir: str | None, revert_undo: str | None) -> bool:
-    """The kiboto-docker container (OSIMAGE-14) goes to the update's image before Kiboto does, so the
-    new Kiboto finds its own version there at start; it goes back with Kiboto if the update does not
-    hold. True when it was recreated. When it can't be, nothing is updated: a revert's data goes back
-    (`revert_undo`, the snapshot taken just before), Kiboto starts again, and the helper stops."""
-    box, why = _swap_docker_box(image)
-    if not why:
-        return box
-    logger.error("[SelfUpdater Helper] %s; not updating.", why)
-    if revert_undo and data_dir:
-        from backend.services.data_snapshot import restore_snapshot
-
-        restore_snapshot(revert_undo, data_dir)
-    _docker_request("POST", f"/containers/{target}/start")
-    write_update_result(data_dir, "not_applied", why, to_image=image)
-    sys.exit(1)
-
-
 def apply_update_from_helper(
     target: str,
     image: str,
@@ -680,13 +953,20 @@ def apply_update_from_helper(
     to recreate the target container. The old container is kept, renamed, until
     the new one is healthy, and restored if anything fails (OPS-01/02/04).
     """
-    if data_dir and os.path.lexists(os.path.join(data_dir, "lxc")):
+    # An older caller can launch this helper without a mount. Refuse before
+    # stopping Companion: rollback could not rule out a delayed VM start.
+    identity = _data_identity(data_dir)
+    if not data_dir or identity is None:
+        logger.error("[SelfUpdater Helper] Cannot check virtual machines without the data folder mount.")
+        sys.exit(1)
+    data_dir = os.path.abspath(data_dir)
+    if os.path.lexists(os.path.join(data_dir, "lxc")):
         from backend.services.lxc_update import disk_lock
 
         with disk_lock(data_dir, exclusive=True):
-            _replace(target, image, delay, data_dir, restore_from, ok_dwell, check_mount=True)
+            _replace(target, image, delay, data_dir, restore_from, ok_dwell, identity=identity, check_mount=True)
     else:
-        _replace(target, image, delay, data_dir, restore_from, ok_dwell, check_mount=False)
+        _replace(target, image, delay, data_dir, restore_from, ok_dwell, identity=identity, check_mount=False)
 
 
 def _check_guests(target: str, image: str, data_dir: str | None) -> None:
@@ -698,15 +978,29 @@ def _check_guests(target: str, image: str, data_dir: str | None) -> None:
         sys.exit(1)
 
 
-def _stop_for_replacement(target: str, image: str, data_dir: str | None, check_mount: bool) -> None:
+def _stop_for_replacement(app: _Swap, image: str, data_dir: str | None, check_mount: bool) -> None:
     if check_mount:
-        _check_guests(target, image, data_dir)
-    logger.info("[SelfUpdater Helper] Gracefully stopping container '%s'...", target)
-    status, _ = _docker_request("POST", f"/containers/{target}/stop?t=15", timeout=30)
-    if status not in (200, 204, 304):  # 304 means Docker already had it stopped.
-        logger.error("[SelfUpdater Helper] Stop was not confirmed (%s). Leaving data alone.", status)
-        write_update_result(data_dir, "not_applied", "could not keep the current version aside", to_image=image)
+        _check_guests(app.original, image, data_dir)
+    if app.data_identity is None or _data_identity(data_dir) != app.data_identity:
+        logger.error("[SelfUpdater Helper] The data mount changed. Leaving Companion alone.")
         sys.exit(1)
+    logger.info("[SelfUpdater Helper] Gracefully stopping container '%s'...", app.name)
+    if _stop(app.original, _STOP_SECS) not in (200, 204, 304):
+        logger.error("[SelfUpdater Helper] Stop was not confirmed. Leaving data alone.")
+        _restart_unchanged(app, image, data_dir, "could not keep the current version aside")
+        sys.exit(1)
+
+
+def _restart_unchanged(app: _Swap, image: str, data_dir: str | None, reason: str) -> None:
+    """Start is idempotent, including after a lost reply to stop."""
+    try:
+        app.restore()
+    except (*_TRANSPORT, _UpdateFailed):
+        logger.exception("[SelfUpdater Helper] Could not restart the original container.")
+        reason += "; rollback failed: could not restart the original container"
+        write_update_result(data_dir, "not_applied", reason, to_image=image, rollback_failed=True)
+    else:
+        write_update_result(data_dir, "not_applied", reason, to_image=image)
 
 
 def _same_data_mount(old: dict[str, Any], new_id: str) -> bool:
@@ -722,6 +1016,7 @@ def _replace(
     restore_from: str | None,
     ok_dwell: float | None,
     *,
+    identity: tuple[int, int],
     check_mount: bool,
 ) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -729,8 +1024,14 @@ def _replace(
     time.sleep(max(1.0, delay))
 
     st, inspect_data = _docker_request("GET", f"/containers/{target}/json")
-    if st != 200 or not isinstance(inspect_data, dict):
+    if st != 200 or not isinstance(inspect_data, dict) or not inspect_data.get("Id"):
         logger.error(f"[SelfUpdater Helper] Target container '{target}' not found (status={st})")
+        sys.exit(1)
+
+    if _data_identity(data_dir) != identity or (
+        data_dir == HELPER_DATA_DIR and not _helper_matches_target(inspect_data)
+    ):
+        logger.error("[SelfUpdater Helper] Cannot verify Companion's data mount. Leaving it running.")
         sys.exit(1)
 
     old_image_ref = str(inspect_data.get("Image") or (inspect_data.get("Config") or {}).get("Image") or "")
@@ -743,15 +1044,16 @@ def _replace(
         )
     create_body, extra_networks = build_recreate_plan(inspect_data, old_image_cfg, image, raw_hw)
 
-    # Clean up any leftover rollback container from a previous run
-    rollback_name = f"{target}-rollback"
-    _docker_request("POST", f"/containers/{rollback_name}/stop?t=2")
-    _docker_request("DELETE", f"/containers/{rollback_name}?force=true")
+    # An existing rollback name may be the last recoverable copy from a
+    # previous attempt. Let the rename refuse a conflict, never force-delete it.
+    from backend.services.docker_box import CONTAINER
 
-    _stop_for_replacement(target, image, data_dir, check_mount)
+    app = _Swap(target, inspect_data["Id"], data_identity=identity)
+    box = _Swap(CONTAINER)
+    _stop_for_replacement(app, image, data_dir, check_mount)
 
     snapshot = None
-    if data_dir and os.path.isdir(data_dir):
+    if data_dir and _data_identity(data_dir) == identity:
         try:
             from backend.services.data_snapshot import current_build, is_stable_tag, take_snapshot
 
@@ -775,87 +1077,68 @@ def _replace(
             )
         except Exception as e:
             logger.error(f"[SelfUpdater Helper] Could not snapshot the data folder ({e}); not updating.")
-            _docker_request("POST", f"/containers/{target}/start")
-            write_update_result(data_dir, "not_applied", f"could not snapshot the data folder: {e}", to_image=image)
+            _restart_unchanged(app, image, data_dir, f"could not snapshot the data folder: {e}")
             sys.exit(1)
-    elif restore_from:
-        logger.error("[SelfUpdater Helper] A revert needs the data folder; not reverting.")
-        _docker_request("POST", f"/containers/{target}/start")
+    else:
+        logger.error("[SelfUpdater Helper] The data folder disappeared during shutdown.")
+        _restart_unchanged(app, image, None, "could not snapshot the data folder: missing data folder")
         sys.exit(1)
 
-    if restore_from:
-        # Revert: the previous version gets back the data exactly as it left it.
+    # From the first restore onward, even a Docker transport exception must undo
+    # the revert. An ordinary update cannot have changed data before creation.
+    introduced: set[str] = set()
+    try:
+        if restore_from and data_dir:
+            _restore_for_revert(restore_from, data_dir, introduced)
+
+        _swap_docker_box(image, box)
+        if not app.set_aside():
+            raise _UpdateFailed("could not keep the current version aside")
+        if not app.create(create_body):
+            raise _UpdateFailed("the new version's container could not be created")
+        new_cid = app.replacement
+        if (check_mount or data_dir == HELPER_DATA_DIR) and not _same_data_mount(inspect_data, new_cid):
+            raise _UpdateFailed("the light machine data mount changed")
+
+        for net_name, endpoint in extra_networks.items():
+            st, _ = _docker_request(
+                "POST", f"/networks/{net_name}/connect", body={"Container": new_cid, "EndpointConfig": endpoint}
+            )
+            if st not in (200, 201, 204):
+                raise _UpdateFailed(f"could not connect network {net_name}")
+
+        if not app.start_trial():
+            raise _UpdateFailed("the new version did not start")
+        healthy, why = _wait_until_healthy(new_cid, ok_dwell)
+        if not healthy:
+            raise _UpdateFailed(why)
+        # Older images may report ok without checking the shared socket. Verify
+        # the app side too before removing either rollback container.
+        if _uses_proxy(inspect_data) and _probe_status(new_cid, _CLIENT_PROBE) != "ok":
+            raise _UpdateFailed("the new version's kiboto-docker container did not start")
+    except Exception as exc:
+        logger.exception("[SelfUpdater Helper] Replacement failed, restoring the previous version.")
+        reason = str(exc) if isinstance(exc, _UpdateFailed) else "the new version did not start"
         try:
-            from backend.services.data_snapshot import restore_snapshot
-
-            restore_snapshot(restore_from, data_dir or "")
-        except Exception as e:
-            logger.error(f"[SelfUpdater Helper] Could not restore {restore_from} ({e}); not reverting.")
-            from backend.services.data_snapshot import restore_snapshot as _undo
-
-            if snapshot and data_dir:
-                _undo(snapshot, data_dir)
-            _docker_request("POST", f"/containers/{target}/start")
-            write_update_result(data_dir, "not_applied", f"could not restore the earlier data: {e}", to_image=image)
-            sys.exit(1)
-
-    box = _docker_box_first(target, image, data_dir, snapshot if restore_from else None)
-
-    logger.info("[SelfUpdater Helper] Renaming '%s' to '%s' for rollback protection...", target, rollback_name)
-    st_ren, res_ren = _docker_request("POST", f"/containers/{target}/rename?name={rollback_name}")
-    if st_ren not in (200, 204):
-        logger.error(f"[SelfUpdater Helper] Failed to rename container for rollback: status={st_ren}, res={res_ren}")
-        if box:
-            _restore_docker_box()
-        _docker_request("POST", f"/containers/{target}/start")
-        write_update_result(data_dir, "not_applied", "could not keep the current version aside", to_image=image)
-        sys.exit(1)
-
-    logger.info("[SelfUpdater Helper] Creating updated container '%s' with image '%s'...", target, image)
-    st_create, res_create = _docker_request("POST", f"/containers/create?name={target}", body=create_body)
-    if st_create not in (200, 201) or not isinstance(res_create, dict) or not res_create.get("Id"):
-        logger.error("[SelfUpdater Helper] Failed to recreate container: status=%s, res=%s.", st_create, res_create)
-        _rollback_container(target, rollback_name, box=box)
-        write_update_result(data_dir, "rolled_back", "the new version's container could not be created", to_image=image)
-        sys.exit(1)
-    new_cid = res_create["Id"]
-    if check_mount and not _same_data_mount(inspect_data, new_cid):
-        logger.error("[SelfUpdater Helper] The replacement lost the light machine data mount. Rolling back.")
-        _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir, box=box)
-        write_update_result(data_dir, "rolled_back", "the light machine data mount changed", to_image=image)
-        sys.exit(1)
-
-    for net_name, endpoint in extra_networks.items():
-        st_net, res_net = _docker_request(
-            "POST", f"/networks/{net_name}/connect", body={"Container": new_cid, "EndpointConfig": endpoint}
-        )
-        if st_net not in (200, 201, 204):
-            logger.error(f"[SelfUpdater Helper] Could not connect network '{net_name}': status={st_net}, res={res_net}")
-            _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir, box=box)
-            write_update_result(data_dir, "rolled_back", f"could not connect network {net_name}", to_image=image)
-            sys.exit(1)
-
-    logger.info("[SelfUpdater Helper] Starting updated container '%s' (%s)...", target, new_cid[:12])
-    st_start, _ = _docker_request("POST", f"/containers/{new_cid}/start")
-    if st_start not in (200, 204):
-        logger.error("[SelfUpdater Helper] Failed to start updated container: status=%s.", st_start)
-        _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir, box=box)
-        write_update_result(data_dir, "rolled_back", "the new version did not start", to_image=image)
-        sys.exit(1)
-
-    healthy, why = _wait_until_healthy(new_cid, ok_dwell)
-    if not healthy:
-        logger.error("[SelfUpdater Helper] Updated container is not healthy (%s). Rolling back...", why)
-        _rollback_container(target, rollback_name, failed_id=new_cid, snapshot=snapshot, data_dir=data_dir, box=box)
-        write_update_result(data_dir, "rolled_back", _with_sign_ins(why), to_image=image)
+            _rollback_container(
+                app, snapshot if restore_from or app.attempted_start else None, data_dir, box, introduced
+            )
+        except Exception as error:
+            logger.exception("[SelfUpdater Helper] Rollback failed. Keeping the snapshots.")
+            detail = str(error) if isinstance(error, _UpdateFailed) else "could not restore the previous version"
+            failure = f"{reason}; rollback failed: {detail}"
+            if _data_identity(data_dir) == identity:
+                write_update_result(data_dir, "not_applied", failure, to_image=image, rollback_failed=True)
+        else:
+            write_update_result(
+                data_dir, "rolled_back" if app.renamed else "not_applied", _with_sign_ins(reason), to_image=image
+            )
         sys.exit(1)
 
     logger.info("[SelfUpdater Helper] '%s' is %s. Removing the rollback container...", target, why)
-    _docker_request("DELETE", f"/containers/{rollback_name}?v=false")
-    if box:
-        from backend.services.docker_box import CONTAINER as box_name
-
-        _docker_request("DELETE", f"/containers/{box_name}-rollback?v=false")
+    for swap in (app, box):
+        if swap.renamed:
+            _change("DELETE", f"/containers/{swap.original}?v=false")
     if snapshot and old_image_ref and data_dir:
         _protect_rollback_image(old_image_ref, _container_build(inspect_data, ""), data_dir)
     write_update_result(data_dir, "reverted" if restore_from else "updated", _with_sign_ins(why), to_image=image)
@@ -916,6 +1199,9 @@ def report_last_update_result(data_dir: str) -> dict[str, Any] | None:
     reason = str(data.get("reason") or "")
     if data["result"] in ("rolled_back", "not_applied"):
         title = "Update rolled back" if data["result"] == "rolled_back" else "Update not applied"
+        if data.get("rollback_failed"):
+            # The long event text promises that the previous version is running.
+            target, reason = f"{target}: {reason}", ""
         message = f"{target}: {reason}. The previous version is running." if reason else f"{target}."
         rb = data["result"] == "rolled_back"
         details = (

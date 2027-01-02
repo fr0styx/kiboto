@@ -125,6 +125,8 @@ def _health_checks() -> dict[str, str]:
 
     box = docker_box.health_check()
     if box:  # the kiboto-docker container: "other_version" says so without making Kiboto degraded
+        if box == "failed" and now - _PROCESS_STARTED < HEALTH_STARTUP_GRACE_SECS:
+            box = "starting"
         checks["docker_box"] = box
     return checks
 

@@ -285,7 +285,7 @@
   "backend.services.scheduler": 5,
   "backend.services.security_advisor": 3,
   "backend.services.security_upgrade": 7,
-  "backend.services.self_updater": 11,
+  "backend.services.self_updater": 6,
   "backend.services.sftp_engine": 8,
   "backend.services.snapshot_service": 1,
   "backend.services.stats_collector": 8,
