@@ -276,6 +276,7 @@ export default {
   "setx.hardware": "Hardware & power",
   "signin.smb_failed": "File sharing: {count, plural, one {# failed sign-in} other {# failed sign-ins}} as {user}",
   "srv.backup_passphrase_short": "A settings backup needs a passphrase of at least {n, plural, one {# character} other {# characters}}.",
+  "srv.fm_bad_name": "That name can't be used: it can't be empty, \".\" or \"..\", or contain slashes.",
   "srv.outside_hours_daily": "You can sign in every day from {start} to {end} (the server's time).",
   "srv.outside_hours_days": "You can sign in on {days} from {start} to {end} (the server's time).",
   "srv.pw_leaked": "That password appears in known data leaks ({times, plural, one {# time} other {{count} times}}), so it is tried early in attacks. Please choose another.",
