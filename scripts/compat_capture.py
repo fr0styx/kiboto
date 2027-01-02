@@ -277,6 +277,9 @@ def _timestamp(value):
     return 0 < float(value) < math.inf
 
 
+POOL_STATES = ("ONLINE", "DEGRADED", "FAULTED", "OFFLINE", "UNAVAIL", "REMOVED", "SUSPENDED", "UNKNOWN")
+
+
 def _valid_row(name, row):
     if name == "pool.json":
         return (
@@ -285,7 +288,7 @@ def _valid_row(name, row):
             and row["size"] > 0
             and all(type(row[k]) is int and row[k] >= 0 for k in ("allocated", "free") if k in row)
             and ("healthy" not in row or type(row["healthy"]) is bool)
-            and ("status" not in row or _text(row["status"]))
+            and ("status" not in row or row["status"] in POOL_STATES)
         )
     if name == "pool_dataset.json":
         return (
@@ -447,7 +450,7 @@ def capture_truenas(url: str, key: str, out_root: str, get=None, *, legacy=False
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", version):
         raise SystemExit("Expected a stable TrueNAS release number")
     names = _Names()
-    records = {}
+    records = {"version.json": {"version": version}}
     for name, (path, _keep) in TRUENAS_PATHS.items():
         rows = get(path)
         records[name] = scrub_truenas(name, rows, names)

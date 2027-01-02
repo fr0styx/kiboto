@@ -1,6 +1,7 @@
 """Compatibility evidence. Synthetic rows stay in temporary directories."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from scripts import compat_trains as trains
 def _answers(path):
     return {
         "/system/info": {"version": "TrueNAS-27.0.1"},
-        "/pool": [{"name": "private", "healthy": True, "size": 42}],
+        "/pool": [{"name": "private", "healthy": True, "size": 42, "status": "ONLINE"}],
         "/pool/dataset?limit=500": [{"type": "FILESYSTEM", "pool": "private", "id": "private/secret"}],
         "/sharing/smb": [{"name": "secret", "path": "/mnt/private/secret"}],
         "/sharing/nfs": [{"paths": ["/mnt/private/secret"]}],
@@ -40,7 +41,7 @@ def test_strict_qualification_requires_real_parser_outputs(tmp_path, monkeypatch
     unraid = tmp_path / "unraid" / "7.4.0" / "emhttp"
     unraid.mkdir(parents=True)
     for name in ("var.ini", "disks.ini", "shares.ini"):
-        (unraid / name).write_text("sample")
+        (unraid / name).write_text('version="7.4.0"' if name == "var.ini" else "sample")
     folder = Path(capture.capture_truenas("https://example.org", "test", str(tmp_path / "truenas"), get=_answers))
     assert trains.main(["--require-truenas"]) == 0
     for name in capture.TRUENAS_PATHS:
@@ -106,6 +107,7 @@ def test_missing_or_unknown_lines_hold_qualification(monkeypatch, tmp_path):
         ("pool", 0, {"allocated": None}),
         ("pool", 0, {"free": []}),
         ("pool", 0, {"healthy": "false"}),
+        ("pool", 0, {"status": "private-host"}),
         ("pool_dataset", 0, {"pool": None}),
         ("pool_dataset", 0, {"id": []}),
         ("pool_dataset", 0, {"type": None}),
@@ -212,3 +214,38 @@ def test_rpc_capture_and_sign_in_failure(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="sign-in"):
         capture.capture_truenas("https://example.org", "example-key", str(tmp_path))
     assert len(sent) == 8
+
+
+def test_only_the_captured_release_counts(tmp_path, monkeypatch):
+    monkeypatch.setattr(trains, "ROOT", tmp_path)
+    root = tmp_path / "truenas"
+    folder = Path(capture.capture_truenas("https://example.org", "test", str(root), get=_answers))
+    (root / "28.0.1").symlink_to(folder, target_is_directory=True)
+    shutil.copytree(folder, root / "29.0.1")
+    assert trains.recorded("truenas") == {"27.0"}
+    assert json.loads((folder / "version.json").read_text()) == {"version": "27.0.1"}
+    (folder / "version.json").unlink()
+    assert not trains.recorded("truenas")
+
+
+@pytest.mark.parametrize("name", ["pool.json", "version.json"])
+def test_linked_capture_files_do_not_count(tmp_path, monkeypatch, name):
+    monkeypatch.setattr(trains, "ROOT", tmp_path)
+    folder = Path(capture.capture_truenas("https://example.org", "test", str(tmp_path / "truenas"), get=_answers))
+    original = (folder / name).rename(tmp_path / name)
+    (folder / name).symlink_to(original)
+    assert not trains.recorded("truenas")
+
+
+def test_unraid_version_and_files_belong_to_the_recording(tmp_path, monkeypatch):
+    monkeypatch.setattr(trains, "ROOT", tmp_path)
+    root = tmp_path / "unraid"
+    files = root / "7.4.0" / "emhttp"
+    files.mkdir(parents=True)
+    for name in ("var.ini", "disks.ini", "shares.ini"):
+        (files / name).write_text('version="7.4.0"' if name == "var.ini" else "sample")
+    shutil.copytree(files, root / "7.5.0" / "emhttp")
+    assert trains.recorded("unraid") == {"7.4"}
+    original = (files / "shares.ini").rename(tmp_path / "shares.ini")
+    (files / "shares.ini").symlink_to(original)
+    assert not trains.recorded("unraid")

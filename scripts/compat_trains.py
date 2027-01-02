@@ -11,6 +11,7 @@ either feed is empty or a current Unraid line lacks evidence. Use --require-true
 from __future__ import annotations
 
 import argparse
+import configparser
 import json
 import os
 import pathlib
@@ -65,9 +66,18 @@ def replay_truenas(folder: pathlib.Path) -> list[dict]:
     """Exercise the production read paths offline and require useful parsed results."""
     from scripts.compat_capture import RPC, TRUENAS_PATHS, validate_truenas
 
+    def read_record(name):
+        path = folder / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Expected a regular recording file")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    if folder.is_symlink() or read_record("version.json") != {"version": folder.name}:
+        raise ValueError("Recorded TrueNAS version differs from the release folder")
+
     rows = {}
     for filename, (path, _) in TRUENAS_PATHS.items():
-        data = json.loads((folder / filename).read_text(encoding="utf-8"))
+        data = read_record(filename)
         validate_truenas(filename, data)
         rows[RPC[path][0]] = data
 
@@ -109,20 +119,41 @@ def replay_truenas(folder: pathlib.Path) -> list[dict]:
 
 
 def recorded(platform: str) -> set[str]:
+    from scripts.compat_capture import FILES, _read
+
     folder = ROOT / platform
+    if folder.is_symlink() or not folder.is_dir():
+        return set()
 
     def complete(p):
-        if not re.fullmatch(r"\d+(?:\.\d+)+", p.name):
+        if p.is_symlink() or not p.is_dir() or not re.fullmatch(r"\d+(?:\.\d+)+", p.name):
             return False
-        if platform == "unraid":
-            return all((p / "emhttp" / name).is_file() for name in ("var.ini", "disks.ini", "shares.ini"))
         try:
+            if platform == "unraid":
+                directory = p / "emhttp"
+                if directory.is_symlink() or not directory.is_dir():
+                    return False
+                for name in FILES:
+                    path = directory / name
+                    if path.is_symlink() or not path.is_file():
+                        return False
+                info = _read(str(directory / "var.ini"))
+                return info.get("global", "version", fallback="").strip('"') == p.name
             replay_truenas(p)
-        except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError):
+        except (
+            configparser.Error,
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            IndexError,
+            OverflowError,
+        ):
             return False
         return True
 
-    return {line(p.name) for p in folder.iterdir() if complete(p)} if folder.is_dir() else set()
+    return {line(p.name) for p in folder.iterdir() if complete(p)}
 
 
 def report(unraid: list[str], truenas: list[str], have_unraid: set[str], have_truenas: set[str]) -> tuple[str, bool]:

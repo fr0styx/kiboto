@@ -20,7 +20,11 @@ The recorder uses JSON-RPC over WSS at `/api/current`. For older releases with t
 use `--legacy-rest` over HTTPS. The recorder refuses empty result groups and existing recording
 directories. Use `--out` to check a new capture privately before adding reviewed fixtures.
 
-Only the keys and fields Kiboto reads are kept, and nothing that says whose box it was: the host name
+Each folder must match the captured version in TrueNAS `version.json` or Unraid `emhttp/var.ini`.
+The release check rejects symlinked folders and recording files. Capture a fresh recording for
+each release. TrueNAS capture rejects unrecognized pool status text before writing any files.
+
+The recorder keeps the release number and the fields Kiboto reads. The host name
 becomes `tower`, serial numbers stable fakes (`DISK-1A2B3C4D`), shares, pools and datasets `share_1`,
 `pool_1`, `pool_1/ds_1`, comments go, and sizes, usage, temperatures and counters are replaced with
 neutral numbers that keep their relations. Read a recording before committing it.
