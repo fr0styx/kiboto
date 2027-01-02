@@ -74,6 +74,13 @@ let _resizeCount = 0;
 const pointerResizes = new WeakSet();
 let _focusSaveQueued = false;
 
+// Dock restore caches the floating rectangle. A later maximize must capture the user's new bounds.
+function clearFloatingCache(dragEl) {
+  delete dragEl.dataset.preferredRect;
+  dragEl._preSnapWidth = null;
+  dragEl._preSnapHeight = null;
+}
+
 function scheduleFocusStateSave() {
   if (_focusSaveQueued) return;
   _focusSaveQueued = true;
@@ -395,6 +402,12 @@ export function makeDraggable(dragEl, handleEl, customId) {
 
     ro = new ResizeObserver(() => {
       if (!canPersistResize(false)) return;
+      // The native grip changes inline dimensions. Maximize can precede the debounced save.
+      if (
+        (dragEl._preSnapWidth && dragEl.style.width !== dragEl._preSnapWidth) ||
+        (dragEl._preSnapHeight && dragEl.style.height !== dragEl._preSnapHeight)
+      )
+        clearFloatingCache(dragEl);
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         if (!canPersistResize(true)) return;
@@ -686,6 +699,7 @@ export function makeDraggable(dragEl, handleEl, customId) {
         KibotoEventBus.emit('window:state-changed', { id: winId, action: 'snap', zone: activeSnap });
       } else if (winId) {
         dragEl.dataset.snapped = '';
+        clearFloatingCache(dragEl);
         const styleL = parseFloat(dragEl.style.left);
         const styleT = parseFloat(dragEl.style.top);
         const styleW = parseFloat(dragEl.style.width);
@@ -912,12 +926,7 @@ export function makeResizable(dragEl, resizerEl, customId, options = {}) {
       resizerEl.removeEventListener('lostpointercapture', onPointerUp);
       relCap(resizerEl, pointerId);
 
-      if (finalRect) {
-        // A restored window may still have its previous floating rectangle cached.
-        delete dragEl.dataset.preferredRect;
-        dragEl._preSnapWidth = null;
-        dragEl._preSnapHeight = null;
-      }
+      if (finalRect) clearFloatingCache(dragEl);
       if (winId && finalRect) {
         saveWindowBounds(winId, {
           preferredRect: null,

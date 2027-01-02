@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { makeDraggable } from '../components/dock/window-drag.js';
 import { applyWindowSnap, restoreWindowSnap } from '../components/dock/snap.js';
-import { applySavedBounds, loadSavedWindowBounds } from '../components/dock/window-state.js';
+import { applySavedBounds, loadSavedWindowBounds, saveWindowBounds } from '../components/dock/window-state.js';
 
 function pointer(target, type, x, y, id = 1) {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
@@ -137,6 +137,46 @@ it('restores the resized rectangle after maximize, even when the older size was 
   applyWindowSnap(win, 'maximize', 'notes');
   restoreWindowSnap(win, 'notes');
   expect(win.getBoundingClientRect()).toMatchObject({ left: 255, top: 150, width: 545, height: 450 });
+});
+
+it.each(['vm-console', 'stack-inspector'])('remembers a move after restoring %s from the dock', (id) => {
+  cleanup();
+  win.dataset.windowId = id;
+  cleanup = makeDraggable(win, header, id);
+  saveWindowBounds(id, { left: 200, top: 150, width: 600, height: 450 });
+  applySavedBounds(win, id);
+  pointer(header, 'pointerdown', 300, 160);
+  pointer(window, 'pointermove', 375, 215);
+  pointer(window, 'pointerup', 375, 215);
+  applyWindowSnap(win, 'maximize', id);
+  restoreWindowSnap(win, id);
+  expect(win.getBoundingClientRect()).toMatchObject({ left: 275, top: 205, width: 600, height: 450 });
+});
+
+it.each(['vm-console', 'stack-inspector'])('remembers a native corner resize after restoring %s', (id) => {
+  cleanup();
+  win.dataset.windowId = id;
+  let notify;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(fn) {
+        notify = fn;
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
+  cleanup = makeDraggable(win, header, id);
+  saveWindowBounds(id, { left: 200, top: 150, width: 600, height: 450 });
+  applySavedBounds(win, id);
+  win.style.width = '720px';
+  win.style.height = '510px';
+  notify();
+  // Maximize before the debounced write of the new dimensions.
+  applyWindowSnap(win, 'maximize', id);
+  restoreWindowSnap(win, id);
+  expect(win.getBoundingClientRect()).toMatchObject({ left: 200, top: 150, width: 720, height: 510 });
 });
 
 it('ignores maximized dialog chrome and releases capture on compact transition', () => {
