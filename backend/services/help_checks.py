@@ -524,7 +524,7 @@ def look_at_files(f: Facts) -> None:
 def look_at_way_back(f: Facts) -> None:
     """The version `kiboto revert` goes back to (native_update._newest_way_back: the newest one kept whole from before
     an update that is not the current one). `back` is what the typed command does with people and passwords: the
-    version before runs that one (packaging/kiboto-cli.sh), and an older one puts that day's back."""
+    installed command may predate the checks in packaging/kiboto-cli.sh."""
     root, current = f"{PREFIX}/releases", os.path.realpath(f"{PREFIX}/current")
     kept = f"{DATA}/backups/pre-update"
     f.cut = os.path.lexists(f"{PREFIX}/{package_work.SWITCHING}") and not package_work.update_at_work(PREFIX)
@@ -583,9 +583,11 @@ def has_menu(release: str) -> bool:
 def typed_line(release: str) -> str:
     """What to type to go back from `release`, the current one. The installed command is as old as the machine's first
     version: it may be missing, not know `revert`, or leave it to the version in use alone. "" where none does it."""
-    if f"{PREFIX}/previous" in small(COMMAND):
+    installed = small(COMMAND)
+    own = small(f"{PREFIX}/releases/{release}/{CLI}")
+    if f"{PREFIX}/previous" in installed and ("records_carry" in installed or "records_carry" not in own):
         return "kiboto revert"
-    return f"sh {PREFIX}/current/{CLI} revert" if "revert" in small(f"{PREFIX}/releases/{release}/{CLI}") else ""
+    return f"sh {PREFIX}/current/{CLI} revert" if "revert" in own else ""
 
 
 def version_of(release: str) -> str:

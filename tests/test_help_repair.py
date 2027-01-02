@@ -1475,6 +1475,8 @@ def test_the_last_words_give_a_line_that_works_there(script):
     long = f"sh {script.opt}/current/packaging/kiboto-cli.sh revert"
     assert "         kiboto revert\n" in script()[1]
     (now / "packaging").mkdir()
+    (now / "packaging/kiboto-cli.sh").write_text("revert records_carry")
+    assert f"         {long}\n" in script()[1]
     (now / "packaging/kiboto-cli.sh").write_text("revert")
     for old in ("back-latest", None):
         script.command.write_text(old) if old else script.command.unlink()
