@@ -32,6 +32,11 @@ const LOOK = {
 };
 const HOSTS = { unraid: 'Unraid', truenas: 'TrueNAS' };
 
+export function shutdownWarning(path) {
+  if (!path || HOSTS[path.by]) return t('upx.unknown_policy', 'Automatic shutdown could not be verified.');
+  return t('pwr.s_look_switch', 'Nothing can switch this Kiboto off in a power cut.');
+}
+
 const minutes = (m) => Math.max(0, Math.round(Number(m)));
 
 /** The word for a state. */
@@ -71,8 +76,7 @@ export function powerSentence(s) {
         );
       return t('pwr.s_protected_plain', 'On mains power, and the UPS is ready.');
     case 'look':
-      if (s.reason === 'switch_off')
-        return t('pwr.s_look_switch', 'Nothing can switch this Kiboto off in a power cut.');
+      if (s.reason === 'switch_off') return shutdownWarning(s.switch_off);
       if (s.reason === 'battery') {
         return (s.checks || []).some((c) => c.id === 'battery' && c.replace)
           ? t('pwr.s_look_replace', 'The UPS says its battery needs replacing.')
@@ -100,8 +104,7 @@ export function powerSentence(s) {
           ? ` ${t('pwr.s_cut_left', 'The UPS estimates about {min} more minutes.', { min: minutes(n.minutes) })}`
           : '';
       if (s.drill) return head;
-      if (!s.switch_off?.ok)
-        return `${head}${left} ${s.switch_off ? t('pwr.s_look_switch', 'Nothing can switch this Kiboto off in a power cut.') : t('upx.unknown_policy', 'Automatic shutdown could not be verified.')}`;
+      if (!s.switch_off?.ok) return `${head}${left} ${shutdownWarning(s.switch_off)}`;
       const then = host
         ? ` ${t('pwr.s_cut_host', '{host} shuts this Kiboto down by its own UPS settings, unless the power comes back first.', { host })}`
         : ` ${t('upx.cut_limits', 'Kiboto starts shutdown when the first configured limit is reached.')}`;
@@ -155,6 +158,10 @@ export function whenPowerGoes(s) {
   }
   if (!s.switch_off)
     return { line: t('upx.unknown_policy', 'Automatic shutdown could not be verified.'), steps: [], bad: true };
+  if (host && !s.switch_off.ok) {
+    const detail = serverSaid(s.switch_off, s.switch_off.detail || '');
+    return { line: shutdownWarning(s.switch_off), steps: detail ? [detail] : [], bad: true };
+  }
   const blind = (s.checks || []).some((c) => c.id === 'rule' && c.blind);
   const nobody = !s.switch_off?.ok;
   const last = nobody
@@ -286,7 +293,13 @@ export function livePowerSummary(ups, policy) {
         : t('upx.request_hint', 'The UPS has requested shutdown. Kiboto has not confirmed that it has started.'),
     };
   if (view.source === 'battery') return summary;
-  if (policy?.switch_off?.ok === false) return { ...summary, state: 'look', reason: 'switch_off' };
+  if (policy?.switch_off?.ok === false) {
+    const warning = { ...summary, state: 'look', reason: 'switch_off' };
+    // A host policy warning must not hide what the battery is doing during recovery.
+    return ['charging', 'likelyCharging', 'fault', 'bypass', 'test', 'discharging', 'replace'].includes(view.state)
+      ? { ...warning, headline: view.label }
+      : warning;
+  }
   if (['fault', 'bypass', 'test', 'discharging'].includes(view.state)) {
     return {
       ...summary,

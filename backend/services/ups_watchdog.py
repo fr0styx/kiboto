@@ -5,7 +5,7 @@ logs power events in SQLite, and provides homelab outage drills.
 
 The one UPS engine (REL-10, D10). When the battery runs low Kiboto pauses copies, stops the
 apps it installed (in parallel, within the timeout) and flushes the disks. On Unraid and TrueNAS
-the host's own UPS service then shuts the server down: Kiboto never powers those hosts off and
+shutdown depends on the host's own UPS settings. Kiboto never powers those hosts off and
 never cuts the UPS outlets there. Elsewhere Kiboto shuts the host down itself, and tells the UPS
 to cut its outlets only after that shutdown command succeeded; it does not wait for updates that are
 being installed then (host_power.switch_off_now). The drill reports which path will
@@ -17,12 +17,15 @@ apps that many seconds into a real outage (never a practice run), and starts the
 mains is back, as after the safe shutdown.
 """
 
+import math
 import os
 import socket
 import struct
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import Future, wait
+from contextlib import contextmanager
+from time import monotonic
 from typing import Any, Optional
 
 from backend import legacy_names
@@ -31,6 +34,7 @@ from backend.db import log_ups_event
 from backend.errors import said
 from backend.hardware import ups_state
 from backend.hardware.ups import load_ups_config, read_ups_status
+from backend.services.nut_server import FSD_WAIT_SECS
 from backend.services.nut_server import clear_fsd as nut_clear_fsd
 from backend.services.nut_server import forced_shutdown as nut_forced_shutdown
 from backend.settings import test_mode
@@ -47,6 +51,7 @@ _outage_is_drill = False  # the current "outage" is the practice run, not the ma
 _simulation_end_ts = 0.0
 _copy_paused_by_failsafe = False
 _apps_stopped_early = False  # the grace time ran out in this outage and the apps were stopped
+POWER_RESERVE_SEC = 30  # leave the last half minute for sync and the host's shutdown
 HOST_OWNED = {"unraid": "Unraid", "truenas": "TrueNAS"}
 
 
@@ -60,6 +65,15 @@ def is_simulation_active() -> bool:
 def trigger_outage_simulation(duration_sec: int = 15) -> dict[str, Any]:
     """Triggers a simulated power outage to test desktop warning overlays and alerts."""
     global _simulation_active, _simulation_end_ts
+    if _outage_start_ts is not None and not _outage_is_drill:
+        end_simulation_drill()
+        return {
+            "simulation_active": False,
+            "duration_sec": 0,
+            "expires_in_sec": 0,
+            "shutdown_path": shutdown_path_report(),
+            "practice": last_practice(),
+        }
     _simulation_active = True
     _simulation_end_ts = time.time() + max(5, min(duration_sec, 60))
 
@@ -83,9 +97,9 @@ def trigger_outage_simulation(duration_sec: int = 15) -> dict[str, Any]:
     path = shutdown_path_report()  # who shuts the server down when it is real
     _remember_practice(path)
     return {
-        "simulation_active": True,
+        "simulation_active": is_simulation_active(),
         "duration_sec": duration_sec,
-        "expires_in_sec": round(_simulation_end_ts - time.time(), 1),
+        "expires_in_sec": max(0, round(_simulation_end_ts - time.time(), 1)),
         "shutdown_path": path,
         "practice": last_practice(),
     }
@@ -123,37 +137,135 @@ def kiboto_containers(containers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def graceful_docker_teardown(timeout_sec: int = 30) -> dict[str, list[str]]:
+_busy_steps: set[str] = set()
+_step_lock = threading.Lock()
+
+
+def _until(deadline: float, name: str, fn, *args, always_start: bool = False) -> Any:
+    """At most one outstanding worker per named step, even if a disk or channel never responds.
+    Only a flush may start without time to wait. Power commands always run on the caller."""
+    result = []
+
+    def run():
+        try:
+            if always_start or monotonic() < deadline:
+                result.append(_step(name, fn, *args))
+        finally:
+            with _step_lock:
+                _busy_steps.discard(name)
+
+    if not always_start and deadline <= monotonic():
+        return None
+    with _step_lock:
+        if name in _busy_steps:
+            logger.warning("[UPS FAILSAFE] Previous step still busy: %s", name)
+            return None
+        _busy_steps.add(name)
+    worker = threading.Thread(target=run, daemon=True, name="ups-" + name)
+    try:
+        worker.start()
+    except RuntimeError as exc:
+        with _step_lock:
+            _busy_steps.discard(name)
+        logger.error("[UPS FAILSAFE] Could not start %s: %s", name, exc)
+        return None
+    worker.join(max(0, deadline - monotonic()))
+    if worker.is_alive():
+        logger.warning("[UPS FAILSAFE] Time ran out: %s", name)
+    return result[0] if result else None
+
+
+def _emergency_apps(timeout: float) -> list[dict[str, Any]]:
+    """Only the running list is needed. Never queue behind dashboard inspections."""
+    from backend import docker_client
+    from backend.services.docker_stacks import stack_of
+
+    status, rows = docker_client.request("GET", "/containers/json", timeout=timeout)
+    if status != 200 or not isinstance(rows, list):
+        raise RuntimeError("Docker could not list the running apps")
+    apps = []
+    for row in rows:
+        if not row.get("Id") or not row.get("Names"):
+            continue
+        labels = row.get("Labels") or {}
+        apps.append(
+            {
+                "id": row["Id"],
+                "name": row["Names"][0].lstrip("/"),
+                "state": row.get("State"),
+                "stack": stack_of(labels) or None,
+                "kiboto_app": legacy_names.is_managed(labels),
+            }
+        )
+    return apps
+
+
+def graceful_docker_teardown(timeout_sec: float = 30) -> dict[str, list[str]]:
     """Stops the apps Kiboto installed, all at once, so databases flush before the power goes;
     gives up waiting after timeout_sec (REL-10)."""
     result: dict[str, list[str]] = {"stopped": [], "failed": [], "timed_out": []}
-    try:
-        from backend.hardware.docker_stats import container_action, read_docker_containers
+    if timeout_sec <= 0:
+        return result
+    deadline = monotonic() + timeout_sec
+    # Leave time inside the same allowance to persist the app list, even when stops time out.
+    stop_deadline = deadline - min(0.5, timeout_sec / 10)
+    phase = (_outage_start_ts, _failsafe_engaged)
+    from backend.hardware.docker_stats import container_action, read_docker_containers
 
-        mine = kiboto_containers(read_docker_containers())
-    except Exception as e:
-        logger.error("[UPS FAILSAFE] Could not list the apps: %s", e)
+    def expired() -> bool:
+        # Recovery, a new outage or the failsafe taking over from an early stop ends this batch.
+        return monotonic() >= stop_deadline or phase != (_outage_start_ts, _failsafe_engaged)
+
+    def stop(cid: str, outcome: Future):
+        if not outcome.set_running_or_notify_cancel():
+            return
+        try:
+            outcome.set_result(not expired() and container_action(cid, "stop").get("success", True))
+        except Exception as exc:
+            outcome.set_exception(exc)
+
+    # An early lookup may still be pending. Bypass both the shared poll and
+    # its cache in the emergency, without releasing the early worker's guard.
+    def inventory():
+        rows = _emergency_apps(max(0.01, stop_deadline - monotonic())) if phase[1] else read_docker_containers()
+        return kiboto_containers(rows)
+
+    inventory_step = "list apps for shutdown" if phase[1] else "list apps during grace"
+    mine = _until(stop_deadline, inventory_step, inventory)
+    if expired():
         return result
     if not mine:
         logger.info("[UPS FAILSAFE] No Kiboto apps to stop.")
         return result
     logger.warning("[UPS FAILSAFE] Stopping %s Kiboto app container(s) before the power goes...", len(mine))
-    pool = ThreadPoolExecutor(max_workers=min(8, len(mine)), thread_name_prefix="UpsStop")
-    futures = {
-        pool.submit(container_action, str(c.get("id") or c.get("name") or ""), "stop"): c.get("name") or c.get("id")
-        for c in mine
-    }
-    done, pending = wait(futures, timeout=max(1, int(timeout_sec)))
+    # Docker waits for each stop to finish. Dispatch independently so slow
+    # apps cannot consume all the workers before later requests even start.
+    futures = {}
+    for app in mine:
+        if expired():
+            break
+        cid = str(app.get("id") or app.get("name") or "")
+        name = str(app.get("name") or cid)
+        outcome = Future()
+        try:
+            threading.Thread(target=stop, args=(cid, outcome), name="UpsStop", daemon=True).start()
+        except RuntimeError as exc:
+            logger.warning("[UPS FAILSAFE] Could not dispatch app stop: %s", exc)
+            result["failed"].append(name)
+            continue
+        futures[outcome] = name
+    done, pending = wait(futures, timeout=max(0, stop_deadline - monotonic()))
     for f in done:
         name = str(futures[f])
         try:
-            ok = (f.result() or {}).get("success", True)
+            ok = f.result()
         except Exception:
             ok = False
         result["stopped" if ok else "failed"].append(name)
-    result["timed_out"] = [str(futures[f]) for f in pending]
-    pool.shutdown(wait=False, cancel_futures=True)
-    _remember_stopped(result["stopped"] + result["timed_out"])
+    result["timed_out"] = [str(futures[f]) for f in pending if not f.cancel()]
+    names = result["stopped"] + result["timed_out"]
+    if names:
+        _queue_stopped(names, min(deadline, monotonic() + 1))
     if result["timed_out"]:
         logger.warning("[UPS FAILSAFE] Still stopping after %ss: %s", timeout_sec, ", ".join(result["timed_out"]))
     return result
@@ -214,6 +326,50 @@ def _remember_stopped(names: list[str]) -> None:
         logger.warning("[UPS] could not record the stopped apps", exc_info=True)
 
 
+# Only protect the queue and handoff here. Disk I/O and Docker must never hold this lock.
+_journal_lock = threading.Lock()
+_pending_stops: set[str] = set()
+_journal_writer: threading.Thread | None = None
+_recover_after_write = False
+
+
+def _drain_stops() -> None:
+    global _journal_writer, _recover_after_write
+    while True:
+        with _journal_lock:
+            if not _pending_stops:
+                _journal_writer = None
+                recover = _recover_after_write
+                _recover_after_write = False
+                break
+            # A repeat stop during this write gets a fresh timestamp in the next batch.
+            names = sorted(_pending_stops)
+            _pending_stops.clear()
+        _step("record stopped apps", _remember_stopped, names)
+    if recover:
+        # The writer is idle before Docker starts. A new emergency can journal immediately.
+        _step("recover newly recorded apps", restart_stopped_apps)
+
+
+def _queue_stopped(names: list[str], deadline: float) -> None:
+    """Keep every stop even when the grace-period writer outlasts the emergency's budget."""
+    global _journal_writer
+    with _journal_lock:
+        _pending_stops.update(names)
+        if _journal_writer is None:
+            _journal_writer = threading.Thread(target=_drain_stops, daemon=True, name="ups-journal")
+            try:
+                _journal_writer.start()
+            except RuntimeError as exc:
+                _journal_writer = None
+                logger.error("[UPS] Could not start the app journal writer: %s", exc)
+                return
+        writer = _journal_writer
+    writer.join(max(0, deadline - monotonic()))
+    if writer.is_alive():
+        logger.warning("[UPS] Stopped app journal still busy, continuing shutdown")
+
+
 _restart_lock = threading.Lock()
 
 
@@ -243,7 +399,13 @@ def restart_stopped_apps() -> list[str]:
     from backend.services import backup_engine, box_restore_flag
 
     # Startup and mains recovery may overlap. A new outage can record more stops in parallel.
+    global _recover_after_write
     with _restart_lock:
+        # Recover existing entries now. If a writer is still busy, its last batch may
+        # be missing from this read, so have it recheck using the same power/restore guards.
+        with _journal_lock:
+            if _journal_writer is not None:
+                _recover_after_write = True
         path = _stopped_file()
         record = read_json(path, {}) or {}
         names = list(dict.fromkeys(record.get("apps") or []))
@@ -312,8 +474,14 @@ def _gateway(route_file: str = "/proc/net/route") -> str | None:
 def _nut_answers(host: str, timeout: float = 1.5) -> bool:
     try:
         with socket.create_connection((host, 3493), timeout=timeout) as s:
-            s.sendall(b"LIST UPS\n")
-            return b"BEGIN LIST UPS" in s.recv(4096)
+            # Both loopback and a published gateway port may point back at our own relay.
+            s.sendall(b"VER\n")
+            with s.makefile("rb") as reply:
+                version = reply.readline(512).strip().lower()
+                if not version or b"kiboto" in version:
+                    return False
+                s.sendall(b"LIST UPS\n")
+                return reply.readline(512).strip() == b"BEGIN LIST UPS" and reply.readline(512).startswith(b"UPS ")
     except OSError:
         return False
 
@@ -350,18 +518,18 @@ def shutdown_path_report() -> dict[str, Any]:
             return {
                 "by": owner,
                 "ok": False,
-                "detail": f"{host}'s UPS service does not answer, so nothing shuts the server down when the battery "
-                f"runs out. Turn it on in {host}'s UPS settings.",
+                "detail": "Kiboto cannot reach a separate UPS service and cannot verify automatic shutdown. "
+                f"Check the UPS settings in {host}.",
                 "text": said("power_host_silent", host=host),
             }
         when = ""
         if svc.get("battery_pct") or svc.get("minutes"):
-            when = f" at {svc['battery_pct'] or '?'}% battery or {svc['minutes'] or '?'} minutes left"
+            when = f" (limits: {svc['battery_pct'] or '?'}% battery or {svc['minutes'] or '?'} minutes left)"
         return {
             "by": owner,
-            "ok": True,
-            "detail": f"{host}'s UPS service ({svc['kind']}) shuts the server down{when}. "
-            "Before that Kiboto stops its apps and saves what is in memory.",
+            "ok": False,
+            "detail": f"{svc['kind']} answers{when}. Kiboto cannot verify automatic shutdown. "
+            f"Check the UPS settings in {host}.",
             "text": said("power_host_shuts", host=host, kind=svc["kind"]),
         }
     paths = host_shutdown_paths()
@@ -420,6 +588,30 @@ def _say_updates_cut() -> None:
     )
 
 
+def _shutdown_budget(runtime: float | None) -> float:
+    if runtime is None:
+        return 10.0  # no estimate: only a short chance to quiesce
+    if not isinstance(runtime, (int, float)) or not math.isfinite(runtime):
+        return 0.0
+    return min(120.0, max(0.0, runtime * 60 - POWER_RESERVE_SEC))
+
+
+def _flush_budget(runtime: float | None) -> float:
+    """Of the 30 s reserve, keep the last 10 s for the host command even on a short estimate."""
+    if runtime is None:
+        return 5.0
+    if not isinstance(runtime, (int, float)) or not math.isfinite(runtime):
+        return 0.0
+    return max(0.0, min(POWER_RESERVE_SEC, runtime * 60) - 10)
+
+
+def _app_timeout(cfg: dict[str, Any]) -> int:
+    try:
+        return max(0, min(120, int(cfg.get("container_shutdown_timeout_sec", 30))))
+    except (ValueError, TypeError, OverflowError):
+        return 30
+
+
 def execute_atomic_failsafe_shutdown(charge: float | None, runtime: float | None, reason: str):
     """Executes the complete 4-phase atomic failsafe shutdown sequence."""
     global _failsafe_engaged
@@ -428,19 +620,25 @@ def execute_atomic_failsafe_shutdown(charge: float | None, runtime: float | None
     _failsafe_engaged = True
 
     global _host_shutdown_started
+    deadline = monotonic() + _shutdown_budget(runtime)
+    flush_budget = _flush_budget(runtime)
+    flush_deadline = deadline + flush_budget
     cfg = _step("read the settings", load_ups_config) or {}
     logger.critical(
         "[UPS FAILSAFE] ENGAGING ATOMIC SAFE SHUTDOWN: %s (charge=%s%%, runtime=%sm)", reason, charge, runtime
     )
 
-    add_event(
+    _step(
+        "announce the shutdown",
+        add_event,
         "critical",
-        "UPS Emergency Safe Shutdown",
-        f"Failsafe threshold met: {reason}. Quiescing storage and shutting down system.",
+        "UPS shutdown threshold reached",
+        f"Failsafe threshold met: {reason}. Kiboto is preparing for shutdown.",
         event_text("ups_shutdown", reason=reason),
     )
 
-    _step(
+    _until(
+        min(deadline, monotonic() + 1),
         "record the event",
         lambda: log_ups_event(
             event_type="FAILSAFE_SHUTDOWN",
@@ -453,28 +651,46 @@ def execute_atomic_failsafe_shutdown(charge: float | None, runtime: float | None
         ),
     )
     # every step is guarded: one that fails is logged and the next one runs (SET-08)
-    _step("say that the shutdown starts", _say_shutdown_starts, reason, charge, runtime)
-    # Step 0: the PCs watching this UPS over NUT get the forced-shutdown flag and go first (FEAT-11)
-    _step("warn the PCs that share this UPS", nut_forced_shutdown)
-    # Step 1: Disarm I/O
+    _until(
+        min(deadline, monotonic() + 1), "say that the shutdown starts", _say_shutdown_starts, reason, charge, runtime
+    )
+    # Raise FSD synchronously even if we cannot wait. Never leave a worker that can raise it
+    # after recovery. Give clients at most a quarter of the time left, then share it locally.
+    client_wait = min(FSD_WAIT_SECS, max(0, deadline - monotonic()) / 4)
+    _step("warn the PCs that share this UPS", nut_forced_shutdown, client_wait)
     _step("pause the copy", _pause_copy)
-    # Step 2: virtual machines and apps are asked to stop
-    _step("shut the virtual machines down", _machines_first)
-    container_timeout = int(cfg.get("container_shutdown_timeout_sec", 30))
-    _step("stop the apps", graceful_docker_teardown, container_timeout)
+    # Turning off the extended wait still allows a second to dispatch stops.
+    # The remaining battery budget always wins, including a zero-second budget.
+    container_timeout = _app_timeout(cfg) or 1
+    remaining = max(0, deadline - monotonic())
+    guest_wait = min(45, remaining - min(remaining / 2, container_timeout))
+    guest_deadline = min(deadline, monotonic() + guest_wait)
+    _until(guest_deadline, "shut the virtual machines down", _machines_first, guest_deadline)
+    app_wait = min(container_timeout, max(0, deadline - monotonic()))
+    if app_wait:
+        _step("stop the apps", graceful_docker_teardown, app_wait)
     # Step 3: Flush filesystem buffers to physical disks
     from backend.services import power_comes_back
 
-    _step("remember the power cut", power_comes_back.remember_power_cut)  # asked about after the next start
-    _step("flush the disks", os.sync)
+    # A stuck journal or sync cannot spend the host's share. If a delayed write finishes
+    # after the host refused shutdown, clear that marker rather than prompting on a later boot.
+    refused = threading.Event()
+
+    def remember():
+        power_comes_back.remember_power_cut()
+        if refused.is_set():
+            power_comes_back.forget_power_cut()
+
+    _until(min(flush_deadline, monotonic() + 1), "remember the power cut", remember)
+    _until(min(flush_deadline, monotonic() + flush_budget), "flush the disks", os.sync, always_start=True)
 
     # Step 4a: on Unraid and TrueNAS the host's own UPS service shuts the server down (D10)
     owner = shutdown_owner()
     if owner in HOST_OWNED:
         host = HOST_OWNED[owner]
         msg = (
-            f"The UPS battery is low. Kiboto stopped its apps and saved what was in memory; "
-            f"{host}'s own UPS settings shut the server down."
+            f"The UPS battery is low. Kiboto cannot verify that {host} will shut down automatically. "
+            "Check the server now."
         )
         logger.critical("[UPS FAILSAFE] %s", msg)
         add_event("critical", "UPS: handed to the host", msg, event_text("ups_handed", host=host))
@@ -484,7 +700,7 @@ def execute_atomic_failsafe_shutdown(charge: float | None, runtime: float | None
             duration_sec=0.0,
             start_battery_pct=_outage_start_charge,
             end_battery_pct=charge,
-            action_taken=f"Apps stopped, disks flushed; {host} shuts down.",
+            action_taken=msg,
             details=f"Reason: {reason}",
         )
         return
@@ -496,7 +712,8 @@ def execute_atomic_failsafe_shutdown(charge: float | None, runtime: float | None
         if cfg.get("poweroff_ups"):
             _step("switch the UPS sockets off", send_ups_cut_power)
         return
-    _step("forget the power cut", power_comes_back.forget_power_cut)  # nothing was switched off
+    refused.set()
+    _until(monotonic() + 1, "forget the power cut", power_comes_back.forget_power_cut)
     msg = (
         "Kiboto could not shut down this server on its own (no working host shutdown command). "
         "The UPS outlets were NOT switched off. Shut this Kiboto down by hand now to avoid a hard power loss."
@@ -506,19 +723,20 @@ def execute_atomic_failsafe_shutdown(charge: float | None, runtime: float | None
 
     text = alert_text("ups_manual")
     add_event("critical", "UPS: shut this Kiboto down by hand", msg, details=text)
-    try:
-        from backend.services.notifications import send_notification
+    from backend.services.notifications import send_notification
 
-        send_notification(
+    _until(
+        monotonic() + 1,
+        "ask for manual shutdown",
+        lambda: send_notification(
             title="UPS: shut this Kiboto down by hand",
             message=msg,
             level="critical",
             event_type="ups",
             text=text,
             record=False,
-        )
-    except Exception:
-        logger.debug("ups_watchdog: notification failed", exc_info=True)
+        ),
+    )
 
 
 def _step(name: str, fn, *args) -> Any:
@@ -541,10 +759,119 @@ def _pause_copy() -> None:
         logger.warning("[UPS FAILSAFE] Paused active copy engine job.")
 
 
-def _machines_first() -> None:
+@contextmanager
+def _legacy_shutdown_lock(deadline: float):
+    """Older VM services use the same reentrant lock for inventory reads and writes.
+    Skip busy records so a queued writer cannot wake after the UPS deadline."""
     from backend.services import vm_qemu
 
-    vm_qemu.shut_down_all(wait_secs=45, come_back=False)  # they were not in the sequence at all
+    acquired = monotonic() < deadline and vm_qemu.VMS_LOCK.acquire(blocking=False)
+    try:
+        yield acquired
+    finally:
+        if acquired:
+            vm_qemu.VMS_LOCK.release()
+
+
+def _machines_first(deadline: float | None = None) -> None:
+    """Request graceful stops within one deadline, including listing and contacting guests.
+
+    Pass the same deadline down to the monitor so even a delayed connection cannot send a
+    stale request. On older VM services keep the outer deadline and never retry a command.
+    """
+    from inspect import signature
+
+    from backend.services import vm_qemu, vm_store
+
+    if deadline is None:
+        deadline = monotonic() + 45
+    shutdown_args = {"deadline": deadline} if "deadline" in signature(vm_qemu.ask_to_shut_down).parameters else {}
+    shutdown_lock = getattr(vm_qemu, "shutdown_lock", _legacy_shutdown_lock)
+    # A worker may outlive its budget. Use the emergency snapshot and probes
+    # when available so a late read cannot reconcile or remove a newer guest.
+    load: Any = vm_qemu._load_vms
+    snapshot = "read_only" in signature(load).parameters
+    probe = getattr(vm_qemu, "_shutdown_alive", None) if snapshot else None
+
+    def running(vm_id: str, until: float) -> bool:
+        if monotonic() >= until:
+            return False
+        return vm_qemu.is_machine_running(vm_id) if probe is None else probe(vm_id, until) is True
+
+    with shutdown_lock(deadline) as acquired:
+        if not acquired or monotonic() >= deadline:
+            logger.warning("[UPS FAILSAFE] VM inventory unavailable before the shutdown deadline")
+            return
+        machines = load(read_only=True) if snapshot else load()
+
+    # Never resume a paused backup. A snapshot may still say stopped for a
+    # live guest, so confirm that state with the read-only process probe.
+    states = (*vm_qemu.ALIVE_STATES, "stopped") if snapshot else vm_qemu.ALIVE_STATES
+    guests = [
+        m["id"] for m in machines if m.get("id") and m.get("state", "stopped") in states and m.get("state") != "paused"
+    ]
+    claim = getattr(vm_qemu, "_claim_machine", None)
+    request = getattr(vm_qemu, "_request_shutdown", None)
+    by_id = {vm["id"]: vm for vm in machines if vm.get("id")}
+    guarded = []
+    asked = {}
+    for index, vm_id in enumerate(guests):
+        now = monotonic()
+        if now >= deadline:
+            return
+        left = len(guests) - index
+        request_by = deadline if left == 1 else now + (deadline - now) / left
+        if snapshot and claim is not None and request is not None:
+            # Use the same launch exclusion and run identity as host shutdown.
+            # Only ask for a graceful stop. No resume, save or forced kill.
+            with claim(vm_id) as acquired:
+                if acquired:
+                    reply = request(
+                        by_id[vm_id], request_by, keep_own_units=False, come_back=False, saving=False, done={}
+                    )
+                    if reply and reply["took"]:
+                        guarded.append(reply)
+            continue
+        run = vm_store._RUNNING_QEMU_PROCS.get(vm_id)
+        if not running(vm_id, request_by) or monotonic() >= request_by:
+            continue
+        if vm_store._RUNNING_QEMU_PROCS.get(vm_id) is not run:
+            continue
+        if shutdown_args:
+            shutdown_args["deadline"] = request_by
+        if vm_qemu.ask_to_shut_down(vm_id, **shutdown_args):
+            asked[vm_id] = (time.time(), run)
+
+    # A slow inventory write must not prevent requests to the other guests.
+    if guarded:
+        for reply in guarded:
+            original = reply["run"]
+            if original.alive(deadline) is True and not original.record(reply["fields"], deadline):
+                logger.warning("[UPS FAILSAFE] Could not record the shutdown request for VM %s", reply["id"])
+        while monotonic() < deadline and any(reply["run"].alive(deadline) is True for reply in guarded):
+            time.sleep(min(1, max(0, deadline - monotonic())))
+        return
+
+    for vm_id, (asked_at, run) in asked.items():
+        if monotonic() >= deadline:
+            return
+        with shutdown_lock(deadline) as acquired:
+            if not acquired or monotonic() >= deadline:
+                logger.warning("[UPS FAILSAFE] Could not record the shutdown request for VM %s in time", vm_id)
+                continue
+            # A PID-only guest can receive a request, but without a stable
+            # run reference we cannot safely attribute a deferred state write.
+            if (
+                run is not None
+                and running(vm_id, deadline)
+                and vm_store._RUNNING_QEMU_PROCS.get(vm_id) is run
+                and monotonic() < deadline
+            ):
+                vm_qemu.save_fields(vm_id, {"state": "shutting_down", "shutdown_asked_at": asked_at})
+    while monotonic() < deadline and any(
+        vm_store._RUNNING_QEMU_PROCS.get(vm_id) is run and running(vm_id, deadline) for vm_id, (_, run) in asked.items()
+    ):
+        time.sleep(min(1, max(0, deadline - monotonic())))
 
 
 def _say_shutdown_starts(reason: str, charge: float | None, runtime: float | None) -> None:
@@ -553,8 +880,8 @@ def _say_shutdown_starts(reason: str, charge: float | None, runtime: float | Non
     from backend.services.notifications import alert_text, send_notification
 
     send_notification(
-        title="UPS: the safe shutdown starts",
-        message=f"The NAS is on battery and a limit was reached ({reason}). Apps are stopped and the NAS shuts down now.",
+        title="UPS shutdown threshold reached",
+        message=f"The NAS is on battery and a limit was reached ({reason}). Check that the server shuts down.",
         level="critical",
         event_type="ups",
         text=alert_text(
@@ -585,7 +912,7 @@ def _ups_fell_silent(now: float) -> None:
     stop looking, and a network UPS that answered with an error was taken for "online", which
     recorded "power restored" and started the apps again while the power was still out."""
     global _silent_alerted
-    if _outage_start_ts is None or _silent_alerted or _failsafe_engaged:
+    if _outage_start_ts is None or _outage_is_drill or _silent_alerted or _failsafe_engaged:
         return
     _silent_alerted = True
     from backend.services.notifications import alert_text, send_notification
@@ -598,7 +925,8 @@ def _ups_fell_silent(now: float) -> None:
     logger.critical("[UPS] %s", msg)
     text = alert_text("ups_silent", secs=secs)
     add_event("critical", "UPS stopped answering during a power cut", msg, details=text)
-    _step(
+    _until(
+        monotonic() + 1,
         "tell the household",
         lambda: send_notification(
             title="UPS stopped answering during a power cut",
@@ -626,8 +954,12 @@ def _in_background(fn) -> None:
 
 def _stop_apps_early(grace: int) -> None:
     """The grace time ran out on the battery: Kiboto's apps stop now, and are told of."""
+    outage = _outage_start_ts
     cfg = _step("read the settings", load_ups_config) or {}
-    done = graceful_docker_teardown(int(cfg.get("container_shutdown_timeout_sec", 30)))
+    if outage != _outage_start_ts or _failsafe_engaged:
+        return
+    # The App Center grace policy is independent of the final shutdown wait.
+    done = graceful_docker_teardown(_app_timeout(cfg) or 30)
     if _outage_start_ts is None and not _host_shutdown_started:
         restart_stopped_apps()  # the mains came back while they were stopping
         return
@@ -656,7 +988,13 @@ def _maybe_stop_apps_early(elapsed: float) -> None:
     if grace and elapsed >= grace:
         _apps_stopped_early = True
         logger.warning("[UPS] %ss on the battery: stopping the apps (grace time)", grace)
-        _in_background(lambda: _stop_apps_early(grace))
+        outage = _outage_start_ts
+
+        def stop_if_needed():
+            if outage == _outage_start_ts and not _failsafe_engaged:
+                _stop_apps_early(grace)
+
+        _in_background(stop_if_needed)
 
 
 def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
@@ -684,6 +1022,10 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
     # unplugged" are not "on battery"
     state = ups_state.power_state(status)
     drill = is_simulation_active()
+    real_outage = _outage_start_ts is not None and not _outage_is_drill
+    if drill and (state == ups_state.ON_BATTERY or real_outage):
+        end_simulation_drill()
+        drill = False
     if state == ups_state.UNKNOWN and not drill:
         _ups_fell_silent(now)
         return
@@ -692,17 +1034,14 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
 
     if is_on_batt:
         _silent_alerted = False
-        if _outage_start_ts is None:
+        if _outage_start_ts is None or (_outage_is_drill and state == ups_state.ON_BATTERY):
+            # A genuine cut gets its own debounce, timer, grace period and recovery history.
             _outage_start_ts = now
             _outage_start_charge = charge
             _outage_start_volts = line_v
             _outage_is_drill = state != ups_state.ON_BATTERY
-        elif state == ups_state.ON_BATTERY:
-            _outage_is_drill = False  # the mains really went during the practice run
 
         elapsed = now - _outage_start_ts
-        if state == ups_state.ON_BATTERY and not drill and elapsed >= 5.0:
-            _maybe_stop_apps_early(elapsed)
 
         # Debounce filter: only evaluate after 5 seconds to ignore momentary grid blips (immediate for drills)
         if (elapsed >= 5.0 or drill) and not _failsafe_engaged:
@@ -727,6 +1066,8 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
                     )
                 else:
                     execute_atomic_failsafe_shutdown(charge, runtime, trip_reason)
+            elif not drill:
+                _maybe_stop_apps_early(elapsed)
 
     elif is_online:
         # Power restored

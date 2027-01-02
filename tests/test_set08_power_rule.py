@@ -2,6 +2,8 @@
 a shutdown sequence in which no single step can cancel the rest. A simulated UPS is stepped
 through a power cut; no plug is pulled."""
 
+import threading
+
 import pytest
 
 from backend.hardware import ups, ups_state
@@ -86,6 +88,9 @@ def nas(monkeypatch):
     seen = {"steps": [], "events": [], "pushes": [], "restarted": 0, "host_off": 0}
     for name, value in (
         ("_outage_start_ts", None),
+        ("_outage_is_drill", False),
+        ("_apps_stopped_early", False),
+        ("_simulation_end_ts", 0.0),
         ("_outage_start_charge", None),
         ("_outage_start_volts", None),
         ("_failsafe_engaged", False),
@@ -104,8 +109,8 @@ def nas(monkeypatch):
 
     monkeypatch.setattr(wd, "log_ups_event", record)
     monkeypatch.setattr(wd, "add_event", lambda level, title, *a, **k: seen["events"].append(title))
-    monkeypatch.setattr(wd, "nut_forced_shutdown", lambda: seen["steps"].append("pcs"))
-    monkeypatch.setattr(wd, "_machines_first", lambda: seen["steps"].append("machines"))
+    monkeypatch.setattr(wd, "nut_forced_shutdown", lambda wait: seen["steps"].append("pcs"))
+    monkeypatch.setattr(wd, "_machines_first", lambda deadline: seen["steps"].append("machines"))
     monkeypatch.setattr(wd, "graceful_docker_teardown", lambda timeout: seen["steps"].append("apps") or {})
     monkeypatch.setattr(wd.os, "sync", lambda: seen["steps"].append("sync"))
     monkeypatch.setattr(wd, "shutdown_owner", lambda: "kiboto")
@@ -126,6 +131,25 @@ def reading(status, charge=100.0, runtime=40.0):
         "time_left_min": runtime,
         "line_volts": 230,
     }
+
+
+@pytest.mark.parametrize(
+    "charge,runtime,remaining,minutes",
+    [(0, 0, 0, 0), (0, None, 0, "?"), (None, 0, "?", 0), (None, None, "?", "?")],
+)
+def test_critical_alert_distinguishes_zero_from_missing_values(monkeypatch, charge, runtime, remaining, minutes):
+    from backend.services import alert_rules
+
+    sent = []
+    monkeypatch.setattr(alert_rules, "_active_alerts", {})
+    monkeypatch.setattr(alert_rules, "check_app_memory", lambda *a, **kw: None)
+    monkeypatch.setattr(alert_rules, "add_event", lambda *a: None)
+    monkeypatch.setattr(wd, "is_simulation_active", lambda: False)
+    monkeypatch.setattr(ups, "load_ups_config", lambda: CFG)
+    alert_rules.evaluate_system_alerts({}, reading("OB LB", charge, runtime), send=sent.append)
+    critical = next(alert for alert in sent if alert["level"] == "critical")
+    assert f"({remaining}% remaining, ~{minutes} min)" in critical["message"]
+    assert critical["text"]["params"] == {"charge": remaining, "runtime": minutes}
 
 
 def test_a_power_cut_step_by_step(nas):
@@ -307,3 +331,253 @@ def test_a_ups_that_is_set_up_and_does_not_answer_is_not_none(monkeypatch, cfg, 
     ups._forget_nothing_found()  # new settings: what answered before says nothing about them
     said["raw"] = {}
     assert ups.read_ups_status(force=True)["unreachable"] is (unreachable and not answered)
+
+
+def test_a_real_outage_starts_its_own_timer_and_cancels_the_drill(nas, monkeypatch):
+    monkeypatch.setattr(wd, "load_ups_config", lambda: {**CFG, "shutdown_policy": "timer", "shutdown_timer_sec": 10})
+    monkeypatch.setattr(wd, "_simulation_active", True)
+    monkeypatch.setattr(wd, "_simulation_end_ts", float("inf"))
+    wd.check_ups_power_watchdog(reading("OL"), 20)
+    assert wd.outage_view()["drill"]
+    wd.check_ups_power_watchdog(reading("OB", 72), 29)
+    assert not wd.is_simulation_active()
+    assert wd.outage_view()["since"] == 29 and not wd.outage_view()["drill"]
+    assert wd._outage_start_charge == 72
+    wd.check_ups_power_watchdog(reading("OB"), 35)
+    assert not nas["host_off"]
+    wd.check_ups_power_watchdog(reading("OB"), 39)
+    assert nas["host_off"] == 1
+
+
+def test_a_new_drill_cannot_mask_a_real_cut_or_its_recovery(nas, monkeypatch):
+    wd.check_ups_power_watchdog(reading("OB"), 10)
+    monkeypatch.setattr(wd, "_simulation_active", True)
+    monkeypatch.setattr(wd, "_simulation_end_ts", float("inf"))
+    wd.check_ups_power_watchdog(reading("OB LB"), 15)
+    assert nas["host_off"] == 1 and not wd.is_simulation_active()
+    monkeypatch.setattr(wd, "_simulation_active", True)
+    wd.check_ups_power_watchdog(reading("OL"), 20)
+    assert "OUTAGE_RECOVERED:RESOLVED" in nas["events"]
+    assert not wd.is_simulation_active()
+
+
+@pytest.mark.parametrize("runtime", [0, 0.1, -1, float("nan"), float("inf")])
+def test_exhausted_runtime_signals_clients_without_waiting_then_syncs_and_powers_down(nas, monkeypatch, runtime):
+    waits = []
+    monkeypatch.setattr(wd, "nut_forced_shutdown", waits.append)
+    wd.execute_atomic_failsafe_shutdown(5, runtime, "battery low")
+    assert waits == [0] and nas["steps"] == ["sync"] and nas["host_off"] == 1
+
+
+def test_short_runtime_is_shared_and_cannot_be_spent_twice(nas, monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(wd, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(wd, "load_ups_config", lambda: {"container_shutdown_timeout_sec": 9000})
+    waits = []
+
+    def clients(wait):
+        waits.append(wait)
+        clock[0] += wait
+
+    def machines(deadline):
+        waits.append(deadline - clock[0])
+        clock[0] = deadline
+
+    monkeypatch.setattr(wd, "nut_forced_shutdown", clients)
+    monkeypatch.setattr(wd, "_machines_first", machines)
+    monkeypatch.setattr(wd, "graceful_docker_teardown", waits.append)
+    wd.execute_atomic_failsafe_shutdown(5, 1, "battery low")
+    assert len(waits) == 3 and all(wait > 0 for wait in waits)
+    assert sum(waits) <= 60 - wd.POWER_RESERVE_SEC
+    assert nas["steps"] == ["sync"] and nas["host_off"] == 1
+
+
+def test_no_drill_starts_during_a_real_outage(nas, monkeypatch):
+    monkeypatch.setattr(wd, "shutdown_path_report", lambda: {})
+    monkeypatch.setattr(wd, "last_practice", lambda: {})
+    wd.check_ups_power_watchdog(reading("OB"), 5)
+    assert wd.trigger_outage_simulation()["simulation_active"] is False
+    assert not nas["events"]
+    wd.check_ups_power_watchdog(reading("OB LB"), 10)
+    assert nas["host_off"] == 1
+
+
+def test_a_stalled_notification_cannot_hold_up_powerdown(nas, monkeypatch):
+    release, entered, done = threading.Event(), threading.Event(), threading.Event()
+
+    def delayed(*args):
+        entered.set()
+        release.wait(10)
+        done.set()
+
+    monkeypatch.setattr(wd, "_say_shutdown_starts", delayed)
+    try:
+        wd.execute_atomic_failsafe_shutdown(5, None, "battery low")
+        assert entered.is_set() and not done.is_set()
+        assert nas["steps"][-1] == "sync" and nas["host_off"] == 1
+    finally:
+        release.set()
+        done.wait(2)
+
+
+def test_invalid_app_timeout_cannot_skip_host_shutdown(nas, monkeypatch):
+    monkeypatch.setattr(wd, "load_ups_config", lambda: {"container_shutdown_timeout_sec": "oops"})
+    wd.execute_atomic_failsafe_shutdown(5, 3, "battery low")
+    assert nas["steps"] == ["pcs", "machines", "apps", "sync"] and nas["host_off"] == 1
+
+
+@pytest.mark.parametrize(
+    "owner,ok,expected",
+    [
+        ("kiboto", False, "power_nobody"),
+        ("unraid", False, "power_unverified"),
+        ("truenas", False, "power_unverified"),
+        ("truenas", True, None),
+        ("kiboto", True, None),
+    ],
+)
+def test_overview_distinguishes_an_unverified_policy_from_a_missing_command(monkeypatch, owner, ok, expected):
+    from backend.services import status_summary
+
+    calls = []
+    monkeypatch.setattr(ups, "read_ups_status", lambda: reading("OL"))
+    monkeypatch.setattr(wd, "ups_went_silent", lambda: False)
+    monkeypatch.setattr(status_summary, "_PATH_CACHE", {"at": -1e9})
+    monkeypatch.setattr(wd, "shutdown_path_report", lambda: calls.append(owner) or {"by": owner, "ok": ok})
+    for _ in range(2):
+        items = [item for item in status_summary._power() if item["open"] == "power"]
+        assert [item["kind"] for item in items] == ([expected] if expected else [])
+    assert calls == [owner]
+
+
+@pytest.mark.parametrize("blocked", ["marker", "sync"])
+def test_stalled_storage_cannot_delay_powerdown_indefinitely(nas, monkeypatch, blocked):
+    from backend.services import power_comes_back
+
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    def stall():
+        entered.set()
+        release.wait(10)
+        finished.set()
+
+    monkeypatch.setattr(wd, "_flush_budget", lambda runtime: 0.5)
+    monkeypatch.setattr(wd, "_busy_steps", set())
+    if blocked == "marker":
+        monkeypatch.setattr(power_comes_back, "remember_power_cut", stall)
+    else:
+        monkeypatch.setattr(wd.os, "sync", stall)
+    try:
+        wd.execute_atomic_failsafe_shutdown(5, 1, "battery low")
+        assert entered.is_set() and not finished.is_set()
+        assert nas["host_off"] == 1
+        if blocked == "marker":
+            assert nas["steps"][-1] == "sync"
+    finally:
+        release.set()
+        assert finished.wait(2)
+
+
+def test_no_more_than_one_stalled_worker_per_step():
+    release, entered = threading.Event(), threading.Event()
+    runs = []
+
+    def blocked():
+        runs.append(1)
+        entered.set()
+        release.wait(10)
+
+    try:
+        wd._until(wd.monotonic() + 0.25, "test blocked step", blocked)
+        assert entered.is_set()
+        wd._until(wd.monotonic() + 0.25, "test blocked step", blocked)
+        assert runs == [1]
+    finally:
+        release.set()
+
+
+def test_collector_cancels_a_drill_before_alerting_and_does_not_wait_for_delivery(nas, monkeypatch):
+    from backend.services import alert_rules, stats_collector
+
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+    alerts = []
+
+    def slow_delivery(alert):
+        alerts.append(alert["title"])
+        entered.set()
+        release.wait(10)
+        finished.set()
+
+    monkeypatch.setattr(wd, "_simulation_active", True)
+    monkeypatch.setattr(wd, "_simulation_end_ts", float("inf"))
+    monkeypatch.setattr(alert_rules, "_active_alerts", {})
+    monkeypatch.setattr(alert_rules, "check_app_memory", lambda *a, **kw: None)
+    monkeypatch.setattr(alert_rules, "add_event", lambda *a, **kw: None)
+    monkeypatch.setattr(ups, "load_ups_config", lambda: CFG)
+    monkeypatch.setattr(stats_collector, "send_notification", slow_delivery)
+    monkeypatch.setattr(stats_collector, "docker_state", lambda: {})
+    monkeypatch.setattr(stats_collector, "_note_energy", lambda ups: None)
+    monkeypatch.setattr(stats_collector, "_sample_machines", lambda: None)
+    monkeypatch.setattr(stats_collector.broadcaster, "get_subscriber_count", lambda: 0)
+    monkeypatch.setattr(stats_collector.broadcaster, "broadcast", lambda *a, **kw: None)
+    monkeypatch.setattr(stats_collector.stats_collector_daemon, "last_log", float("inf"), raising=False)
+    monkeypatch.setattr(wd.Z_STATE, "cached_stats", {})
+    monkeypatch.setattr(wd.Z_STATE, "cached_stats_at", 0, raising=False)
+    data = {"unraid": {}, "ups": reading("OB"), "cpu": {}, "mem": {}}
+    try:
+        stats_collector._publish(data, [], [], {}, 10)
+        assert entered.wait(2) and alerts == ["UPS On Battery"]
+        assert not wd.is_simulation_active() and wd.outage_view()["since"] == 10
+        assert not finished.is_set()
+    finally:
+        release.set()
+        assert finished.wait(2)
+
+
+def test_slow_alert_channel_has_a_bounded_backlog_and_recovers(monkeypatch):
+    from concurrent.futures import Future
+
+    from backend.services import stats_collector
+
+    queued = []
+
+    class Channel:
+        def submit(self, fn, alert):
+            if alert == "closed":
+                raise RuntimeError("executor unavailable")
+            queued.append(Future())
+            return queued[-1]
+
+    monkeypatch.setattr(stats_collector, "_notify_executor", Channel())
+    monkeypatch.setattr(stats_collector, "_alert_slots", threading.BoundedSemaphore(1))
+    stats_collector._queue_alert("closed")
+    stats_collector._queue_alert("first")
+    stats_collector._queue_alert("full")
+    assert len(queued) == 1
+    queued[0].set_exception(OSError("channel down"))
+    stats_collector._queue_alert("next")
+    assert len(queued) == 2
+    queued[1].set_result(None)
+
+
+@pytest.mark.parametrize("runtime", [0, 0.1, 0.2, 0.5, 1, 5])
+def test_flush_and_quiescing_budgets_leave_the_host_the_final_ten_seconds(runtime):
+    assert wd._shutdown_budget(runtime) + wd._flush_budget(runtime) <= max(0, runtime * 60 - 10)
+
+
+def test_disabling_extended_app_wait_still_dispatches_stops(nas, monkeypatch):
+    waits = []
+    monkeypatch.setattr(wd, "load_ups_config", lambda: {"container_shutdown_timeout_sec": 0})
+    monkeypatch.setattr(wd, "graceful_docker_teardown", waits.append)
+    wd.execute_atomic_failsafe_shutdown(5, 1, "battery low")
+    assert len(waits) == 1 and 0 < waits[0] <= 1
+    assert nas["host_off"] == 1
+
+
+def test_early_app_stops_are_independent_of_disabled_shutdown_wait(nas, monkeypatch):
+    waits = []
+    monkeypatch.setattr(wd, "_outage_start_ts", 1.0)
+    monkeypatch.setattr(wd, "load_ups_config", lambda: {"container_shutdown_timeout_sec": 0})
+    monkeypatch.setattr(wd, "graceful_docker_teardown", lambda t: waits.append(t) or {"stopped": [], "timed_out": []})
+    wd._stop_apps_early(60)
+    assert len(waits) == 1 and waits[0] > 0

@@ -245,7 +245,7 @@ def test_the_watchdog_raises_fsd_first(monkeypatch):
     from backend.services import ups_watchdog as wd
 
     order = []
-    monkeypatch.setattr(wd, "nut_forced_shutdown", lambda: order.append("fsd"))
+    monkeypatch.setattr(wd, "nut_forced_shutdown", lambda wait: order.append("fsd"))
     monkeypatch.setattr(wd, "graceful_docker_teardown", lambda timeout_sec=30: order.append("apps") or {})
     monkeypatch.setattr(wd, "shutdown_owner", lambda: "unraid")
     monkeypatch.setattr(wd, "log_ups_event", lambda **kw: None)
@@ -309,3 +309,15 @@ def test_the_flag_stays_up_once_the_nas_is_going_down(monkeypatch):
     wd.check_ups_power_watchdog({"available": True, "status": "OL", "battery_charge_pct": 90}, 1100.0)
     assert ns._FSD.is_set()
     ns.clear_fsd()
+
+
+def test_client_polling_does_not_round_up_the_remaining_time(cfg, monkeypatch):
+    monkeypatch.setattr(ns.SERVER, "running", lambda: True)
+    ns._LOGINS.add(1)
+    clock = [0.0]
+
+    def advance(seconds):
+        clock[0] += seconds
+
+    ns.forced_shutdown(wait=0.125, clock=lambda: clock[0], sleep=advance)
+    assert clock[0] == 0.125

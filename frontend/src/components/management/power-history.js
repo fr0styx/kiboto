@@ -32,11 +32,12 @@ export function historySentence(ev) {
           })
         : t('pwh.cut', 'The power was out for {time}.', { time: lasted(ev.duration_sec) });
     case 'FAILSAFE_SHUTDOWN':
+      // Both EXECUTING and HANDED_TO_HOST are recorded before shutdown can be confirmed.
       return end != null
-        ? t('pwh.shutdown_battery', 'The battery ran low ({end} % left), and this Kiboto was shut down safely.', {
+        ? t('pwh.shutdown_battery', 'Kiboto reached a shutdown threshold with {end} % battery remaining.', {
             end: Math.round(end),
           })
-        : t('pwh.shutdown', 'The battery ran low, and this Kiboto was shut down safely.');
+        : t('pwh.shutdown', 'Kiboto reached a shutdown threshold.');
     case 'SELF_TEST':
       return t('pwh.self_test', 'A battery test was sent to the UPS.');
     case 'OUTAGE_SIMULATION':

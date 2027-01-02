@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import sqlite3
+import threading
 import time
 import traceback
 from typing import Any, Optional
@@ -70,8 +71,15 @@ from backend.hardware.ups import last_reading as last_ups_reading
 from backend.hardware.ups import read_ups_status
 from backend.hardware.ups_state import power_state
 from backend.ignored_errors import ignored
-from backend.services import app_logos, collector_pace, front_screen, listing_cache, memory_watch, monitor_levels
-from backend.services.alert_rules import evaluate_system_alerts
+from backend.services import (
+    alert_rules,
+    app_logos,
+    collector_pace,
+    front_screen,
+    listing_cache,
+    memory_watch,
+    monitor_levels,
+)
 from backend.services.broadcaster import broadcaster
 from backend.services.copy_engine import check_media_slot_transitions, read_media_slots
 from backend.services.fan_control import fan_settings as _fan_settings  # moved out (ARC-5)
@@ -701,18 +709,45 @@ def _note_energy(ups: Any) -> None:
     energy_use.note(ups.get("power_watts") if isinstance(ups, dict) else None)
 
 
+_alert_slots = threading.BoundedSemaphore(16)
+
+
+def _queue_alert(alert):
+    # A stalled channel cannot occupy the collector, nor queue unlimited old alerts.
+    if not _alert_slots.acquire(blocking=False):
+        logger.warning("[NOTIFY] Alert delivery busy, retained in Activity")
+        return
+    try:
+        delivery = _notify_executor.submit(send_notification, alert)
+    except RuntimeError as exc:
+        _alert_slots.release()
+        logger.warning("[NOTIFY] Could not queue system alert: %s", exc)
+        return
+    delivery.add_done_callback(_alert_delivered)
+
+
+def _alert_delivered(delivery):
+    _alert_slots.release()
+    if not delivery.cancelled() and delivery.exception():
+        logger.warning("[NOTIFY] System alert delivery failed: %s", delivery.exception())
+
+
+def evaluate_system_alerts(unraid, ups):
+    alert_rules.evaluate_system_alerts(unraid, ups, send=_queue_alert)
+
+
 def _publish(data, disks, fans, net, now):
     data["docker_state"] = docker_state()  # whether the list of apps can be trusted (SET-14)
     """Alerts, the UPS watchdog, the cached copy, the SSE broadcast and the 5-minute metrics log."""
     data["lightbar"] = getattr(Z_STATE, "lightbar", None)  # what the light bar shows now, for its picture
-    # Evaluate alerts & UPS power watchdog
-    evaluate_system_alerts(data["unraid"], data["ups"])
+    # A real cut cancels any drill before the alert rules see this sample.
     try:
         from backend.services.ups_watchdog import check_ups_power_watchdog
 
         check_ups_power_watchdog(data["ups"], now)
     except Exception as ue:
         logger.debug(f"[UPS Watchdog] Evaluation error: {ue}")
+    evaluate_system_alerts(data["unraid"], data["ups"])
     _note_energy(data["ups"])
 
     with Z_STATE.lock:
