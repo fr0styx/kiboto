@@ -106,25 +106,23 @@ function keepChannelHere(channel) {
   import('../../edition-badge.js').then((m) => m.syncEditionBadge()).catch(() => {});
 }
 
+// Serialize writes (including the releases-only reset) so the server ends on the last choice.
+// A refused write leaves the previous successful choice in place.
+let channelSave = null;
 function saveUpdateChannel(channel) {
-  return api.put('/api/system/update-watch', { channel });
+  const save = async () => {
+    await api.put('/api/system/update-watch', { channel });
+    keepChannelHere(channel);
+  };
+  const pending = channelSave ? channelSave.then(save, save) : save();
+  channelSave = pending;
+  return pending.finally(() => {
+    if (channelSave === pending) channelSave = null;
+  });
 }
 
-/** The channel is the server's: the daily check and every browser follow the one chosen here. */
-export async function setUpdateChannel(channel) {
-  const before = _currentUpdateChannel;
-  keepChannelHere(channel);
-  const chosen = _currentUpdateChannel;
-  try {
-    await saveUpdateChannel(chosen); // waited for: a refused change is undone (OS9-UI-23l)
-  } catch (e) {
-    keepChannelHere(before);
-    syncUpdateChannelUI();
-    showToast(t('updates.daily_failed', "That wasn't changed: {error}", { error: e?.message || '' }), 'error');
-    return null;
-  }
-  syncUpdateChannelUI();
-  return fetchAndRenderSystemAbout(true, chosen);
+export function setUpdateChannel(channel) {
+  return renderSystemAbout(true, channelName(channel) || 'stable');
 }
 
 /** The channel the server keeps, read when Settings opens (an older server has none: keep ours). */
@@ -207,10 +205,14 @@ export function showOldImageNotice(about) {
   return said;
 }
 
-export async function fetchAndRenderSystemAbout(force = false, channelOverride = null) {
+export async function fetchAndRenderSystemAbout(force = false) {
+  // The saving check will refresh the pane. A read now could see the old channel.
+  if (!channelSave) return renderSystemAbout(force);
+}
+
+async function renderSystemAbout(force, choice = null) {
   const check = ++updateCheck;
   _lastUpdateData = null;
-  showServerName();
   const versionBadge = document.getElementById('about-version-badge');
   const chassisEl = document.getElementById('about-chassis-model');
   const hostEl = document.getElementById('about-host-platform');
@@ -270,9 +272,22 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     btnCheck.disabled = true;
   }
 
-  if (!channelOverride) await readServerChannel(check);
+  if (choice) {
+    try {
+      await saveUpdateChannel(choice);
+    } catch (e) {
+      if (check !== updateCheck) return;
+      keepChannelHere(_currentUpdateChannel);
+      syncUpdateChannelUI();
+      showToast(t('updates.daily_failed', "That wasn't changed: {error}", { error: e?.message || '' }), 'error');
+      showCheckError(e);
+      finishCheck();
+      return null;
+    }
+  } else await readServerChannel(check);
   if (check !== updateCheck) return;
-  const selectedChannel = channelOverride || _currentUpdateChannel || 'stable';
+  showServerName();
+  const selectedChannel = _currentUpdateChannel;
   let channel = selectedChannel;
   syncUpdateChannelUI();
 
@@ -322,6 +337,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     console.warn('[Kiboto] Failed to fetch system about info:', err);
   }
 
+  if (check !== updateCheck) return;
   // 2. How the last update ended: a rollback is shown until the next successful update (OPS-7)
   showLastUpdateResult();
   import('../host-set-card.js').then((m) => m.renderHostSetCard()).catch(() => {}); // a machine of its own
@@ -335,7 +351,6 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     if (reset) {
       await saveUpdateChannel(channel);
       if (check !== updateCheck) return;
-      keepChannelHere(channel);
       syncUpdateChannelUI();
     }
     const answer = await api.get(`/api/system/updates?channel=${channel}${force || reset ? '&force=true' : ''}`);
@@ -446,7 +461,12 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
       }
     }
   } catch (err) {
-    if (check !== updateCheck) return;
+    if (check === updateCheck) showCheckError(err);
+  } finally {
+    if (check === updateCheck) finishCheck();
+  }
+
+  function showCheckError(err) {
     _lastUpdateData = null;
     if (detailsBox) detailsBox.style.display = 'none';
     if (applyBtn) applyBtn.style.display = 'none';
@@ -457,12 +477,14 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
       statusTitle.style.color = 'var(--crit, #ff6b6b)';
     }
     if (statusDesc) statusDesc.textContent = err.message || t('sysu.offline', 'Offline or network request failed.');
-  } finally {
-    if (check === updateCheck && btnIcon && btnText) {
+  }
+
+  function finishCheck() {
+    if (btnIcon && btnText) {
       setSvgIcon(btnIcon, '#i-refresh');
       btnText.textContent = t('updates.check_btn', 'Check for Updates');
     }
-    if (check === updateCheck && btnCheck) {
+    if (btnCheck) {
       btnCheck.disabled = false;
     }
   }

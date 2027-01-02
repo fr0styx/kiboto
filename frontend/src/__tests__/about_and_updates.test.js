@@ -60,6 +60,79 @@ describe('System About & Software Updates Frontend Component', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it('ignores an earlier Stable read while Edge is being saved and offers the saved channel', async () => {
+    const read = Promise.withResolvers();
+    const save = Promise.withResolvers();
+    vi.spyOn(api, 'put').mockReturnValueOnce(save.promise);
+    const checks = [];
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/system/update-watch') return read.promise;
+      if (url.startsWith('/api/system/updates?')) {
+        checks.push(url);
+        return { channel: 'edge', update_available: true, latest_version: '5c0639d' };
+      }
+      return null;
+    });
+    const opening = fetchAndRenderSystemAbout();
+    const change = setUpdateChannel('edge');
+    read.resolve({ channel: 'stable' });
+    await opening;
+    await fetchAndRenderSystemAbout(); // reopening while the write is pending must not read Stable again
+    save.resolve({});
+    await change;
+
+    expect(checks).toEqual(['/api/system/updates?channel=edge&force=true']);
+    expect(localStorage.getItem('kiboto_update_channel')).toBe('edge');
+    expect(document.getElementById('btn-channel-edge').getAttribute('aria-pressed')).toBe('true');
+    expect(document.getElementById('update-status-title').textContent).toContain('Edge');
+    await applySystemUpdate();
+    expect(document.getElementById('confirm-toast-ok')).not.toBeNull();
+  });
+
+  it('saves rapid channel choices in order and checks only the last one', async () => {
+    const edge = Promise.withResolvers();
+    const put = vi.spyOn(api, 'put').mockReturnValueOnce(edge.promise).mockResolvedValue({});
+    const get = vi.spyOn(api, 'get').mockResolvedValue(null);
+    const first = setUpdateChannel('edge');
+    const last = setUpdateChannel('stable');
+    const sent = put.mock.calls.length;
+    edge.resolve({});
+    await Promise.all([first, last]);
+    expect(sent).toBe(1);
+    expect(put.mock.calls.map(([, body]) => body.channel)).toEqual(['edge', 'stable']);
+    expect(get).not.toHaveBeenCalledWith(expect.stringContaining('channel=edge'));
+    expect(get).toHaveBeenCalledWith('/api/system/updates?channel=stable&force=true');
+    expect(localStorage.getItem('kiboto_update_channel')).toBe('stable');
+    expect(document.getElementById('btn-channel-stable').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps the last successful save when the next selection is refused', async () => {
+    const edge = Promise.withResolvers();
+    vi.spyOn(api, 'put').mockReturnValueOnce(edge.promise).mockRejectedValueOnce(new Error('offline'));
+    const get = vi.spyOn(api, 'get').mockResolvedValue(null);
+    const first = setUpdateChannel('edge');
+    const last = setUpdateChannel('stable');
+    edge.resolve({});
+    await Promise.all([first, last]);
+    expect(get).not.toHaveBeenCalled();
+    expect(localStorage.getItem('kiboto_update_channel')).toBe('edge');
+    expect(document.getElementById('btn-channel-edge').getAttribute('aria-pressed')).toBe('true');
+    expect(document.getElementById('btn-check-updates').disabled).toBe(false);
+  });
+
+  it('leaves an interrupted check retryable when a new choice is refused', async () => {
+    const read = Promise.withResolvers();
+    vi.spyOn(api, 'get').mockImplementation(async (url) => (url === '/api/system/update-watch' ? read.promise : null));
+    const opening = fetchAndRenderSystemAbout();
+    vi.spyOn(api, 'put').mockRejectedValueOnce(new Error('offline'));
+    await setUpdateChannel('edge');
+    read.resolve({ channel: 'edge' });
+    await opening;
+    expect(document.getElementById('btn-check-updates').disabled).toBe(false);
+    expect(document.getElementById('btn-channel-stable').getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('kiboto_update_channel')).toBe('stable');
+  });
+
   it('does not offer Edge where only releases are installed, and leaves a kept Edge choice', async () => {
     const asked = [];
     vi.spyOn(api, 'get').mockImplementation(async (url) => {
